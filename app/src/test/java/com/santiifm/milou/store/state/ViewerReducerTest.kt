@@ -110,6 +110,17 @@ class ViewerReducerTest {
     }
 
     @Test
+    fun `Start in the viewer is the viewer's - the settings page doesn't open over it`() {
+        val viewer = page().go(Button.DOWN, Button.A)
+        val start = viewer.press(Button.START)
+        assertNull("no settings over the video", start.state.settings)
+        assertEquals(viewer.media, start.state.media)
+        assertTrue(start.effects.none { it is SettingsEffect })
+        // Closed, Start opens the settings again.
+        assertTrue(viewer.go(Button.B).press(Button.START).state.settings != null)
+    }
+
+    @Test
     fun `in a video, A pauses and plays, L1 and R1 go 10 s back and on, Y mutes`() {
         var s = page().go(Button.DOWN, Button.A)
         assertEquals(MediaItem.Video(VIDEO), MediaReducer.viewed(s))
