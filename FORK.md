@@ -302,6 +302,14 @@ launcher entry yet, and the old screens are unchanged.
   type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page (where
   the library puts its games, the folder the owner mapped it to if they did; nothing for the PS Vita). Get, Cancel and
   Remove there act after a 600 ms hold; a shorter touch says to keep holding.
+- The turntable (`store/stage3d/turntable/`, `store/ui/bottom/TurntableHost.kt`): in the details panel the game under
+  the cursor stands on a platter in 3D, the kit's object with every side printed (the back: the media index's facts,
+  the default version's regions and size, libretro's in-game screenshot when it has one). It is a TextureView in the
+  bottom screen's window, on the process's one Engine and its frame clock (`Store3dCore.clock`, which the top screen's
+  3D shares). A drag turns it (0.75° a dp; on release it settles on a quarter turn, carried at most 120° further),
+  Select turns it a quarter, a tap opens the game. Resting on a side or its back it comes to the middle of the screen,
+  x1.9 or x1.5, and the details dim behind it; its scene is drawn 1.9 times larger and scaled down, so the zoomed
+  print is sharp. Nothing says how to turn it (no Select hint, no arrow). Without 3D the box art stands there.
 - Settings (Start, again or B to close; `store/state/SettingsReducer.kt`, `store/effects/SettingsBackend.kt`): a page
   over the top screen, its sections on L1/R1, the focused row's details and controls on the bottom screen (switches,
   the volume's notches, Previous/Next). Library: install into the ROM library, the library folder, keep .zip, the
