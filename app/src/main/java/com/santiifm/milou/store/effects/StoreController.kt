@@ -1,0 +1,174 @@
+package com.santiifm.milou.store.effects
+
+import android.util.Log
+import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.ShelfKind
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.ShelfRow
+import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.StoreState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+
+/**
+ * Runs the reducer's [Effect]s in [scope] (the view model's, on IO) and reports what they found with [dispatch].
+ * Nothing waits for it: the reducer has moved on, and the data lands wherever the cursor is by then.
+ *
+ * It also keeps the store's data current on its own: the shelves reload when the catalog or the library changes, and
+ * the downloads arrive folded by game a few times a second.
+ */
+class StoreController(
+    private val backend: StoreBackend,
+    private val scope: CoroutineScope,
+    private val state: () -> StoreState,
+    private val dispatch: (StoreInput) -> Unit,
+) {
+    private var focusJob: Job? = null
+    private var searchJob: Job? = null
+    private val consoleJobs = HashMap<String, Job>()
+
+    /** Starts following the catalog, the library and the downloads. */
+    fun start() {
+        scope.launch {
+            backend.changes.onStart { emit(Unit) }.conflate().collect {
+                loadStore()
+                // A library scan or a catalog update changes the tables many times: one reload per half second.
+                delay(RELOAD_GAP_MS)
+            }
+        }
+        scope.launch {
+            backend.downloads.map { GameDownload.fold(it) }.distinctUntilChanged().conflate().collect {
+                dispatch(StoreInput.DownloadsChanged(it))
+                delay(DOWNLOADS_GAP_MS)
+            }
+        }
+    }
+
+    fun run(effect: Effect) {
+        when (effect) {
+            Effect.LoadStore -> scope.launch { loadStore() }
+            is Effect.Focus -> focus(effect.item)
+            is Effect.LoadVersions -> scope.launch { loadVersions(effect.key) }
+            is Effect.Search -> search(effect.query)
+            is Effect.LoadConsole -> loadConsole(effect.consoleId, effect.from)
+            is Effect.Get -> scope.launch { get(effect.key, effect.versionKey) }
+            is Effect.Cancel -> cancel(effect.key)
+            Effect.Leave -> Unit // the activity's
+        }
+    }
+
+    private suspend fun loadStore() = guard("store") {
+        val featured = backend.featured()
+        val shelves = backend.shelves(featured.map { it.key })
+        val consoles = backend.consoles()
+        val libraryGames = backend.library()
+        val libraryFiles = backend.libraryFiles()
+        dispatch(
+            StoreInput.CatalogLoaded(
+                featured = featured,
+                shelves = shelves.map { s ->
+                    ShelfRow(
+                        key = shelfKey(s.kind, s.consoleId, s.title),
+                        kind = s.kind,
+                        title = s.title,
+                        consoleId = s.consoleId,
+                        items = s.games.map { StoreItem.OfGame(it) } + s.files.map { StoreItem.OfFile(it) },
+                    )
+                },
+                consoles = consoles,
+                libraryGames = libraryGames,
+                libraryFiles = libraryFiles,
+            ),
+        )
+        val meta = backend.meta(featured.map { it.key })
+        if (meta.isNotEmpty()) dispatch(StoreInput.MetaLoaded(meta))
+    }
+
+    /** The bottom screen's game: its versions and facts once the cursor rests on it (not on every game passed). */
+    private fun focus(item: StoreItem?) {
+        focusJob?.cancel()
+        val key = item?.gameKey ?: return
+        if (key in state().data.versions) return
+        focusJob = scope.launch {
+            delay(FOCUS_SETTLE_MS)
+            loadVersions(key)
+        }
+    }
+
+    private suspend fun loadVersions(key: GameKey) = guard("versions") {
+        val versions = backend.versions(key)
+        val facts = backend.facts(key, versions)
+        dispatch(StoreInput.VersionsLoaded(key, versions, facts))
+        if (key !in state().data.meta) {
+            val meta = backend.meta(listOf(key))
+            if (meta.isNotEmpty()) dispatch(StoreInput.MetaLoaded(meta))
+        }
+    }
+
+    private fun search(query: String) {
+        searchJob?.cancel()
+        searchJob = scope.launch {
+            if (query.isBlank()) {
+                dispatch(StoreInput.SearchLoaded(query, emptyList()))
+                return@launch
+            }
+            delay(SEARCH_SETTLE_MS)
+            guard("search") {
+                val games: List<Game> = backend.search(query)
+                dispatch(StoreInput.SearchLoaded(query, games.map { StoreItem.OfGame(it) }))
+            }
+        }
+    }
+
+    private fun loadConsole(consoleId: String, from: Int) {
+        if (consoleJobs[consoleId]?.isActive == true) return
+        consoleJobs[consoleId] = scope.launch {
+            guard("console") {
+                val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
+                dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
+            }
+        }
+    }
+
+    private suspend fun get(key: GameKey, versionKey: String?) = guard("get") {
+        val versions = state().data.versions[key] ?: backend.versions(key)
+        val files = GetPlan.files(versions, versionKey)
+        backend.start(files.map { it.id })
+    }
+
+    private fun cancel(key: GameKey) {
+        val download = state().data.downloadOf(key) ?: return
+        backend.cancel(download.files)
+    }
+
+    private suspend fun guard(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "$what failed", e)
+        }
+    }
+
+    companion object {
+        private const val TAG = "StoreController"
+        const val RELOAD_GAP_MS = 500L
+        const val DOWNLOADS_GAP_MS = 250L
+        const val FOCUS_SETTLE_MS = 150L
+        const val SEARCH_SETTLE_MS = 120L
+        const val CONSOLE_PAGE = 60
+
+        fun shelfKey(kind: ShelfKind, consoleId: String?, title: String): String = "$kind:${consoleId ?: title}"
+    }
+}

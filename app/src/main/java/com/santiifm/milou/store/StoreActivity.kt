@@ -1,0 +1,89 @@
+package com.santiifm.milou.store
+
+import android.os.Bundle
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import com.santiifm.milou.data.library.CoverRepository
+import com.santiifm.milou.store.input.ControllerMapper
+import com.santiifm.milou.store.stage.FlatStage
+import com.santiifm.milou.store.stage.Stage
+import com.santiifm.milou.store.state.Button
+import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.ui.theme.CoverSource
+import com.santiifm.milou.store.ui.theme.RetroStoreTheme
+import com.santiifm.milou.store.ui.top.StoreTopScreen
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Retro Store (preview): the store on the top screen. Exported without a launcher entry; it opens from the old
+ * Library settings' "Retro Store preview" row, or with `adb shell am start -n com.santiifm.milou/.store.StoreActivity`.
+ *
+ * Every controller key is taken here, before the views see it ([ControllerMapper]): the cursor is the store's state,
+ * not Compose's focus, so touching either screen never changes what the controller drives.
+ */
+@AndroidEntryPoint
+class StoreActivity : ComponentActivity() {
+    private val vm: StoreViewModel by viewModels()
+    private val mapper = ControllerMapper()
+    private val stage: Stage = FlatStage()
+
+    @Inject
+    lateinit var covers: CoverRepository
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        StoreBars.attach(this)
+        // The gesture Back (no key event) is B too.
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = vm.dispatch(StoreInput.Press(Button.B, atMs = android.os.SystemClock.uptimeMillis()))
+        })
+        val coverSource = CoverSource { consoleId, name -> covers.coverUrl(consoleId, name) }
+        setContent {
+            val state by vm.state.collectAsStateWithLifecycle()
+            RetroStoreTheme(coverSource) {
+                StoreTopScreen(state, stage, vm::dispatch)
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val mapped = mapper.onKey(
+            action = event.action,
+            keyCode = event.keyCode,
+            source = event.source,
+            repeatCount = event.repeatCount,
+            unicodeChar = event.getUnicodeChar(event.metaState),
+            acceptsTyping = vm.state.value.acceptsTyping,
+        )
+        return when (mapped) {
+            is ControllerMapper.Mapped.Press -> {
+                vm.dispatch(StoreInput.Press(mapped.button, mapped.repeat, event.eventTime))
+                true
+            }
+            is ControllerMapper.Mapped.Type -> {
+                vm.dispatch(StoreInput.Typed(mapped.ch))
+                true
+            }
+            ControllerMapper.Mapped.Consumed -> true
+            ControllerMapper.Mapped.Pass -> super.dispatchKeyEvent(event)
+        }
+    }
+
+    override fun onDestroy() {
+        if (isFinishing) stage.release()
+        super.onDestroy()
+    }
+}

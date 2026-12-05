@@ -1,0 +1,21 @@
+{
+  "about": "Retro Store's Featured shelf and display, in order: the mockup's sixteen. title is the No-Intro title (the catalog's title column), consoleId the catalog's console. Games the catalog doesn't have are left out.",
+  "featured": [
+    { "consoleId": "sony_playstation_portable", "title": "WipEout Pure" },
+    { "consoleId": "nintendo_super_nintendo_entertainment_system", "title": "Chrono Trigger" },
+    { "consoleId": "sony_playstation_2", "title": "Shin Megami Tensei - Persona 4" },
+    { "consoleId": "sony_playstation_portable", "title": "LocoRoco" },
+    { "consoleId": "nintendo_gamecube", "title": "Paper Mario - The Thousand-Year Door" },
+    { "consoleId": "nintendo_gameboy_advance", "title": "Golden Sun" },
+    { "consoleId": "sony_playstation", "title": "Castlevania - Symphony of the Night" },
+    { "consoleId": "sega_dreamcast", "title": "Jet Grind Radio" },
+    { "consoleId": "sony_playstation_2", "title": "Shadow of the Colossus" },
+    { "consoleId": "nintendo_gamecube", "title": "Metroid Prime" },
+    { "consoleId": "nintendo_super_nintendo_entertainment_system", "title": "Super Metroid" },
+    { "consoleId": "sony_playstation_2", "title": "Katamari Damacy" },
+    { "consoleId": "sony_playstation_portable", "title": "Crisis Core - Final Fantasy VII" },
+    { "consoleId": "sony_playstation", "title": "Final Fantasy VII" },
+    { "consoleId": "sony_playstation_portable", "title": "Patapon" },
+    { "consoleId": "nintendo_nintendo_ds", "title": "Chrono Trigger" }
+  ]
+}

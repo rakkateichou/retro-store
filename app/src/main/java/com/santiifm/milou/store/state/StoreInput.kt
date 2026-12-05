@@ -1,0 +1,78 @@
+package com.santiifm.milou.store.state
+
+import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameFacts
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.model.LibraryFile
+import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.store.model.StoreItem
+
+/** The controller's buttons, as the store reads them (the Odin's face, shoulder and middle buttons and the D-pad). */
+enum class Button {
+    UP, DOWN, LEFT, RIGHT, A, B, X, Y, L1, R1, SELECT, START;
+
+    val isDirection: Boolean get() = this == UP || this == DOWN || this == LEFT || this == RIGHT
+}
+
+/** Something the store reacts to: a button, a typed character, a tap, or new data. */
+sealed interface StoreInput {
+    /** [repeat]: the key's auto-repeat (held). [atMs]: when it came (uptime), to tell a held D-pad from presses. */
+    data class Press(val button: Button, val repeat: Boolean = false, val atMs: Long = 0) : StoreInput
+
+    /** A character from a keyboard (Megingiard, a hardware keyboard, the bottom screen's keys): '\b' deletes, '\n' submits. */
+    data class Typed(val ch: Char) : StoreInput
+
+    data class Tap(val target: TapTarget) : StoreInput
+
+    /** New data from the catalog, the library, the downloads. Never waited for: the store shows what it has. */
+    sealed interface DataChanged : StoreInput
+
+    data class CatalogLoaded(
+        val featured: List<Game>,
+        val shelves: List<ShelfRow>,
+        val consoles: List<StoreConsole>,
+        val libraryGames: List<Game>,
+        val libraryFiles: List<LibraryFile>,
+    ) : DataChanged
+
+    data class DownloadsChanged(val downloads: List<GameDownload>) : DataChanged
+
+    data class VersionsLoaded(val key: GameKey, val versions: GameVersions, val facts: GameFacts?) : DataChanged
+
+    data class MetaLoaded(val meta: Map<GameKey, GameMeta>) : DataChanged
+
+    data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean) : DataChanged
+
+    data class SearchLoaded(val query: String, val items: List<StoreItem>) : DataChanged
+}
+
+/** What a tap on either screen hit. */
+sealed interface TapTarget {
+    data class TabTarget(val tab: Tab) : TapTarget
+    data object Search : TapTarget
+    /** The page's back control, or the search field's Close. */
+    data object Back : TapTarget
+    /** A featured card. */
+    data class Hero(val index: Int) : TapTarget
+    /** An object on a Store shelf ([shelfKey]), a Library shelf, a search result or a console page: moves there and opens it. */
+    data class ShelfItem(val shelfKey: String, val id: String) : TapTarget
+    data class LibraryItem(val rowKey: String, val id: String) : TapTarget
+    data class SearchResult(val id: String) : TapTarget
+    data class ConsoleGame(val id: String) : TapTarget
+    data class DownloadItem(val id: String) : TapTarget
+    /** A console cubby on Search. */
+    data class Console(val consoleId: String) : TapTarget
+    /** A version tile on the bottom screen. */
+    data class Version(val index: Int) : TapTarget
+    /** A key of the bottom screen's keyboard. */
+    data class Key(val key: String) : TapTarget
+    /** Opens the game [id] (from the bottom screen: the top result, the downloads strip's game...). */
+    data class OpenGame(val id: String) : TapTarget
+    /** Hold-to-Get on the bottom screen: the game shown there, its selected version. */
+    data class Get(val id: String) : TapTarget
+    /** Hold-to-Cancel on the bottom screen. */
+    data class Cancel(val id: String) : TapTarget
+}

@@ -1,0 +1,21 @@
+package com.santiifm.milou.store.effects
+
+import com.santiifm.milou.store.model.CatalogFile
+import com.santiifm.milou.store.model.GameVersions
+
+/** What one Get downloads (pure). */
+object GetPlan {
+    /**
+     * Every disc of the version [versionKey] (the default when null or gone), in disc order: Final Fantasy VII (USA)
+     * is three downloads.
+     *
+     * Not the version's playlist (.m3u): the library installer writes the game folder's own playlist once two discs of
+     * a game are in, and starting a RetroAchievements playlist would queue its discs a second time (a download started
+     * again replaces its finished entry, so discs already in would download again).
+     */
+    fun files(versions: GameVersions, versionKey: String?): List<CatalogFile> {
+        val all = versions.versions + versions.others
+        val version = versionKey?.let { k -> all.firstOrNull { it.key == k } } ?: versions.default ?: return emptyList()
+        return version.discs.sortedBy { it.disc }
+    }
+}

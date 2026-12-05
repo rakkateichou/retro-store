@@ -1,0 +1,34 @@
+package com.santiifm.milou.store.state
+
+import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.Version
+import com.santiifm.milou.store.model.game
+import com.santiifm.milou.store.model.gameKey
+
+/** What a game's action button shows: Get with a size, Installed, its download's progress, or its place in line. */
+sealed interface ActionState {
+    data class Get(val size: Long) : ActionState
+    data object Installed : ActionState
+    data class Progress(val progress: Float, val done: Long, val total: Long, val installing: Boolean) : ActionState
+    data class Queued(val position: Int) : ActionState
+}
+
+object Actions {
+    /** [version]: the selected one (its size on Get, its own Installed); null: the game's default. */
+    fun of(data: StoreData, item: StoreItem, version: Version? = null): ActionState {
+        val dl = data.downloadOf(item.gameKey)
+        when (dl?.phase) {
+            DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING ->
+                return ActionState.Progress(dl.progress, dl.doneBytes, dl.totalBytes, dl.phase == DownloadPhase.INSTALLING)
+            DownloadPhase.QUEUED -> return ActionState.Queued(dl.position)
+            else -> Unit
+        }
+        if (item is StoreItem.OfFile) return ActionState.Installed
+        // Just finished: the library's scan may not have caught up yet.
+        val done = dl?.phase == DownloadPhase.DONE && (version == null || dl.name.startsWith(version.key))
+        val installed = done || if (version != null) version.inLibrary else item.game?.owned == true
+        if (installed) return ActionState.Installed
+        return ActionState.Get(version?.size ?: item.size)
+    }
+}

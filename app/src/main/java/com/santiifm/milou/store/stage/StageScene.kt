@@ -1,0 +1,79 @@
+package com.santiifm.milou.store.stage
+
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.ActionState
+
+/** Which world the top screen shows: each tab is one, and so are Search and a console's page. */
+enum class World { STORE, LIBRARY, DOWNLOADS, SEARCH, CONSOLE }
+
+/** How big an object stands in a place (the mockup's `pxFor` modes). */
+enum class SizeMode { CON, MIX, CELL, CCELL, HERO, DL, TT, PAGE }
+
+/** The sticker or fill an object shows: yours, waiting in line, downloading. */
+enum class ObjMark { NONE, OWNED, QUEUED }
+
+/** An object on the stage: a game (or library file), and how its download shows on it. */
+data class SceneObject(
+    val item: StoreItem,
+    val mark: ObjMark = ObjMark.NONE,
+    /** 0..1 while it downloads; null otherwise. */
+    val progress: Float? = null,
+    /** The line under the title in its caption ("PSP · 2005", "Queued · #2 in line"). */
+    val caption: String = "",
+) {
+    val id: String get() = item.id
+}
+
+/** A shelf: its title, its objects, the cursor on it (-1: the cursor is on another shelf). */
+data class SceneRow(
+    val key: String,
+    val title: String,
+    val objects: List<SceneObject>,
+    /** The row's own cursor, kept while the cursor is elsewhere: the track stays where it was left. */
+    val col: Int,
+    val mode: SizeMode,
+    /** How many the shelf has in all (its title's count), when more than it shows. */
+    val count: Int = objects.size,
+    /** Label every object (Library, Downloads), not only the focused one. */
+    val labels: Boolean = false,
+)
+
+/** A featured card: the game, and its text (the eyebrow is the console's name). */
+data class HeroCard(
+    val obj: SceneObject,
+    val eyebrow: String,
+    val title: String,
+    val subtitle: String?,
+    /** "Platform · 2005": what is known, nothing made up. */
+    val meta: String,
+    val action: ActionState,
+    /** How many versions the store has of it ("3 versions" next to Get), 1 when one. */
+    val versions: Int,
+)
+
+/** The featured display: one card per game, [pos] counting every step so it glides across the wrap. */
+data class HeroRow(val cards: List<HeroCard>, val index: Int, val pos: Int)
+
+/** A grid of objects (search results, a console's games): [COLS] to a row. */
+data class SceneGrid(val key: String, val objects: List<SceneObject>, val focus: Int)
+
+/**
+ * What the stage shows: one value from the store's state, so a renderer draws it and glides between two of them
+ * (the flat one now, the 3D one later). [rows] are the world's shelves, [row] the focused one (-1: the featured display
+ * on the Store tab, or nothing).
+ */
+data class StageScene(
+    val world: World,
+    /** Changes when the world does (a tab, a console's page): the stage swings to the new one. */
+    val worldKey: String,
+    val hero: HeroRow? = null,
+    val rows: List<SceneRow> = emptyList(),
+    val row: Int = -1,
+    val grid: SceneGrid? = null,
+    /** A game page is open over the world: this object stands on the page, the world dims behind it. */
+    val page: SceneObject? = null,
+    /** A held D-pad: glide faster. */
+    val fast: Boolean = false,
+    /** -1/1: the world came from the left/right (L1/R1); 0: no swing. */
+    val tabDir: Int = 0,
+)

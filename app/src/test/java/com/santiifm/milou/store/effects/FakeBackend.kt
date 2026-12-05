@@ -1,0 +1,60 @@
+package com.santiifm.milou.store.effects
+
+import com.santiifm.milou.data.model.DownloadItemModel
+import com.santiifm.milou.data.service.DownloadKey
+import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameFacts
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.model.LibraryFile
+import com.santiifm.milou.store.model.Shelf
+import com.santiifm.milou.store.model.StoreConsole
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/** A store backend in memory: what the tests set, and what the controller started and cancelled. */
+class FakeBackend : StoreBackend {
+    var featuredGames: List<Game> = emptyList()
+    var shelfList: List<Shelf> = emptyList()
+    var consoleList: List<StoreConsole> = emptyList()
+    var libraryGames: List<Game> = emptyList()
+    var libraryFileList: List<LibraryFile> = emptyList()
+    val versionsOf = HashMap<GameKey, GameVersions>()
+    val metaOf = HashMap<GameKey, GameMeta>()
+    var searchResults: (String) -> List<Game> = { emptyList() }
+    var consoleGames: (String) -> List<Game> = { emptyList() }
+
+    val changeFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val downloadList = MutableStateFlow<List<DownloadItemModel>>(emptyList())
+    val started = ArrayList<Long>()
+    val cancelled = ArrayList<DownloadKey>()
+    var versionLoads = 0
+    var searches = ArrayList<String>()
+
+    override suspend fun featured() = featuredGames
+    override suspend fun shelves(featured: List<GameKey>) = shelfList
+    override suspend fun consoles() = consoleList
+    override suspend fun library() = libraryGames
+    override suspend fun libraryFiles() = libraryFileList
+    override val changes: Flow<Unit> get() = changeFlow
+    override val downloads: Flow<List<DownloadItemModel>> get() = downloadList
+    override suspend fun versions(key: GameKey): GameVersions {
+        versionLoads++
+        return versionsOf[key] ?: GameVersions(emptyList(), emptyList())
+    }
+    override suspend fun facts(key: GameKey, versions: GameVersions) = GameFacts("ROMs/test")
+    override suspend fun meta(keys: Collection<GameKey>) = keys.mapNotNull { k -> metaOf[k]?.let { k to it } }.toMap()
+    override suspend fun consolePage(consoleId: String, from: Int, limit: Int) = consoleGames(consoleId).drop(from).take(limit)
+    override suspend fun search(query: String): List<Game> {
+        searches += query
+        return searchResults(query)
+    }
+    override suspend fun start(fileIds: List<Long>) {
+        started += fileIds
+    }
+    override fun cancel(files: List<DownloadKey>) {
+        cancelled += files
+    }
+}

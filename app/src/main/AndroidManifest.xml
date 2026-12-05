@@ -36,6 +36,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Milou r: Retro Store (preview), opened from Settings > ROM library or adb; no launcher entry. -->
+        <activity
+            android:name=".store.StoreActivity"
+            android:exported="true"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode"
+            android:theme="@style/Theme.RetroStore" />
         <service
             android:name=".data.service.DownloadForegroundService"
             android:enabled="true"

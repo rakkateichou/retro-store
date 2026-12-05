@@ -1,0 +1,128 @@
+package com.santiifm.milou.store.state
+
+import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameFacts
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.model.LibraryFile
+import com.santiifm.milou.store.model.ShelfKind
+import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.store.model.StoreItem
+
+/** The tabs on top, in L1/R1 order. */
+enum class Tab(val title: String) {
+    STORE("Store"), LIBRARY("Library"), DOWNLOADS("Downloads");
+
+    fun step(by: Int): Tab = entries[((ordinal + by) % entries.size + entries.size) % entries.size]
+}
+
+/** Where the cursor is on a row: its place, and the item there, so it follows the item when the row changes. */
+data class Cursor(val index: Int = 0, val id: String? = null)
+
+/** The Store tab's cursor. */
+data class StoreFocus(
+    /** -1: the featured display; 0 and up: a shelf of [StoreData.shelves]. */
+    val row: Int = -1,
+    /** The shelf [row] is on, so the cursor stays on it when shelves come or go above it. */
+    val rowKey: String? = null,
+    /** Each shelf's cursor, by [ShelfRow.key], kept while the cursor is on another shelf. */
+    val cols: Map<String, Cursor> = emptyMap(),
+    /** The featured game on show. */
+    val hero: Int = 0,
+    /** Every step of the featured display counted, so it glides across the wrap from the last game to the first. */
+    val heroPos: Int = 0,
+)
+
+/** The Library tab's cursor: a shelf (by its console) and the cursor on it. */
+data class LibraryFocus(val row: Int = 0, val rowKey: String? = null, val cursor: Cursor = Cursor())
+
+/** A page over the tab (the stack of [StoreState.stack]). */
+sealed interface Page {
+    /** A game's page. [version] is the selected one of the game's versions (X cycles them). */
+    data class GamePage(val item: StoreItem, val version: Int = 0) : Page
+
+    /** Search: the field on top, the keyboard on the bottom screen, the results as shelves. */
+    data class SearchPage(
+        val query: String = "",
+        val zone: SearchZone = SearchZone.FIELD,
+        /** In the results (or the console cubbies when [query] is blank). */
+        val cursor: Int = 0,
+        val keyRow: Int = 1,
+        val keyCol: Int = 0,
+    ) : Page
+
+    /** A console's games, from Search's console cubbies. */
+    data class ConsolePage(val consoleId: String, val cursor: Int = 0) : Page
+}
+
+enum class SearchZone { FIELD, KEYS, RESULTS }
+
+/** A row of the Store tab. */
+data class ShelfRow(
+    val key: String,
+    val kind: ShelfKind,
+    val title: String,
+    val consoleId: String?,
+    val items: List<StoreItem>,
+)
+
+/** A console's games for its page, loaded a page at a time. */
+data class ConsoleGames(val games: List<Game>, val complete: Boolean)
+
+/** Search results for [query]. */
+data class SearchResults(val query: String, val items: List<StoreItem>)
+
+/** What the store knows: the catalog's shelves, the library, the downloads, and what was loaded for pages. */
+data class StoreData(
+    /** The first catalog load has come (until then the shelves are empty because nothing was read yet). */
+    val loaded: Boolean = false,
+    /** The featured display's games, in order. */
+    val featured: List<Game> = emptyList(),
+    val shelves: List<ShelfRow> = emptyList(),
+    val consoles: List<StoreConsole> = emptyList(),
+    val libraryGames: List<Game> = emptyList(),
+    val libraryFiles: List<LibraryFile> = emptyList(),
+    /** By game, in the Downloads tab's order. */
+    val downloads: List<GameDownload> = emptyList(),
+    val versions: Map<GameKey, GameVersions> = emptyMap(),
+    val facts: Map<GameKey, GameFacts> = emptyMap(),
+    val meta: Map<GameKey, GameMeta> = emptyMap(),
+    val consolePages: Map<String, ConsoleGames> = emptyMap(),
+    val search: SearchResults? = null,
+) {
+    private val downloadsByKey: Map<GameKey, GameDownload> by lazy { downloads.associateBy { it.key } }
+
+    fun downloadOf(key: GameKey?): GameDownload? = key?.let { downloadsByKey[it] }
+
+    fun metaOf(key: GameKey?): GameMeta = key?.let { meta[it] } ?: GameMeta.NONE
+
+    fun console(id: String): StoreConsole? = consoles.firstOrNull { it.id == id }
+}
+
+/** Everything the two screens show, as one value: the tab, the pages over it, every cursor, and the data. */
+data class StoreState(
+    val tab: Tab = Tab.STORE,
+    val stack: List<Page> = emptyList(),
+    val store: StoreFocus = StoreFocus(),
+    val library: LibraryFocus = LibraryFocus(),
+    val downloads: Cursor = Cursor(),
+    val data: StoreData = StoreData(),
+    /** The last move came quickly after the one before (a held D-pad): views glide faster to keep up. */
+    val fast: Boolean = false,
+    /** When the last direction press came, for [fast]. */
+    val lastMoveAt: Long = Long.MIN_VALUE / 2,
+    /** Which way the last tab change went (-1 left, 1 right), for the swing. */
+    val tabDir: Int = 0,
+) {
+    val top: Page? get() = stack.lastOrNull()
+
+    /** The page under any game pages: it decides the world on the top screen. */
+    val base: Page? get() = stack.lastOrNull { it !is Page.GamePage }
+
+    val gamePage: Page.GamePage? get() = top as? Page.GamePage
+
+    /** Keys typed on a keyboard go into the search field. */
+    val acceptsTyping: Boolean get() = (top as? Page.SearchPage)?.zone.let { it == SearchZone.FIELD || it == SearchZone.KEYS }
+}

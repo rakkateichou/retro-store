@@ -217,6 +217,27 @@ with one of every other cartridge at the mixed shelf's sizes. The bottom screen 
 controls. Controller: D-pad left/right selects, A focuses and opens, B closes, X spine, Y steps a download, L1/R1
 turn the turntable.
 
+### Retro Store (preview)
+
+The new store opens from Settings > ROM library > Retro Store preview, or with `adb shell am start -n
+com.santiifm.milou/com.santiifm.milou.store.StoreActivity` (`com.santiifm.milou.dev/...` for the dev build); it has no
+launcher entry yet, and the old screens are unchanged.
+
+- Full screen (`StoreBars`): no status or navigation bar; a swipe from the edge shows them for a moment, and they are
+  hidden again on resume and when the window gets its focus back.
+- One state for both screens (`store/state/`): `StoreViewModel` reduces every input at once (`StoreReducer`, pure) and
+  runs the work it asks for on IO (`store/effects/StoreController`), which comes back as more inputs. The cursor is
+  that state, never Compose's focus: `StoreActivity.dispatchKeyEvent` takes every controller key
+  (`store/input/ControllerMapper`: the Odin's buttons and hat, Megingiard's letters while Search takes text, Back as
+  B), so touching either screen never changes what the controller drives. A held D-pad moves on every repeat and the
+  views glide faster, never more than a step behind.
+- The top screen (`store/ui/top/`, `store/stage/`): the header (logo, Store/Library/Downloads on L1/R1 with the
+  downloads ring, Search on Y, no rail) over a `Stage`. `FlatStage` draws box-art tiles at each object's front size on
+  shelves, as the mockup lays them out (`SceneLayout`); the 3D stage implements the same interface later.
+- The Store tab: the featured display and shelves (Featured, per console, With achievements, In your library).
+  Featured is `assets/featured.json` (the mockup's sixteen, curated), then the most rated games once a source knows
+  them (`StoreMetaSource`; none yet, and the count is never shown).
+
 ### PS Vita (catalog only)
 
 The `psvita` platform (`sony_playstation_vita`, shown as VITA) has its own archive policy, `EMULATOR_INSTALL`: its
