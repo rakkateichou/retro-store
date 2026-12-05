@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.store.audio.StoreMusicHost
+import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.FlatStage
@@ -45,6 +46,10 @@ class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var screenPrefs: CompanionPrefs
 
+    /** The app's start-up work: the store can be the process's first screen (adb, or brought back after it died). */
+    @Inject
+    lateinit var startupWork: StartupWork
+
     /** The store's music, while this activity is in front (the daily app stays silent). Trailers take holds on it. */
     internal lateinit var music: StoreMusicHost
         private set
@@ -68,6 +73,12 @@ class StoreActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
         }
         StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, vm::dispatch)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Once per process, whichever activity starts first (the daily app's does the same); later calls do nothing.
+        startupWork.start()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

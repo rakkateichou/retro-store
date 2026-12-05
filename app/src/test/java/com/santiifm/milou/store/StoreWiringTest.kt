@@ -4,7 +4,13 @@ import androidx.lifecycle.ViewModelProvider
 import com.santiifm.milou.AppGraphApplication
 import com.santiifm.milou.store.effects.CatalogBackend
 import com.santiifm.milou.store.meta.MediaStoreMeta
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -17,6 +23,7 @@ import java.io.File
  * How the store's parts meet in the app's real Hilt graph ([AppGraphApplication]): what [StoreActivity]'s view model
  * is given. Only onCreate runs, over an empty database, so nothing is fetched.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = AppGraphApplication::class)
 class StoreWiringTest {
@@ -37,6 +44,22 @@ class StoreWiringTest {
     @Test
     fun `the store's game facts and popularity come from the media index`() = withBackend { backend ->
         assertTrue(field(backend, "metaSource") is MediaStoreMeta)
+    }
+
+    @Test
+    fun `the store started first starts the app's start-up work`() {
+        // The work's steps go to the main dispatcher: queued there and never run, so nothing is scanned or fetched.
+        Dispatchers.setMain(StandardTestDispatcher())
+        val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        try {
+            val work = controller.get().startupWork
+            assertFalse(work.hasStarted)
+            controller.start()
+            assertTrue("seed, recovery, scan, queue, store games, scrape", work.hasStarted)
+        } finally {
+            controller.stop().destroy()
+            Dispatchers.resetMain()
+        }
     }
 
     @Test

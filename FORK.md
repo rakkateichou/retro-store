@@ -131,7 +131,7 @@ applied by one line at the end of `app/build.gradle.kts`.
   once a rescan or refresh in Sources has filled it, it counts as finished and the start-up work leaves it alone. A
   scrape that failed partway is finished as it is; Sources can refresh it. The start-up work (add consoles, library
   scan, download queue, store games, scrape) runs once per process (`store/boot/StartupWork.kt`), whichever activity
-  starts first.
+  starts first: the daily app, or the store opened by itself.
   - Upstream's list counts too: a console upstream adds to `consoles.json` is in the next release (the release CI
     rebases onto upstream), and the start after that adds and scrapes it, with the rescan progress. A console upstream
     drops stays, and one deleted in Sources stays deleted.
