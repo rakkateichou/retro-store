@@ -51,9 +51,11 @@ class InstallFacts internal constructor(
 
     /**
      * Where a console's games go, as the library maps it (the owner's folder for the console, if they chose one): its
-     * platform's folder, or for a console without one its download folder; null when its emulator installs them.
+     * platform's folder, or for a console without one its download folder; null when its emulator installs them, or
+     * when library install is off or lacks storage access (downloads then go to the download folder the owner picked).
      */
     suspend fun consoleFolder(consoleId: String): String? {
+        if (!locator.libraryModeActive()) return null
         val root = locator.root()
         val base = root.parentFile ?: root
         val platform = locator.platformFor(consoleId) ?: return relative(base, fallbackOf(consoleId))
@@ -61,8 +63,12 @@ class InstallFacts internal constructor(
         return relative(base, File(root, platform.id))
     }
 
-    /** Where each version installs, and where the library has the versions it has whole. */
+    /**
+     * Where each version installs, and where the library has the versions it has whole. Nowhere to install to when
+     * library install is off or lacks storage access: the download goes to the download folder, not the library.
+     */
     suspend fun of(consoleId: String, versions: GameVersions): GameFacts {
+        val libraryActive = locator.libraryModeActive()
         val root = locator.root()
         val base = root.parentFile ?: root
         val platform = locator.platformFor(consoleId)
@@ -70,6 +76,7 @@ class InstallFacts internal constructor(
         // A console without a library folder: its files go to the download folder (rom packs and the like).
         val unmapped = if (platform == null) relative(base, fallbackOf(consoleId)) else null
         fun installsTo(v: Version?): String? {
+            if (!libraryActive) return null
             platform ?: return unmapped
             val first = v?.discs?.firstOrNull() ?: return relative(base, File(root, platform.id))
             return InstallPlanner.folderOf(platform, first.fileName, layout)?.let { relative(base, File(root, it)) }

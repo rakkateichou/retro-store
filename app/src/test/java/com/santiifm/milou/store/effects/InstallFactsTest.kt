@@ -193,6 +193,26 @@ class InstallFactsTest {
         assertNull(store(VITA, "Gravity Rush").second.installsTo)
     }
 
+    @Test
+    fun `with library install off nothing installs into the library, and what it has is still there`() {
+        kit.consoles(PSX, PACKS)
+        val ape = kit.catalog(PSX, "Ape Escape (USA).zip")
+        kit.catalog(PSX, "Crash Bandicoot (USA).zip")
+        kit.catalog(PACKS, "Pack (USA).zip")
+        kit.install(ape, kit.zip("Ape Escape (USA).zip", "Ape Escape (USA).cue" to 100, "Ape Escape (USA) (Track 1).bin" to 2_000))
+        assertEquals("ROMs/psx", runBlocking { installs.consoleFolder(PSX) })
+
+        // Downloads then go to the download folder the owner picked (DownloadService), not ROMs/psx or Download/Milou.
+        runBlocking { kit.settings.setLibraryMode(false) }
+        val facts = store(PSX, "Crash Bandicoot").second
+        assertNull(facts.installsTo)
+        assertEquals(emptyMap<String, String>(), facts.installsToOf)
+        assertNull("nor a rom pack's", store(PACKS, "Pack").second.installsTo)
+        assertNull(runBlocking { installs.consoleFolder(PSX) })
+        assertNull(runBlocking { installs.consoleFolder(PACKS) })
+        assertEquals(mapOf("Ape Escape (USA)" to "ROMs/psx/Ape Escape (USA)"), installed(PSX, "Ape Escape"))
+    }
+
     private companion object {
         const val PSX = "sony_playstation"
         const val GBA = "nintendo_gameboy_advance"
