@@ -28,6 +28,10 @@ import kotlinx.coroutines.launch
  * It also keeps the store's data current on its own: the shelves reload when the catalog, the library or the games'
  * facts change, and the downloads arrive folded by game a few times a second. The facts of each console whose games
  * show are asked for once ([ConsoleMetaQueue]); they come back as a change.
+ *
+ * [run] is called on whichever thread reduced the input: the main thread for the pad and taps, IO for what loads.
+ * Its jobs are kept under [jobs], and what they act on is read when they act, not from the effect, so effects of
+ * inputs reduced on two threads can come in either order.
  */
 class StoreController(
     private val backend: StoreBackend,
@@ -35,6 +39,7 @@ class StoreController(
     private val state: () -> StoreState,
     private val dispatch: (StoreInput) -> Unit,
 ) {
+    private val jobs = Any()
     private var focusJob: Job? = null
     private var searchJob: Job? = null
     private val consoleJobs = HashMap<String, Job>()
@@ -139,15 +144,20 @@ class StoreController(
         if (meta.isNotEmpty()) dispatch(StoreInput.MetaLoaded(meta))
     }
 
-    /** The bottom screen's game: its versions and facts once the cursor rests on it (not on every game passed). */
+    /**
+     * The bottom screen's game: its versions and facts once the cursor rests on it (not on every game passed). The
+     * game is the one under the cursor when it has rested, [item] only when there is none: a Focus of the game the
+     * cursor has left, run after the one of the game it went to, doesn't leave that game without them.
+     */
     private fun focus(item: StoreItem?) {
-        focusJob?.cancel()
-        val key = item?.gameKey ?: return
-        metaQueue.first(key.consoleId)
-        if (key in state().data.versions) return
-        focusJob = scope.launch {
-            delay(FOCUS_SETTLE_MS)
-            loadVersions(key)
+        item?.gameKey?.let { metaQueue.first(it.consoleId) }
+        synchronized(jobs) {
+            focusJob?.cancel()
+            focusJob = scope.launch {
+                delay(FOCUS_SETTLE_MS)
+                val key = StoreReducer.current(state())?.gameKey ?: item?.gameKey ?: return@launch
+                if (key !in state().data.versions) loadVersions(key)
+            }
         }
     }
 
@@ -162,33 +172,37 @@ class StoreController(
     }
 
     private fun search(query: String) {
-        searchJob?.cancel()
-        searchJob = scope.launch {
-            if (query.isBlank()) {
-                dispatch(StoreInput.SearchLoaded(query, emptyList()))
-                return@launch
-            }
-            delay(SEARCH_SETTLE_MS)
-            guard("search") {
-                val data = state().data
-                val titles = backend.search(query)
-                val named = SearchMerge.consolesNamed(query, data.consoles.map { it.id to listOf(it.name, it.shortName) })
-                val byConsole = named.flatMap { backend.consolePage(it, 0, CONSOLE_MATCHES) }
-                val byMeta = backend.metaSearch(query)
-                val items = SearchMerge.merge(query, titles, data.libraryFiles, byConsole, byMeta)
-                dispatch(StoreInput.SearchLoaded(query, items))
-                loadMeta(items.mapNotNull { it.gameKey })
+        synchronized(jobs) {
+            searchJob?.cancel()
+            searchJob = scope.launch {
+                if (query.isBlank()) {
+                    dispatch(StoreInput.SearchLoaded(query, emptyList()))
+                    return@launch
+                }
+                delay(SEARCH_SETTLE_MS)
+                guard("search") {
+                    val data = state().data
+                    val titles = backend.search(query)
+                    val named = SearchMerge.consolesNamed(query, data.consoles.map { it.id to listOf(it.name, it.shortName) })
+                    val byConsole = named.flatMap { backend.consolePage(it, 0, CONSOLE_MATCHES) }
+                    val byMeta = backend.metaSearch(query)
+                    val items = SearchMerge.merge(query, titles, data.libraryFiles, byConsole, byMeta)
+                    dispatch(StoreInput.SearchLoaded(query, items))
+                    loadMeta(items.mapNotNull { it.gameKey })
+                }
             }
         }
     }
 
     private fun loadConsole(consoleId: String, from: Int) {
-        if (consoleJobs[consoleId]?.isActive == true) return
-        consoleJobs[consoleId] = scope.launch {
-            guard("console") {
-                val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
-                dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
-                loadMeta(games.map { it.key })
+        synchronized(jobs) {
+            if (consoleJobs[consoleId]?.isActive == true) return
+            consoleJobs[consoleId] = scope.launch {
+                guard("console") {
+                    val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
+                    dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
+                    loadMeta(games.map { it.key })
+                }
             }
         }
     }

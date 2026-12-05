@@ -104,6 +104,38 @@ class StoreControllerTest {
     }
 
     @Test
+    fun `the game the cursor rests on gets its details, also when the effect of the game it left runs last`() = runTest {
+        val a = StoreFixtures.game(PSP, "Patapon")
+        val b = StoreFixtures.game(PSP, "LocoRoco")
+        backend.shelfList = listOf(Shelf(ShelfKind.CONSOLE, "PlayStation Portable", PSP, listOf(a, b)))
+        val c = controller()
+        state = StoreReducer.reduce(state, StoreInput.VersionsLoaded(a.key, GameVersions(emptyList(), emptyList()), null)).state
+        state = StoreReducer.reduce(state, StoreInput.Press(com.santiifm.milou.store.state.Button.RIGHT)).state
+        assertEquals("LocoRoco", StoreReducer.current(state)?.parts?.title)
+
+        // The pad's Focus(LocoRoco) on the main thread, then an IO input's Focus(Patapon), reduced before it, runs.
+        c.run(Effect.Focus(StoreItem.OfGame(b)))
+        c.run(Effect.Focus(StoreItem.OfGame(a)))
+        advanceTimeBy(StoreController.FOCUS_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals(listOf(b.key), inputs.filterIsInstance<StoreInput.VersionsLoaded>().map { it.key })
+    }
+
+    @Test
+    fun `a Focus of a game the cursor has left loads the game it rests on instead`() = runTest {
+        val a = StoreFixtures.game(PSP, "Patapon")
+        val b = StoreFixtures.game(PSP, "LocoRoco")
+        backend.shelfList = listOf(Shelf(ShelfKind.CONSOLE, "PlayStation Portable", PSP, listOf(a, b)))
+        val c = controller()
+        state = StoreReducer.reduce(state, StoreInput.Press(com.santiifm.milou.store.state.Button.RIGHT)).state
+        c.run(Effect.Focus(StoreItem.OfGame(b)))
+        c.run(Effect.Focus(StoreItem.OfGame(a)))
+        advanceTimeBy(StoreController.FOCUS_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals(listOf(b.key), inputs.filterIsInstance<StoreInput.VersionsLoaded>().map { it.key })
+    }
+
+    @Test
     fun `each console's facts are asked for once, one console at a time, the featured games' consoles first`() = runTest {
         backend.featuredGames = listOf(StoreFixtures.game(SNES, "Chrono Trigger"), StoreFixtures.game(PSP, "LocoRoco"))
         backend.shelfList = listOf(
@@ -230,6 +262,7 @@ class StoreControllerTest {
         assertEquals("the other's, once it shows", setOf(patapon.key), state.data.versions.keys)
         assertEquals(3, backend.versionLoads)
 
+        state = state.copy(stack = emptyList()) // back from Patapon's page, to LocoRoco (a Focus is the cursor's game)
         c.run(Effect.Focus(StoreItem.OfGame(loco)))
         advanceTimeBy(StoreController.FOCUS_SETTLE_MS + 1)
         runCurrent()
