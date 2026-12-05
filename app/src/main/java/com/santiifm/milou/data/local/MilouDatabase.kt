@@ -38,8 +38,9 @@ import com.santiifm.milou.store.meta.VideoCheckEntity
         StoreGameEntity::class, StoreGameKeyEntity::class, StoreBuildEntity::class, // Milou r: v6, the store's games
         InstallFileEntity::class, // Milou r: v7, install ownership
         GameMetaEntity::class, GameMetaImportEntity::class, VideoCheckEntity::class, // Milou r: v8, LaunchBox facts and media
+        com.santiifm.milou.data.local.entity.PsnContentEntity::class, // Milou r: v9, PS Vita licences (PsnContentSchema)
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class MilouDatabase : RoomDatabase() {
@@ -50,6 +51,7 @@ abstract class MilouDatabase : RoomDatabase() {
     abstract fun libraryDao(): LibraryDao
     abstract fun storeGamesDao(): StoreGamesDao // Milou r
     abstract fun gameMetaDao(): GameMetaDao // Milou r
+    abstract fun psnContentDao(): com.santiifm.milou.data.local.dao.PsnContentDao // Milou r
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
