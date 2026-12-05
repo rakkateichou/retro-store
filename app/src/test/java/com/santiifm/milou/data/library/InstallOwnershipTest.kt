@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -118,6 +119,31 @@ class InstallOwnershipTest {
         holder.join()
         assertTrue(install.await() is InstallOutcome.Installed)
         assertTrue(File(kit.roms, "gba/Game (USA).zip").exists())
+    }
+
+    @Test
+    fun `a Stop while an install waits for the library lock ends it at once, with nothing written`() = runBlocking {
+        kit.consoles(GBA)
+        val game = kit.catalog(GBA, "Game (USA).zip")
+        val source = kit.zip("Game (USA).zip", "Game (USA).gba" to 16)
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val holder = launch(Dispatchers.Default) { kit.lock.withLock { held.complete(Unit); release.await() } }
+        held.await()
+
+        val install = launch(Dispatchers.Default) { kit.installer.install(game, source) }
+        delay(300)
+        install.cancel() // Downloads' Stop, or a removal under the lock cancelling the title's downloads
+        // A removal holding the lock waits up to 30 s for each download it cancels to end: a wait for the lock that the
+        // Stop didn't end would hold the removal (and the lock) for those 30 s.
+        val ended = withTimeoutOrNull(5_000) { install.join() } != null
+        release.complete(Unit)
+        holder.join()
+        install.join()
+
+        assertTrue("the Stop ended the wait while the lock was still held", ended)
+        assertFalse(File(kit.roms, "gba/Game (USA).zip").exists())
+        assertEquals(emptyList<String>(), kit.recorded(game))
     }
 
     @Test
