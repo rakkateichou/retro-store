@@ -174,9 +174,24 @@ data class KeyboardModel(
 /** A download on the strip. */
 data class StripItem(val item: StoreItem, val title: String, val line: String, val progress: Float?, val open: Boolean)
 
-/** The Downloads tab's bottom screen: every download, the one under the cursor first and with hold-to-Cancel. */
-data class DownloadsStripModel(val focused: StripItem?, val others: List<StripItem>) {
+/**
+ * The Downloads tab's bottom screen: the downloads in the tab's order, the one under the cursor ([focused], -1 for
+ * none) highlighted where it is (a tap doesn't move the rows under the finger), and hold-to-Cancel for it under them.
+ */
+data class DownloadsStripModel(val items: List<StripItem>, val focused: Int) {
+    val current: StripItem? get() = items.getOrNull(focused)
+
     companion object {
+        /** Rows on the screen (538 x 468 dp, 16 dp padding): with hold-to-Cancel under them, and without. */
+        const val ROWS_WITH_HOLD = 5
+        const val ROWS = 6
+
+        /** The rows on the screen out of [count]: [rows] of them, [focused] among them (in the middle when it can). */
+        fun shown(count: Int, focused: Int, rows: Int): IntRange {
+            val first = (focused.coerceAtLeast(0) - rows / 2).coerceIn(0, (count - rows).coerceAtLeast(0))
+            return first until minOf(count, first + rows)
+        }
+
         fun of(state: StoreState): DownloadsStripModel {
             val data = state.data
             val current = Focus.item(data.downloadRows, state.downloads)
@@ -193,8 +208,7 @@ data class DownloadsStripModel(val focused: StripItem?, val others: List<StripIt
                 val progress = if (d.phase == DownloadPhase.DOWNLOADING || d.phase == DownloadPhase.INSTALLING) d.progress else null
                 StripItem(item, item.parts.full, line, progress, d.open)
             }
-            val focused = items.firstOrNull { it.item.id == current?.id }
-            return DownloadsStripModel(focused, items.filterNot { it === focused })
+            return DownloadsStripModel(items, items.indexOfFirst { it.item.id == current?.id })
         }
     }
 }

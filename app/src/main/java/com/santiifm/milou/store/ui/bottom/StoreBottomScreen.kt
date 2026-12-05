@@ -226,12 +226,18 @@ private fun KeyView(key: String, focused: Boolean, modifier: Modifier, onTap: ()
 
 @Composable
 private fun DownloadsStrip(s: DownloadsStripModel, tap: (TapTarget) -> Unit) {
+    val current = s.current
+    val hold = current?.open == true
+    val range = DownloadsStripModel.shown(s.items.size, s.focused, if (hold) DownloadsStripModel.ROWS_WITH_HOLD else DownloadsStripModel.ROWS)
     Column(Modifier.fillMaxSize().testTag("bottom:downloads"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        s.focused?.let { f ->
-            StripRow(f, focused = true) { tap(TapTarget.DownloadItem(f.item.id, open = false)) }
-            if (f.open) HoldAction(f.item.id, ActionState.Queued(0), tap, cancelLabel = "Hold to cancel")
+        for (i in range) {
+            val item = s.items[i]
+            StripRow(item, focused = i == s.focused) { tap(TapTarget.DownloadItem(item.item.id, open = false)) }
         }
-        for (item in s.others.take(5)) StripRow(item, focused = false) { tap(TapTarget.DownloadItem(item.item.id, open = false)) }
+        if (hold && current != null) {
+            Spacer(Modifier.weight(1f))
+            HoldAction(current.item.id, ActionState.Queued(0), tap, cancelLabel = "Hold to cancel")
+        }
     }
 }
 
@@ -241,6 +247,7 @@ private fun StripRow(item: StripItem, focused: Boolean, onTap: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(56.dp).clip(shape).background(if (focused) Retro.s2 else Retro.s1)
             .then(if (focused) Modifier.border(2.dp, Retro.focus, shape) else Modifier)
+            .testTag("bottom:strip-row")
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,

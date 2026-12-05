@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.santiifm.milou.store.catalog.CatalogFixtures
@@ -237,6 +238,39 @@ class InstallPanelTest {
             listOf<Effect>(Effect.Cancel(loco.key)),
             StoreReducer.reduce(s.copy(tab = Tab.DOWNLOADS), sent.single()).effects.filterIsInstance<Effect.Cancel>(),
         )
+    }
+
+    @Test
+    fun `with many downloads, the strip keeps their order and fits the screen, the cursor's row and hold-to-Cancel on it`() {
+        val titles = listOf("LocoRoco", "Patapon", "Daxter", "Lumines", "WipEout Pure", "Echochrome", "Jeanne", "Ridge Racer")
+        val list = titles.mapIndexed { i, t ->
+            GameDownload(
+                key = GameKey(StoreFixtures.PSP, t.lowercase()), name = "$t (USA)",
+                phase = if (i == 0) DownloadPhase.DOWNLOADING else DownloadPhase.QUEUED, progress = 0.25f,
+                doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = i, speed = 0f, files = emptyList(),
+            )
+        }
+        var s = StoreReducer.reduce(StoreFixtures.loaded(), StoreInput.DownloadsChanged(list)).state.copy(tab = Tab.DOWNLOADS)
+        val all = s.data.downloadRows.flatMap { it.items }
+        s = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.DownloadItem(all[6].id, open = false))).state
+        show(s)
+        val strip = (BottomView.of(state) as BottomView.Downloads).strip
+        assertEquals(6, strip.focused)
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val rows = rule.onAllNodesWithTag("bottom:strip-row").fetchSemanticsNodes()
+        assertEquals(DownloadsStripModel.ROWS_WITH_HOLD, rows.size)
+        for (row in rows) assertTrue("a row past the screen: ${row.boundsInRoot} in $root", row.boundsInRoot.bottom <= root.bottom)
+        assertTrue("in the tab's order", rows.zipWithNext().all { (a, b) -> a.boundsInRoot.top < b.boundsInRoot.top })
+        rule.onNodeWithText(strip.current!!.title).assertIsDisplayed()
+        val hold = rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot
+        assertTrue("hold-to-Cancel past the screen: $hold", hold.bottom <= root.bottom)
+        assertTrue("hold-to-Cancel under the rows", hold.top > rows.last().boundsInRoot.bottom)
+
+        rule.onNodeWithText(strip.items[3].title).performClick()
+        rule.waitForIdle()
+        val tapped = (BottomView.of(state) as BottomView.Downloads).strip
+        assertEquals("a tap moves the cursor, not the rows", strip.items, tapped.items)
+        assertEquals(3, tapped.focused)
     }
 
     @Test

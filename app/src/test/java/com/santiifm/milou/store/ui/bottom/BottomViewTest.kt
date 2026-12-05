@@ -161,7 +161,7 @@ class BottomViewTest {
     }
 
     @Test
-    fun `the Downloads tab gives the strip, the cursor's download first`() {
+    fun `the Downloads tab gives the strip in the tab's order, with the cursor's download marked`() {
         fun dl(title: String, phase: DownloadPhase, position: Int = 0) = GameDownload(
             key = GameKey(StoreFixtures.PSP, title.lowercase()), name = "$title (USA)", phase = phase,
             progress = 0.25f, doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = position, speed = 0f,
@@ -173,13 +173,23 @@ class BottomViewTest {
         ).state
         s = s.copy(tab = Tab.DOWNLOADS)
         var strip = (BottomView.of(s) as BottomView.Downloads).strip
-        assertEquals("LocoRoco", strip.focused?.title)
-        assertEquals("25% · 250 MB of 1.00 GB", strip.focused?.line)
-        assertEquals(listOf("Daxter"), strip.others.map { it.title })
+        assertEquals("LocoRoco", strip.current?.title)
+        assertEquals("25% · 250 MB of 1.00 GB", strip.current?.line)
+        assertEquals(listOf("LocoRoco", "Daxter"), strip.items.map { it.title })
         s = press(s, Button.DOWN)
         strip = (BottomView.of(s) as BottomView.Downloads).strip
-        assertEquals("Daxter", strip.focused?.title)
-        assertEquals("#1 in line", strip.focused?.line)
+        assertEquals("Daxter", strip.current?.title)
+        assertEquals("#1 in line", strip.current?.line)
+        assertEquals("the rows stay where they are", listOf("LocoRoco", "Daxter"), strip.items.map { it.title })
+    }
+
+    @Test
+    fun `the strip shows the rows around the cursor`() {
+        assertEquals(0 until 3, DownloadsStripModel.shown(3, 2, rows = 5))
+        assertEquals(0 until 5, DownloadsStripModel.shown(8, 0, rows = 5))
+        assertEquals(2 until 7, DownloadsStripModel.shown(8, 4, rows = 5))
+        assertEquals(3 until 8, DownloadsStripModel.shown(8, 7, rows = 5))
+        assertEquals("no cursor: the first rows", 0 until 6, DownloadsStripModel.shown(8, -1, rows = 6))
     }
 
     @Test
