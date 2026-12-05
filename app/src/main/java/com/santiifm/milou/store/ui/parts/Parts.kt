@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,7 +114,7 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp) 
 /** The action pill's sizes: the featured display's, the bottom screen's, the game page's. */
 enum class ActionSize(val height: Dp, val text: Int) { HERO(38.dp, 14), PANEL(54.dp, 16), PAGE(46.dp, 16) }
 
-/** Get (with the size), Installed, the download's progress, or the place in line. */
+/** Get (with the size), Installed, the download's progress, the place in line, or an empty pill while it checks. */
 @Composable
 fun ActionPill(state: ActionState, size: ActionSize, modifier: Modifier = Modifier, focused: Boolean = false, glyph: Boolean = false) {
     val shape = RoundedCornerShape(size.height / 2)
@@ -148,6 +150,8 @@ fun ActionPill(state: ActionState, size: ActionSize, modifier: Modifier = Modifi
                 Text("$doneText of ${StoreSize.text(state.total)}", color = Retro.text2, fontSize = (size.text - 2).sp)
             }
         }
+        // The library has some of it; until its versions say whether all of it, neither Get nor Installed.
+        ActionState.Checking -> Box(base.width(size.height * 3).background(Retro.s2).testTag("action:checking"))
         is ActionState.Queued -> Row(
             base.background(Retro.s2).padding(horizontal = 18.dp),
             verticalAlignment = Alignment.CenterVertically,

@@ -289,7 +289,7 @@ private fun HoldAction(id: String, action: ActionState, tap: (TapTarget) -> Unit
     val target = when (action) {
         is ActionState.Get -> TapTarget.Get(id)
         is ActionState.Progress, is ActionState.Queued -> TapTarget.Cancel(id)
-        ActionState.Installed -> null
+        ActionState.Installed, ActionState.Checking -> null
     }
     if (target == null) {
         ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth())

@@ -6,16 +6,25 @@ import com.santiifm.milou.store.model.Version
 import com.santiifm.milou.store.model.game
 import com.santiifm.milou.store.model.gameKey
 
-/** What a game's action button shows: Get with a size, Installed, its download's progress, or its place in line. */
+/**
+ * What a game's action button shows: Get with a size, Installed, its download's progress, its place in line, or
+ * nothing yet ([Checking]).
+ */
 sealed interface ActionState {
     data class Get(val size: Long) : ActionState
     data object Installed : ActionState
+    /** The library has some of the game, and until its versions load it isn't known whether all of it: no flip. */
+    data object Checking : ActionState
     data class Progress(val progress: Float, val done: Long, val total: Long, val installing: Boolean) : ActionState
     data class Queued(val position: Int) : ActionState
 }
 
 object Actions {
-    /** [version]: the selected one (its size on Get, its own Installed); null: the game's default. */
+    /**
+     * [version]: the selected one (its size on Get, its own Installed); null: the game's default, as soon as its
+     * versions are loaded. Until then a game the library has some of is [ActionState.Checking]: its default version
+     * may lack a disc (Get) or be another region's.
+     */
     fun of(data: StoreData, item: StoreItem, version: Version? = null): ActionState {
         val dl = data.downloadOf(item.gameKey)
         when (dl?.phase) {
@@ -27,8 +36,10 @@ object Actions {
         if (item is StoreItem.OfFile) return ActionState.Installed
         // Just finished: the library's scan may not have caught up yet.
         val done = dl?.phase == DownloadPhase.DONE && (version == null || dl.name.startsWith(version.key))
-        val installed = done || if (version != null) version.inLibrary else item.game?.owned == true
-        if (installed) return ActionState.Installed
-        return ActionState.Get(version?.sizeToGet ?: item.size)
+        if (done) return ActionState.Installed
+        val known = version ?: item.gameKey?.let { data.versions[it]?.default }
+        if (known == null && item.game?.owned == true) return ActionState.Checking
+        if (known?.inLibrary == true) return ActionState.Installed
+        return ActionState.Get(known?.sizeToGet ?: item.size)
     }
 }
