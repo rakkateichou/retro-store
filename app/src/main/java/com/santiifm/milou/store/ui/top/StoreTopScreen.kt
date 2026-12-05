@@ -20,9 +20,11 @@ fun StoreTopScreen(state: StoreState, stage: Stage, dispatch: (StoreInput) -> Un
     val onTap = remember(dispatch) { { t: com.santiifm.milou.store.state.TapTarget -> dispatch(StoreInput.Tap(t)) } }
     Box(Modifier.fillMaxSize().background(Retro.bg)) {
         stage.Content(scene, onTap, Modifier.fillMaxSize())
-        state.gamePage?.let { page -> GamePageView(GamePageModel.of(state, page), scene.page, onTap) }
+        state.gamePage?.let { page -> GamePageView(GamePageModel.of(state, page), scene.page, onTap, dispatch) }
         Header(state, onTap) { SearchField(it.page, onTap, it.onTop) }
         SettingsModel.of(state)?.let { SettingsView(it, onTap) }
         state.remove?.let { RemoveOverlay(remember(it) { RemoveCardModel.of(it) }, onTap) }
+        // Over everything, the header too: nothing is drawn over the player.
+        MediaViewer(state, dispatch)
     }
 }

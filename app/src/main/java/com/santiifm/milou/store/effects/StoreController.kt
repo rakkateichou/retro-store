@@ -10,6 +10,7 @@ import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.MediaEffect
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.RemoveEffect
@@ -47,7 +48,10 @@ class StoreController(
     private val scope: CoroutineScope,
     private val state: () -> StoreState,
     private val dispatch: (StoreInput) -> Unit,
+    /** The game pages' media strips. */
+    mediaSource: StoreMediaSource = StoreMediaSource.NONE,
 ) {
+    private val media = MediaEffects(mediaSource, scope, state, dispatch)
     private val jobs = Any()
     private var focusJob: Job? = null
     private var searchJob: Job? = null
@@ -56,6 +60,7 @@ class StoreController(
 
     /** Starts following the catalog, the library and the downloads. */
     fun start() {
+        media.start()
         scope.launch {
             backend.changes.onStart { emit(Unit) }.conflate().collect {
                 loadStore()
@@ -98,6 +103,7 @@ class StoreController(
             is SettingsEffect -> Unit // the view model's settings controller (or the activity)
             is RemoveEffect.Plan -> scope.launch { planned(effect.scope, changed = false) { backend.planRemoval(effect.scope) } }
             is RemoveEffect.Remove -> scope.launch { remove(effect.scope, effect.plan) }
+            is MediaEffect -> media.run(effect)
         }
     }
 

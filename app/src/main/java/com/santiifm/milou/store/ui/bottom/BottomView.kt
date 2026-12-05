@@ -35,12 +35,15 @@ sealed interface BottomView {
     data class Settings(val settings: SettingsModel) : BottomView
     /** A removal's confirmation (#24), over whatever the panel was. */
     data class Remove(val card: RemoveCardModel) : BottomView
+    /** The media viewer's controls while it is open over a game page. */
+    data class Viewer(val controls: ViewerControlsModel) : BottomView
     data object Empty : BottomView
 
     companion object {
         fun of(state: StoreState): BottomView = state.remove?.let { Remove(RemoveCardModel.of(it)) }
             ?: SettingsModel.of(state)?.let { Settings(it) } ?: when (val top = state.top) {
-            is Page.GamePage -> Install(InstallPanelModel.of(state, top))
+            is Page.GamePage ->
+                if (top.media.viewer != null) Viewer(ViewerControlsModel.of(state, top)) else Install(InstallPanelModel.of(state, top))
             is Page.SearchPage -> Keyboard(KeyboardModel.of(state, top))
             is Page.ConsolePage -> Console(ConsolePanelModel.of(state, top))
             null -> when {

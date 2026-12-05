@@ -14,7 +14,7 @@ import com.santiifm.milou.store.state.StoreState
 
 /**
  * A game page's top screen, the owner's slim layout (pure): the console's name over the title and subtitle, the meta
- * line, the Achievements chip, the action, the description, and a slot for the media strip; "B <where>" over the game. Regions, languages and the
+ * line, the Achievements chip, the action, the description, and the media strip; "B <where>" over the game. Regions, languages and the
  * versions are the bottom screen's (its install panel); they have no place here.
  */
 data class GamePageModel(
@@ -35,7 +35,12 @@ data class GamePageModel(
     val description: String?,
     /** Where B goes back to, by the page under this one: "Search", the console's short name, or the tab's name. */
     val back: String,
+    /** The media strip under the description (the video, gameplay shots, the title screen); null when there is none. */
+    val strip: MediaStripModel? = null,
 ) {
+    /** The cursor is on the action (not on the media strip). */
+    val actionFocused: Boolean get() = strip == null || strip.focused < 0
+
     companion object {
         fun of(state: StoreState, page: Page.GamePage): GamePageModel {
             val data = state.data
@@ -58,6 +63,7 @@ data class GamePageModel(
                     is Page.ConsolePage -> data.console(below.consoleId)?.shortName ?: ObjectFormat.shortName(below.consoleId)
                     else -> state.tab.title
                 },
+                strip = MediaStripModel.of(state, page),
             )
         }
 

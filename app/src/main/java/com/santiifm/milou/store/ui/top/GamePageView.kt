@@ -5,10 +5,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneObject
 import com.santiifm.milou.store.stage.SizeMode
+import com.santiifm.milou.store.state.MediaInput
 import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
@@ -42,16 +44,19 @@ import com.santiifm.milou.store.ui.parts.RemoveButton
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 
-/** The page column's left edge and top (the mockup's game page). */
+/** The page column's left edge and top (the mockup's game page), its width, and its bottom (the media strip's). */
 private const val COL_X = 410f
 private const val COL_TOP = 62f
+private const val COL_W = SceneLayout.W - COL_X - SceneLayout.PX
+private const val COL_BOTTOM = 432f
+private const val MAX_DESCRIPTION_LINES = 6
 
 /**
  * A game's page over the dimmed world: the game standing on the left, the text column on the right. Taps outside the
  * column go back.
  */
 @Composable
-fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit) {
+fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit, onMedia: (MediaInput) -> Unit = {}) {
     Box(
         Modifier.fillMaxSize().testTag("page")
             .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) },
@@ -79,7 +84,7 @@ fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit
         }
 
         Column(
-            Modifier.offset(COL_X.dp, COL_TOP.dp).width((SceneLayout.W - COL_X - SceneLayout.PX).dp).fillMaxHeight()
+            Modifier.offset(COL_X.dp, COL_TOP.dp).width(COL_W.dp).height((COL_BOTTOM - COL_TOP).dp)
                 .clickable(remember { MutableInteractionSource() }, indication = null) { },
         ) {
             Text(m.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
@@ -106,22 +111,31 @@ fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit
                 }
             }
             Spacer(Modifier.height(16.dp))
-            // [✓ Installed] [Remove]: Remove is one press right, never where the cursor starts (#24).
+            // [✓ Installed] [Remove]: Remove is one press right, never where the cursor starts (#24). Neither has the
+            // ring while the cursor is on the media strip.
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(
                     Modifier.testTag("page:action")
                         .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
-                ) { ActionPill(m.action, ActionSize.PAGE, focused = !m.onRemove, glyph = true) }
+                ) { ActionPill(m.action, ActionSize.PAGE, focused = m.actionFocused && !m.onRemove, glyph = m.actionFocused) }
                 if (m.removable) {
-                    RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
+                    RemoveButton(
+                        ActionSize.PAGE.height, m.actionFocused && m.onRemove, Modifier.testTag("page:remove"),
+                    ) { onTap(RemoveTap.Ask(m.item.id)) }
                 }
             }
-            m.description?.let {
-                Spacer(Modifier.height(14.dp))
-                Text(it, style = Retro.body, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            // The description takes the room left above the strip, in whole lines, 6 at most.
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
+                m.description?.let {
+                    val line = with(LocalDensity.current) { Retro.body.lineHeight.toDp() }
+                    val lines = (maxHeight / line).toInt().coerceIn(0, MAX_DESCRIPTION_LINES)
+                    if (lines > 0) Text(it, style = Retro.body, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("page:description"))
+                }
             }
-            // The media strip's place (trailer, gameplay shots, title screen): filled by the media change.
-            Box(Modifier.fillMaxWidth().height(0.dp).testTag("page:media"))
+            m.strip?.let {
+                Spacer(Modifier.height(12.dp))
+                MediaStripView(it, COL_W, onMedia)
+            }
         }
     }
 }

@@ -51,7 +51,7 @@ class VideoCheck internal constructor(
         }
     }
 
-    /** The player couldn't play [videoId] (any of its errors): it is never offered again. */
+    /** The player found [videoId] gone (not found, or not playable embedded): it is never offered again. */
     suspend fun markDead(videoId: String) = withContext(Dispatchers.IO) {
         dao.putVideoCheck(VideoCheckEntity(videoId, false, now()))
     }

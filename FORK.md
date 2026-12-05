@@ -339,6 +339,36 @@ or service. aapt stores the `.ogg` files uncompressed in the APK.
 
 The release APK grows by about 10.4 MB: 9.5 MB of music and about 0.9 MB of Media3 dex.
 
+### Retro Store media (in progress)
+
+A game's page shows its media strip under the description (`store/ui/top/MediaStrip.kt`), from the media index
+(`store/meta/LaunchBoxMedia.kt`): its video (YouTube's thumbnail with a play glyph, 128 x 72 dp), up to six gameplay
+shots, then the title screen, at the console's screen shape (pixel consoles' without smoothing), and libretro's snap
+and title screen for games LaunchBox has fewer than two pictures of. No strip and no label when there is nothing,
+and none at all for a console whose media index isn't there (until it is published, the strip asks nothing of
+anyone). A picture that doesn't load leaves the strip. The video's tile shows only on a validated network, once
+YouTube's oEmbed says the video is there (`VideoCheck`).
+
+- Down from Get enters the strip, Left/Right move along it, Up goes back; A or a tap opens the viewer, the whole top
+  screen, over the header. Screenshots are contain-fit on black, pixel art at a whole multiple of its size. A video
+  plays in android-youtube-player 13.1.0's `YouTubePlayerView` (YouTube's IFrame player in a WebView: the
+  privacy-enhanced host, origin `https://com.santiifm.milou` in both builds, no related videos or annotations), never
+  focusable and with nothing drawn over it; YouTube's own controls take touches. Nothing autoplays: only A starts a
+  video. The viewer takes every button: A play/pause, L1/R1 10 s back/on, Left/Right the previous/next item, Y mute,
+  B back to the tile. The end of a video goes back to its tile; one longer than 10 min starts 10 % in (at most 3 min).
+  It pauses when the store stops.
+- The bottom screen shows the strip's thumbnails and large buttons (10 s back, play/pause, 10 s on, mute, Close) while
+  the viewer is open, and the install panel, without media, otherwise.
+- The music gives way to a video from its first PLAYING with sound until it ends, fails, is muted, or the viewer
+  closes or moves on to a picture (`store/media/MusicDuck.kt` holds `trailerSound()`); a pause keeps it away.
+- A video the player finds gone (not found, or not playable embedded: errors 100, 101 and 150) is stored dead in
+  `video_checks`, never offered or asked about again. Other errors, and a player not ready after 20 s, skip it for the
+  session only, so a WebView that can't play doesn't bury every video.
+- The WebView spike, debug builds only: `adb shell am start -n
+  com.santiifm.milou.dev/com.santiifm.milou.store.media.VideoSpikeActivity` (`--es id <id>` for another video) plays
+  the two videos of research/media.md §5.2 from the app's origin; `adb logcat -s VideoSpike` shows the WebView's
+  version, when the player is ready, each state and error, and which view has the focus at each key.
+
 ### PS Vita
 
 The `psvita` platform (`sony_playstation_vita`, shown as VITA) has its own archive policy, `EMULATOR_INSTALL`: its

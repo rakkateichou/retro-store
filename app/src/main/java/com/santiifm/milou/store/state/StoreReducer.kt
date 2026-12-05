@@ -39,9 +39,10 @@ object StoreReducer {
     )
 
     fun reduce(state: StoreState, input: StoreInput): Result {
-        // Start, the settings page while open, its data; not Start over a removal's confirmation, which takes every
-        // button and tap while it is open (its values still come in).
-        if (state.remove == null || input is SettingsInput) SettingsReducer.reduce(state, input)?.let { return it }
+        // Start, the settings page while open, its data; not Start over a removal's confirmation or the media viewer,
+        // which take every button and tap while they are open (the settings' values still come in).
+        val held = state.remove != null || state.gamePage?.media?.viewer != null
+        if (!held || input is SettingsInput) SettingsReducer.reduce(state, input)?.let { return it }
         val before = current(state)
         val result = when (input) {
             // A removal's confirmation takes the buttons and taps while it is open.
@@ -51,7 +52,8 @@ object StoreReducer {
             is StoreInput.DataChanged -> Result(settle(Focus.settle(state, data(state, input))))
             is SettingsInput -> Result(state) // the settings reducer's, above
             is RemoveInput -> RemoveFlow.reduce(state, input)
-        }
+            is MediaInput -> MediaReducer.reduce(state, input)
+        }.let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
     }
@@ -94,6 +96,8 @@ object StoreReducer {
             tabDir = 0,
         )
         val top = state.top
+        // The media strip and its viewer (which takes every button, L1/R1 and Y too).
+        (top as? Page.GamePage)?.let { MediaReducer.press(state, it, p.button) }?.let { return it }
         when (p.button) {
             Button.L1, Button.R1 -> {
                 val by = if (p.button == Button.R1) 1 else -1

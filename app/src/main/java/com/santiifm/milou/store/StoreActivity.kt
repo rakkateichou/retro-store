@@ -15,6 +15,7 @@ import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.store.audio.StoreMusicHost
 import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
+import com.santiifm.milou.store.media.MusicDuck
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
@@ -52,11 +53,15 @@ class StoreActivity : ComponentActivity() {
 
     /** The store's music, while this activity is in front (the daily app stays silent). Trailers take holds on it. */
     internal lateinit var music: StoreMusicHost
+
+    /** A game's video with sound: the music waits for it. */
+    internal lateinit var duck: MusicDuck
         private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         music = StoreMusicHost.attach(this)
+        duck = MusicDuck.attach(this, vm.state) { music.trailerSound() }
         StoreBars.attach(this)
         // The gesture Back (no key event) is B too.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

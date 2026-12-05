@@ -42,9 +42,14 @@ data class RowsFocus(val row: Int = 0, val rowKey: String? = null, val cols: Map
 sealed interface Page {
     /**
      * A game's page. [version] is the selected one of the game's versions (X cycles them). [onRemove]: the cursor is on
-     * Remove, right of the action (#24).
+     * Remove, right of the action (#24). [media]: the cursor on its media strip and the viewer ([MediaReducer]).
      */
-    data class GamePage(val item: StoreItem, val version: Int = 0, val onRemove: Boolean = false) : Page
+    data class GamePage(
+        val item: StoreItem,
+        val version: Int = 0,
+        val onRemove: Boolean = false,
+        val media: PageMedia = PageMedia(),
+    ) : Page
 
     /** Search: the field on top, the keyboard on the bottom screen, the results as shelves. */
     data class SearchPage(
@@ -96,6 +101,8 @@ data class StoreData(
     val search: SearchResults? = null,
     /** The store's settings, as the settings page shows them. */
     val settings: SettingsValues = SettingsValues(),
+    /** The game pages' media strips: what was found for each game, and what didn't load or play. */
+    val media: MediaData = MediaData(),
 ) {
     private val downloadsByKey: Map<GameKey, GameDownload> by lazy { downloads.associateBy { it.key } }
 

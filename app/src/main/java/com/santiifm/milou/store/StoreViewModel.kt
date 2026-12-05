@@ -6,6 +6,7 @@ import com.santiifm.milou.store.effects.SettingsBackend
 import com.santiifm.milou.store.effects.SettingsController
 import com.santiifm.milou.store.effects.StoreBackend
 import com.santiifm.milou.store.effects.StoreController
+import com.santiifm.milou.store.effects.StoreMediaSource
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.StoreInput
@@ -27,7 +28,11 @@ import javax.inject.Inject
  * on IO and comes back as more inputs.
  */
 @HiltViewModel
-class StoreViewModel @Inject constructor(backend: StoreBackend, settings: SettingsBackend) : ViewModel() {
+class StoreViewModel @Inject constructor(
+    backend: StoreBackend,
+    settings: SettingsBackend,
+    media: StoreMediaSource,
+) : ViewModel() {
     private val _state = MutableStateFlow(StoreState())
     val state: StateFlow<StoreState> = _state.asStateFlow()
 
@@ -48,6 +53,7 @@ class StoreViewModel @Inject constructor(backend: StoreBackend, settings: Settin
         scope = viewModelScope + Dispatchers.IO,
         state = { _state.value },
         dispatch = ::dispatch,
+        mediaSource = media,
     )
 
     private val settingsController = SettingsController(settings, viewModelScope + Dispatchers.IO, ::dispatch)
