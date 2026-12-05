@@ -68,9 +68,12 @@ object StoreReducer {
         return versions.getOrNull(page.version.coerceIn(0, (versions.size - 1).coerceAtLeast(0)))
     }
 
-    /** Search's results for the page's query (none until they came for it). */
+    /**
+     * Search's results for the page's query. Until a new query's come, the last query's stay (the grid and the top
+     * result don't blank on every key typed); none for the empty query, which shows the consoles.
+     */
     fun results(state: StoreState, page: Page.SearchPage): List<StoreItem> =
-        state.data.search?.takeIf { it.query == page.query }?.items.orEmpty()
+        if (page.query.isBlank()) emptyList() else state.data.search?.items.orEmpty()
 
     fun consoleGames(state: StoreState, consoleId: String): List<StoreItem> =
         state.data.consolePages[consoleId]?.games.orEmpty().map { StoreItem.OfGame(it) }

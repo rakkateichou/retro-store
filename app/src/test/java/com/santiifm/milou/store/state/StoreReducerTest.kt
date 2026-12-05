@@ -277,6 +277,20 @@ class StoreReducerTest {
     }
 
     @Test
+    fun `while a new query's results are on their way the last query's stay, and the empty query has none`() {
+        var s = withConsoles().go(Button.Y)
+        s = StoreReducer.reduce(s, StoreInput.Typed('l')).state
+        val loco = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.PSP, "LocoRoco"))
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("l", listOf(loco))).state
+        s = StoreReducer.reduce(s, StoreInput.Typed('o')).state
+        val page = s.top as Page.SearchPage
+        assertEquals("lo", page.query)
+        assertEquals("no blank grid between two letters", listOf(loco), StoreReducer.results(s, page))
+        s = StoreReducer.reduce(StoreReducer.reduce(s, StoreInput.Typed('\b')).state, StoreInput.Typed('\b')).state
+        assertEquals(emptyList<StoreItem>(), StoreReducer.results(s, s.top as Page.SearchPage))
+    }
+
+    @Test
     fun `a tap on the object under the cursor opens it`() {
         val s = StoreFixtures.loaded().go(Button.DOWN)
         val shelf = s.data.shelves[0]
