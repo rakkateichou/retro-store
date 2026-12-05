@@ -13,14 +13,16 @@ import kotlinx.coroutines.launch
  * focus; switched off, of the player too.
  *
  * Lives as long as the store activity, across recreations ([StoreMusicHost] keeps it in a ViewModel), on the main
- * thread: [scope] runs the fades on it, [now] is its clock in ms. [newPlayer] makes the player when it's first
- * needed, given what to call when the player stops by itself.
+ * thread: [scope] runs the fades on it, [now] is its clock in ms. [outroScope] runs the last fade after [release],
+ * when [scope] may be gone with the store. [newPlayer] makes the player when it's first needed, given what to call
+ * when the player stops by itself.
  */
 class StoreMusic(
     musicOn: StateFlow<Boolean>,
     musicVolume: StateFlow<Int>,
     private val scope: CoroutineScope,
     private val now: () -> Long,
+    private val outroScope: CoroutineScope = scope,
     private val newPlayer: (onGaveWay: () -> Unit) -> MusicPlayer,
 ) {
     private val policy = MusicPolicy().apply {
@@ -74,12 +76,23 @@ class StoreMusic(
         }
     }
 
-    /** The activity is gone for good: the player goes, and nothing plays again. */
+    /**
+     * The activity is gone for good: the player goes, and nothing plays again. Leaving with B or Back stops the
+     * activity (the leave fade starts) and destroys it straight after: while the music can still be heard, it fades
+     * out over [LEAVE_FADE_MS] on [outroScope] first, rather than being cut.
+     */
     fun release() {
         released = true
         job?.cancel()
-        releasePlayer()
         heading = false
+        if (player != null && playerActive && fade > 0f) {
+            job = outroScope.launch {
+                ramp(0f, LEAVE_FADE_MS)
+                releasePlayer()
+            }
+        } else {
+            releasePlayer()
+        }
     }
 
     private fun setEnabled(on: Boolean) {

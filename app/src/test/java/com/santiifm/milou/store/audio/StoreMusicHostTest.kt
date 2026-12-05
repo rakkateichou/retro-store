@@ -130,10 +130,15 @@ class StoreMusicHostTest {
     }
 
     @Test
-    fun `leaving for good lets the player go`() {
+    fun `leaving for good fades the music out, then lets the player go`() {
         open()
+        idleFor(StoreMusic.FADE_IN_MS)
         controller.get().finish()
         controller.pause().stop().destroy()
+        assertFalse("not cut at once", player.released)
+        assertTrue(player.volume > 0f)
+        idleFor(StoreMusic.LEAVE_FADE_MS)
+        assertEquals(0f, player.volume, 0f)
         assertTrue(player.released)
     }
 

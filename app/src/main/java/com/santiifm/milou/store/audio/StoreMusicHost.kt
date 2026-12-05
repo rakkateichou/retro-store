@@ -20,6 +20,7 @@ import com.santiifm.milou.store.StorePrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.plus
 
@@ -95,9 +96,9 @@ class StoreMusicHost internal constructor(
             val app = activity.applicationContext
             val keeper = ViewModelProvider(activity, viewModelFactory {
                 initializer {
-                    MusicKeeper { scope ->
+                    MusicKeeper { scope, outro ->
                         val prefs = StorePrefs(app)
-                        StoreMusic(prefs.musicOn, prefs.musicVolume, scope, now) { gaveWay -> newPlayer(app, gaveWay) }
+                        StoreMusic(prefs.musicOn, prefs.musicVolume, scope, now, outro) { gaveWay -> newPlayer(app, gaveWay) }
                     }
                 }
             })[MusicKeeper::class.java]
@@ -116,9 +117,12 @@ class StoreMusicHost internal constructor(
 }
 
 /** Keeps the music across the store activity's recreations; it goes when the activity finishes. */
-internal class MusicKeeper(make: (CoroutineScope) -> StoreMusic) : ViewModel() {
+internal class MusicKeeper(make: (scope: CoroutineScope, outro: CoroutineScope) -> StoreMusic) : ViewModel() {
     private val scope = MainScope() + Dispatchers.Main.immediate
-    val music: StoreMusic = make(scope)
+
+    /** The last fade's, after [onCleared]: not cancelled with [scope] (it ends with the fade, a quarter second on). */
+    private val outro = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    val music: StoreMusic = make(scope, outro)
 
     override fun onCleared() {
         music.release()

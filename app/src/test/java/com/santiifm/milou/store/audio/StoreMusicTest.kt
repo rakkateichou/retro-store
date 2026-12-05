@@ -5,7 +5,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -42,21 +41,27 @@ class StoreMusicTest {
     }
 
     private val scope = TestScope(UnconfinedTestDispatcher()) // runs at once, like Main.immediate
+
+    /** The last fade's scope, on the same clock: it outlives [scope], as the keeper's outlives its own. */
+    private val outro = TestScope(UnconfinedTestDispatcher(scope.testScheduler))
     private val musicOn = MutableStateFlow(true)
     private val volume = MutableStateFlow(7)
     private val players = mutableListOf<FakePlayer>()
-    private val music = StoreMusic(musicOn, volume, scope, { scope.testScheduler.currentTime }) { gaveWay ->
+    private val music = StoreMusic(musicOn, volume, scope, { scope.testScheduler.currentTime }, outro) { gaveWay ->
         FakePlayer(gaveWay).also { players += it }
     }
     private val player get() = players.last()
     private val full = FadeCurve.userGain(7)
 
     @After
-    fun tearDown() = scope.cancel()
+    fun tearDown() {
+        scope.cancel()
+        outro.cancel()
+    }
 
     private fun advance(ms: Long) {
-        scope.advanceTimeBy(ms)
-        scope.runCurrent()
+        scope.testScheduler.advanceTimeBy(ms)
+        scope.testScheduler.runCurrent()
     }
 
     /** Lets the settings' collectors run. */
@@ -267,9 +272,36 @@ class StoreMusicTest {
     }
 
     @Test
+    fun `leaving for good fades the music out before the player goes, though the store's scope is gone`() {
+        playingFully()
+        music.onStop(changingConfigurations = false) // B or Back: finish(), then onStop and onDestroy at once
+        music.release()
+        scope.cancel() // the keeper's onCleared
+        assertFalse("not cut", player.released)
+        assertTrue(player.playing)
+        assertTrue("still heard", player.volume > 0f)
+        advance(StoreMusic.LEAVE_FADE_MS / 2)
+        assertTrue("fading", player.volume in 0f..full / 2)
+        assertFalse(player.released)
+        advance(StoreMusic.LEAVE_FADE_MS / 2)
+        assertEquals(0f, player.volume, 0f)
+        assertTrue(player.released)
+    }
+
+    @Test
+    fun `released while silent, the player goes at once`() {
+        playingFully()
+        music.onStop(changingConfigurations = false)
+        advance(StoreMusic.LEAVE_FADE_MS)
+        music.release()
+        assertTrue(player.released)
+    }
+
+    @Test
     fun `released, it lets the player go and never plays again`() {
         playingFully()
         music.release()
+        advance(StoreMusic.LEAVE_FADE_MS)
         assertTrue(player.released)
         start()
         set(musicOn, false)
