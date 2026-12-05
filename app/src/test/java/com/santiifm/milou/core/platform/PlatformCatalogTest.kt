@@ -2,6 +2,7 @@ package com.santiifm.milou.core.platform
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlatformCatalogTest {
@@ -58,6 +59,20 @@ class PlatformCatalogTest {
         assertEquals(ArchivePolicy.KEEP_ZIP, PlatformCatalog.GBA.archivePolicy)
         assertEquals(ArchivePolicy.EXTRACT, PlatformCatalog.N3DS.archivePolicy)
         assertEquals(ArchivePolicy.EXTRACT, PlatformCatalog.PSX.archivePolicy)
+    }
+
+    @Test
+    fun `every shipped console's platform has its LaunchBox platform, PSP minis with the PSP`() {
+        for (consoleId in shipped.keys) {
+            val names = PlatformCatalog.launchBoxNames(PlatformCatalog.forConsole(consoleId)!!)
+            assertTrue(consoleId, names.isNotEmpty())
+        }
+        assertEquals(listOf("Sony PSP", "Sony PSP Minis"), PlatformCatalog.launchBoxNames(PlatformCatalog.PSP))
+        assertEquals(listOf("Sony Playstation Vita"), PlatformCatalog.LAUNCHBOX["psvita"])
+        assertEquals(emptyList<String>(), PlatformCatalog.launchBoxNames(PlatformCatalog.SWITCH))
+        // One LaunchBox platform feeds one index file.
+        val all = PlatformCatalog.LAUNCHBOX.values.flatten()
+        assertEquals(all.size, all.toSet().size)
     }
 
     @Test

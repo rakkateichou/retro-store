@@ -134,4 +134,34 @@ object PlatformCatalog {
     }
 
     private fun normalize(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    /**
+     * Milou r: the LaunchBox Games Database's names (`<Platform>` in its Metadata.xml) of each library platform, by
+     * platform id. The store's media index has one file per platform listed here, built from the games of these
+     * LaunchBox platforms (`tools/media-index`, which compiles this file; the app fetches a console's file by its
+     * platform's id). PSP minis are a platform of their own in LaunchBox. Another platform gets an index once its
+     * LaunchBox name is added here.
+     */
+    val LAUNCHBOX: Map<String, List<String>> = mapOf(
+        "gb" to listOf("Nintendo Game Boy"),
+        "gbc" to listOf("Nintendo Game Boy Color"),
+        "gba" to listOf("Nintendo Game Boy Advance"),
+        "nes" to listOf("Nintendo Entertainment System"),
+        "snes" to listOf("Super Nintendo Entertainment System"),
+        "n64" to listOf("Nintendo 64"),
+        "nds" to listOf("Nintendo DS"),
+        "n3ds" to listOf("Nintendo 3DS"),
+        "gc" to listOf("Nintendo GameCube"),
+        "psx" to listOf("Sony Playstation"),
+        "ps2" to listOf("Sony Playstation 2"),
+        "psp" to listOf("Sony PSP", "Sony PSP Minis"),
+        "psvita" to listOf("Sony Playstation Vita"),
+        "mastersystem" to listOf("Sega Master System"),
+        "genesis" to listOf("Sega Genesis"),
+        "segacd" to listOf("Sega CD"),
+        "dreamcast" to listOf("Sega Dreamcast"),
+    )
+
+    /** The LaunchBox platforms of [platform] ([LAUNCHBOX]); empty when it has no media index. */
+    fun launchBoxNames(platform: Platform): List<String> = LAUNCHBOX[platform.id].orEmpty()
 }
