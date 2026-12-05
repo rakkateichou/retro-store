@@ -69,6 +69,13 @@ applied by one line at the end of `app/build.gradle.kts`.
   zips (setting), disc systems are extracted, multi-disc games get a game folder plus `<platform>/<Game>.m3u`, BIOS
   files (and SNES enhancement chip firmware, "(Enhancement Chip)") go to `ROMs/bios/`. Consoles without a library folder (rom packs) go to `Download/Milou/<console>/`. A console
   can be mapped to another folder in the settings.
+- Each install records the files it put in place (`install_files`), and whether something was there before: shared
+  storage is case-insensitive on the Thor, so `bios/scph1001.bin` lands on the owner's `SCPH1001.BIN`, and a file
+  that was there before is never Milou r's to remove. A BIOS file the library has at the same size isn't written
+  again. Downloading a game again in another layout (the keep-zip setting changed) deletes what the earlier install
+  wrote and the new one didn't, unless another install also claims it. Installs (and removals) take turns
+  (`LibraryLock`). The flat disc layout's bin/cue discs, each in a folder of its own, now get their `.m3u` too, and a
+  playlist only goes when an install wrote it.
 - The library is scanned at start and after installs, so games you already have show as "In library". Only game
   files count: the platform's ROM extensions as ES-DE lists them for Android, plus `.m3u` (`core/library/RomExtensions.kt`),
   and a folder only when it holds one. Saves, save states, cheats and patches never count, so the emulators' files in
@@ -181,11 +188,14 @@ turn the turntable.
 
 ### Database
 
-Room version 6. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
+Room version 7. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
 FTS index, so the original app's database carries over. 4→5 keys the download queue by console, file name and source
 (`DownloadQueueKey`): a saved entry gets the source of the catalog file it stands for, GAME when the file has twins.
 5→6 adds the store's tables (`store_games`, `store_game_keys`, `store_builds`) empty; the first start after it builds
-them (`Migration5To6Test`, through the whole chain from the owner's v4 database). Bump `StoreGamesBuilder.RULES` when
+them (`Migration5To6Test`, through the whole chain from the owner's v4 database). 6→7 (`InstallFilesSchema`) splits
+each install's `paths` into `install_files` rows (kind guessed from the path, size read from the disk when needed) and
+gives `installs` the journal state a removal uses, the library root and the game folder the install created
+(`InstallFilesMigrationTest`). Bump `StoreGamesBuilder.RULES` when
 `VersionGrouper` changes, and every console is built again.
 
 Room exports each version's schema to `app/schemas/`. The migrations are listed in `data/local/ForkSchema.kt`.

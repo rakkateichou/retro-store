@@ -6,7 +6,9 @@ import androidx.room.Room
 import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
+import com.santiifm.milou.data.library.LibraryLock
 import com.santiifm.milou.data.library.LibraryScanner
+import com.santiifm.milou.data.library.SevenZipArchives
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
@@ -101,7 +103,8 @@ class BrowseViewModelTest {
         val locator = LibraryLocator(app, settings, consoleDao)
         val scanner = LibraryScanner(locator, consoleDao, db.libraryDao())
         val installer = LibraryInstaller(
-            locator, settings, db.libraryDao(), db.browseDao(), consoleDao, scanner, FrontendNotifier(app),
+            locator, settings, db.libraryDao(), db.browseDao(), consoleDao, scanner, FrontendNotifier(app), LibraryLock(),
+            SevenZipArchives(),
         )
         val downloads = DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,

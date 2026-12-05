@@ -2,6 +2,8 @@ package com.santiifm.milou.data.local
 
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.santiifm.milou.core.install.FileKind
+import com.santiifm.milou.data.local.entity.InstallFileEntity
 
 /**
  * Milou r: the database's migrations in one list, so `DatabaseModule` (an upstream file) names them once and a new
@@ -21,6 +23,7 @@ object ForkMigrations {
             MilouDatabase.MIGRATION_3_4,
             DownloadQueueKey.MIGRATION_4_5,
             MIGRATION_5_6,
+            InstallFilesSchema.MIGRATION,
         )
 
     /**
@@ -71,6 +74,51 @@ object DownloadQueueKey {
     val MIGRATION_4_5 = object : Migration(4, 5) {
         override fun migrate(db: SupportSQLiteDatabase) {
             SQL.forEach { db.execSQL(it) }
+        }
+    }
+}
+
+/**
+ * Version 7, install ownership (`install_files`): one row per file an install wrote, so a removal deletes only files no
+ * other install claims and that weren't there before. `installs` gains its journal state (a removal marks it REMOVING
+ * before it deletes anything), the library root at install time and the game folder the install created.
+ *
+ * The migration splits each install's `paths` (one absolute path per line) into rows: none of them was there before
+ * as far as anyone knows (the installer used to overwrite and record), their size is unknown (0: a removal reads the
+ * sizes from the disk) and their kind is guessed from the path. `installs.paths` stays as it was.
+ */
+object InstallFilesSchema {
+    val SQL = listOf(
+        "ALTER TABLE `installs` ADD COLUMN `state` TEXT NOT NULL DEFAULT 'INSTALLED'",
+        "ALTER TABLE `installs` ADD COLUMN `root` TEXT NOT NULL DEFAULT ''",
+        "ALTER TABLE `installs` ADD COLUMN `folder` TEXT DEFAULT NULL",
+        "CREATE TABLE IF NOT EXISTS `install_files` (`consoleId` TEXT NOT NULL, `fileName` TEXT NOT NULL, " +
+            "`path` TEXT NOT NULL, `pathKey` TEXT NOT NULL, `size` INTEGER NOT NULL, `kind` TEXT NOT NULL, " +
+            "`preexisting` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`consoleId`, `fileName`, `pathKey`))",
+        "CREATE INDEX IF NOT EXISTS `index_install_files_pathKey` ON `install_files` (`pathKey`)",
+    )
+
+    val MIGRATION = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            SQL.forEach { db.execSQL(it) }
+            val insert = db.compileStatement(
+                "INSERT OR IGNORE INTO `install_files` (consoleId, fileName, path, pathKey, size, kind, preexisting) " +
+                    "VALUES (?, ?, ?, ?, 0, ?, 0)"
+            )
+            db.query("SELECT consoleId, fileName, paths FROM installs").use { c ->
+                while (c.moveToNext()) {
+                    for (path in c.getString(2).lines().map { it.trim() }.filter { it.isNotEmpty() }) {
+                        insert.clearBindings()
+                        insert.bindString(1, c.getString(0))
+                        insert.bindString(2, c.getString(1))
+                        insert.bindString(3, path)
+                        insert.bindString(4, InstallFileEntity.keyOf(path))
+                        insert.bindString(5, FileKind.of(path, root = null).name)
+                        insert.executeInsert()
+                    }
+                }
+            }
+            insert.close()
         }
     }
 }

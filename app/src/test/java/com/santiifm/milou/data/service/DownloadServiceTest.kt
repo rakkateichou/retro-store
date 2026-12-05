@@ -6,12 +6,15 @@ import androidx.room.Room
 import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
+import com.santiifm.milou.data.library.LibraryLock
 import com.santiifm.milou.data.library.LibraryScanner
+import com.santiifm.milou.data.library.SevenZipArchives
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
+import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
 import com.santiifm.milou.data.local.entity.QueueEntity
 import com.santiifm.milou.data.local.entity.leafName
@@ -92,7 +95,8 @@ class DownloadServiceTest {
         val locator = LibraryLocator(app, settings, consoleDao)
         val scanner = LibraryScanner(locator, consoleDao, db.libraryDao())
         val installer = LibraryInstaller(
-            locator, installerSettings, installerDao, db.browseDao(), consoleDao, scanner, FrontendNotifier(app),
+            locator, installerSettings, installerDao, db.browseDao(), consoleDao, scanner, FrontendNotifier(app), LibraryLock(),
+            SevenZipArchives(),
         )
         return DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,
@@ -270,10 +274,10 @@ class DownloadServiceTest {
         lateinit var service: DownloadService
         // The copy blocks, so a Stop during it is first seen where the install records the files it wrote.
         val stopping = object : LibraryDao by db.libraryDao() {
-            override suspend fun putInstall(install: InstallEntity) {
+            override suspend fun recordInstall(install: InstallEntity, files: List<InstallFileEntity>) {
                 service.cancelDownload(DownloadKey.of(game))
                 Thread.sleep(300) // the STOPPED that DownloadService sends after the Stop lands, as during a long copy
-                db.libraryDao().putInstall(install)
+                db.libraryDao().recordInstall(install, files)
             }
         }
         service = service(installerDao = stopping)

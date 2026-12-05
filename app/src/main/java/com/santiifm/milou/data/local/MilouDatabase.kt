@@ -15,6 +15,7 @@ import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.FileTagEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
+import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.data.local.entity.LibraryEntryEntity
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
 import com.santiifm.milou.data.local.entity.QueueEntity
@@ -31,8 +32,9 @@ import com.santiifm.milou.store.catalog.StoreGamesDao
         ManufacturerEntity::class, ConsoleEntity::class, DownloadableFileEntity::class, FileTagEntity::class,
         DownloadableFileFts::class, LibraryEntryEntity::class, InstallEntity::class, QueueEntity::class,
         StoreGameEntity::class, StoreGameKeyEntity::class, StoreBuildEntity::class, // Milou r: v6, the store's games
+        InstallFileEntity::class, // Milou r: v7, install ownership
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class MilouDatabase : RoomDatabase() {

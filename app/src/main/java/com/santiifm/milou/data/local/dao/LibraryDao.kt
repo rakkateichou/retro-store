@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import com.santiifm.milou.data.local.entity.InstallEntity
+import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.data.local.entity.LibraryEntryEntity
 import com.santiifm.milou.data.local.entity.QueueEntity
 
@@ -44,6 +45,29 @@ interface LibraryDao {
 
     @Query("DELETE FROM installs WHERE consoleId = :consoleId AND fileName = :fileName")
     suspend fun deleteInstall(consoleId: String, fileName: String)
+
+    // Milou r (v7): the files of each install
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putInstallFiles(files: List<InstallFileEntity>)
+
+    @Query("SELECT * FROM install_files WHERE consoleId = :consoleId AND fileName = :fileName")
+    suspend fun installFiles(consoleId: String, fileName: String): List<InstallFileEntity>
+
+    @Query("DELETE FROM install_files WHERE consoleId = :consoleId AND fileName = :fileName")
+    suspend fun deleteInstallFiles(consoleId: String, fileName: String)
+
+    /** Every install's claim on these paths ([InstallFileEntity.pathKey]s; at most 900 at a time). */
+    @Query("SELECT * FROM install_files WHERE pathKey IN (:pathKeys)")
+    suspend fun claims(pathKeys: List<String>): List<InstallFileEntity>
+
+    /** An install and its files, replacing what the install had before. */
+    @Transaction
+    suspend fun recordInstall(install: InstallEntity, files: List<InstallFileEntity>) {
+        putInstall(install)
+        deleteInstallFiles(install.consoleId, install.fileName)
+        if (files.isNotEmpty()) putInstallFiles(files)
+    }
 
     // Download queue
 

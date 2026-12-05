@@ -4,15 +4,22 @@ import android.Manifest
 import android.app.Application
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
+import com.santiifm.milou.core.install.ArchiveEntry
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
+import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
+import com.santiifm.milou.data.local.entity.withRomInfo
 import com.santiifm.milou.data.repository.SettingsRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
+import java.io.IOException
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 /** Settings for the library's tests: library mode on, the library root in a temporary folder. */
 class FakeLibrarySettings(root: File) : SettingsRepository {
@@ -56,12 +63,21 @@ class FakeLibrarySettings(root: File) : SettingsRepository {
  * locator, the scanner. With the all-files grant, which [LibraryLocator.hasAllFilesAccess] checks against the first
  * shared storage volume (there has to be one).
  */
-class LibraryTestKit(val app: Application, tmp: File) {
+class LibraryTestKit(val app: Application, private val tmp: File) {
     val roms: File = File(tmp, "ROMs").apply { mkdirs() }
     val db: MilouDatabase = Room.inMemoryDatabaseBuilder(app, MilouDatabase::class.java).allowMainThreadQueries().build()
     val settings = FakeLibrarySettings(roms)
     val locator by lazy { LibraryLocator(app, settings, db.consoleDao()) }
     val scanner by lazy { LibraryScanner(locator, db.consoleDao(), db.libraryDao()) }
+    val lock = LibraryLock()
+    val fs = CaseFoldingFileOps()
+    val installer by lazy {
+        LibraryInstaller(
+            locator, settings, db.libraryDao(), db.browseDao(), db.consoleDao(), scanner, FrontendNotifier(app), lock, fs,
+            ZipArchives(),
+        )
+    }
+    private val downloads = File(tmp, "downloads").apply { mkdirs() }
 
     init {
         ShadowEnvironment.addExternalDir(File(tmp, "storage").apply { mkdirs() }.absolutePath)
@@ -78,5 +94,85 @@ class LibraryTestKit(val app: Application, tmp: File) {
     fun file(path: String, size: Int = 16): File =
         File(roms, path).apply { parentFile!!.mkdirs(); writeBytes(ByteArray(size) { 7 }) }
 
+    /** A catalog file of [consoleId], in the database. */
+    fun catalog(consoleId: String, fileName: String, size: Long = 16, source: String = "GAME"): DownloadableFileEntity =
+        runBlocking {
+            val file = DownloadableFileEntity(
+                name = "", fileName = fileName, consoleId = consoleId, downloadUrl = "http://127.0.0.1:9/$fileName",
+                fileSize = size,
+            ).withRomInfo(source)
+            db.downloadableFileDao().insertFiles(listOf(file))
+            db.browseDao().queuedFile(consoleId, fileName, source)!!
+        }
+
+    /** A finished download of [name] holding [size] bytes. */
+    fun download(name: String, size: Int = 16): File =
+        File(downloads, name).apply { writeBytes(ByteArray(size) { 3 }) }
+
+    /** A finished download of [name], a zip of [entries] (name to size). */
+    fun zip(name: String, vararg entries: Pair<String, Int>): File =
+        File(downloads, name).apply {
+            ZipOutputStream(outputStream()).use { zip ->
+                for ((entry, size) in entries) {
+                    zip.putNextEntry(ZipEntry(entry))
+                    zip.write(ByteArray(size) { 5 })
+                    zip.closeEntry()
+                }
+            }
+        }
+
+    /** Installs [source] as [file]'s download. */
+    fun install(file: DownloadableFileEntity, source: File): InstallOutcome = runBlocking { installer.install(file, source) }
+
+    /** The recorded files of [file]'s install, relative to the library root, with their flags. */
+    fun recorded(file: DownloadableFileEntity): List<String> = runBlocking {
+        db.libraryDao().installFiles(file.consoleId, file.fileName)
+            .map { "${File(it.path).relativeTo(roms).invariantSeparatorsPath}${if (it.preexisting) " (preexisting)" else ""}" }
+            .sorted()
+    }
+
     fun close() = db.close()
+}
+
+/**
+ * The real disk, but case-insensitive like the Thor's shared storage (FUSE over casefolded f2fs): a path names the
+ * file of any case in its folder. Test machines' disks may be case-sensitive (CI on Linux).
+ */
+open class CaseFoldingFileOps : FileOps {
+    /** The file [file] names, under whatever case it has on disk; null when there is none. */
+    fun resolve(file: File): File? {
+        if (file.exists()) return file
+        val parent = file.parentFile?.let { resolve(it) } ?: return null
+        return parent.listFiles()?.firstOrNull { it.name.equals(file.name, ignoreCase = true) }
+    }
+
+    override fun exists(file: File) = resolve(file) != null
+    override fun isDirectory(file: File) = resolve(file)?.isDirectory == true
+    override fun isSymbolicLink(file: File) = resolve(file)?.let { DiskFileOps.isSymbolicLink(it) } == true
+    override fun size(file: File) = resolve(file)?.takeIf { it.isFile }?.length() ?: 0L
+    override fun list(dir: File) = resolve(dir)?.let { DiskFileOps.list(it) }
+    override fun canonical(file: File) = DiskFileOps.canonical(resolve(file) ?: file)
+    override fun move(from: File, to: File) = DiskFileOps.move(resolve(from) ?: throw IOException("No such file: $from"), to)
+    override fun delete(file: File) = resolve(file)?.let { DiskFileOps.delete(it) } ?: false
+}
+
+/** Plain zips through java.util.zip: 7-Zip's native library is Android's. */
+class ZipArchives : Archives {
+    private fun files(zip: ZipFile) = zip.entries().toList().filterNot { it.isDirectory }
+
+    override fun list(source: File): List<ArchiveItem>? = try {
+        ZipFile(source).use { zip -> files(zip).mapIndexed { i, e -> ArchiveItem(i, ArchiveEntry(e.name, e.size)) } }
+    } catch (e: IOException) {
+        null
+    }
+
+    override fun extract(source: File, targets: Map<Int, File>, onProgress: (Float) -> Unit): List<File> =
+        ZipFile(source).use { zip ->
+            val entries = files(zip)
+            targets.map { (i, target) ->
+                target.parentFile!!.mkdirs()
+                zip.getInputStream(entries[i]).use { input -> target.outputStream().use { input.copyTo(it) } }
+                target
+            }
+        }
 }
