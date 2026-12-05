@@ -135,10 +135,10 @@ applied by one line at the end of `app/build.gradle.kts`.
   console's games after its start-up scrape, after every rescan or refresh in Sources, and at start for any console
   whose catalog changed since (`store_builds` keeps each console's file count, highest file id and grouping rules
   version). The Thor's catalog (60,740 files) makes about 28.5k games.
-- **Media index** (`core/media/`, `store/meta/`, for the Retro Store; no screen uses it yet). The store games' facts
-  and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres, year, developer,
-  publisher, players, overview, a YouTube video, up to six gameplay screenshots, the title screen, a box front, and
-  how many LaunchBox users rated the game (the store's popularity, never shown).
+- **Media index** (`core/media/`, `store/meta/`, for the Retro Store; the daily app never fetches it). The store
+  games' facts and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres, year,
+  developer, publisher, players, overview, a YouTube video, up to six gameplay screenshots, the title screen, a box
+  front, and how many LaunchBox users rated the game (the store's popularity, never shown).
   `tools/media-index` (a standalone Gradle build that compiles `core/media/` and `PlatformCatalog.kt` from the app's
   sources) turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library platform (`PlatformCatalog.LAUNCHBOX`
   says which LaunchBox platforms each one takes: PSP and PSP Minis are `psp`); `.github/workflows/media-index.yml`
@@ -146,9 +146,15 @@ applied by one line at the end of `app/build.gradle.kts`.
   unless no file changed. In the app, `MediaRepository.ensure(console)` fetches the console's file the first time the
   store needs it (`files/media-index/`; asked again a week later with its ETag; a failed or wrong fetch keeps the last
   file), matches its games to the console's store games and imports them into `game_meta`, again whenever the file
-  or the store games change. Titles match by `MediaKey`: the exact normalised name (accents, punctuation, "The" and
-  LaunchBox's "(1990)" don't count), then a loose one (Roman numerals are digits, "Version"/"Edition"/"Disney" and
-  small words don't count); `tools/media-index/overrides.json` pins a title to a LaunchBox id, or to 0 for no match.
+  or the store games change. The store (`MediaStoreMeta`, the `StoreMetaSource`) asks for each console once per store
+  session when its games first show (the Store tab's shelves in turn, the featured games' consoles first; the console
+  of the game under the cursor or of a page that opens goes next), one console at a time and never on the main thread;
+  the repository's week and quarter-hour rules decide whether anything is fetched. An import is a change the store
+  follows: it reloads, and the facts reach what is on the screens. Until a console's file is published (the fetch is a
+  404), its games simply have no facts. Titles match by `MediaKey`: the exact normalised name (accents,
+  punctuation, "The" and LaunchBox's "(1990)" don't count), then a loose one (Roman numerals are digits,
+  "Version"/"Edition"/"Disney" and small words don't count); `tools/media-index/overrides.json` pins a title to a
+  LaunchBox id, or to 0 for no match.
   Images load from LaunchBox's image server. `VideoCheck` asks YouTube's oEmbed endpoint whether a video still plays
   embedded before it is offered, on a validated network only (`ACCESS_NETWORK_STATE`); dead videos are never offered
   again. The dev build has a probe: `adb shell "am broadcast -n
@@ -236,19 +242,20 @@ launcher entry yet, and the old screens are unchanged.
   downloads ring, Search on Y, no rail) over a `Stage`. `FlatStage` draws box-art tiles at each object's front size on
   shelves, as the mockup lays them out (`SceneLayout`); the 3D stage implements the same interface later.
 - The Store tab: the featured display and shelves (Featured, per console, With achievements, In your library).
-  Featured is `assets/featured.json` (the mockup's sixteen, curated), then the most rated games once a source knows
-  them (`StoreMetaSource`; none yet, and the count is never shown).
+  Featured is `assets/featured.json` (the mockup's sixteen, curated), then up to 24 with the games LaunchBox users
+  rated most (`GameMetaDao.mostRated`, once the media index has them; the count is never shown), one of each title.
 - A game's page (A on any game): the console's name over the title, the meta line (genre, year, developer, and the
-  publisher when someone else, from `StoreMetaSource`), the Achievements chip, Get with the selected version's size
-  (or Installed, the progress, the place in line), the description. X selects the next version. Get downloads every
-  disc of the version; the installer writes the game folder's playlist itself, so a RetroAchievements .m3u is never
-  started (it would queue the discs a second time).
+  publisher when someone else, from the media index: the first of its genres), the Achievements chip, Get with the
+  selected version's size (or Installed, the progress, the place in line), the description from the media index.
+  X selects the next version. Get downloads every disc of the version; the installer writes the game folder's
+  playlist itself, so a RetroAchievements .m3u is never started (it would queue the discs a second time).
 - Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
   Downloads: Downloading, Up next (in line order), Didn't finish (when there are some), Finished; X cancels.
 - Search (Y): the header's field takes Megingiard's or a hardware keyboard's typing, or the bottom screen's keys (A on
   the field, then the D-pad: A types, X deletes, Y is a space). Results are one per game: the name's prefix, then its
-  words, then inside it, then the games of a console the query names, then genre and developer matches (once the media
-  index is there). An empty query shows the consoles; A opens a console's games.
+  words, then inside it, then the games of a console the query names, then the games whose genre, developer or
+  publisher has a word starting with the query (the most rated first; three letters at least; "RPG" is
+  Role-Playing; once the media index is there). An empty query shows the consoles; A opens a console's games.
 - The bottom screen (`store/ui/bottom/`, `StoreBottom`): while the store is in front and the second-screen switch is
   on, the same window as the old UI's companion (`store/screen2/`, moved from `ui/companion/` and given a content
   lambda; it never takes the focus). It shows the game under the cursor (the turntable's place, size, versions,

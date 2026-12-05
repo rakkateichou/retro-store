@@ -31,7 +31,7 @@ import javax.inject.Singleton
  * tested without a database or a download service.
  */
 interface StoreBackend {
-    /** The featured games, in order: the curated list, then the most rated (once the media index is there). */
+    /** The featured games, in order: the curated list, then the most rated (once the media index has some). */
     suspend fun featured(): List<Game>
 
     /** The Store tab's shelves, the Featured shelf holding [featured]. */
@@ -45,7 +45,7 @@ interface StoreBackend {
     /** The library's files that aren't store games (Apotris). */
     suspend fun libraryFiles(): List<LibraryFile>
 
-    /** Emits when the catalog or the library changed (a scan, an install, a catalog update). */
+    /** Emits when the catalog, the library or the games' facts changed (a scan, an install, a media index import). */
     val changes: Flow<Unit>
 
     /** The download list, as the download service has it. */
@@ -57,6 +57,12 @@ interface StoreBackend {
     suspend fun facts(key: GameKey, versions: GameVersions): GameFacts
 
     suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta>
+
+    /**
+     * Has the media index fetch and import [consoleId]'s facts if they are missing or old: when the console's games
+     * first show in the store. A change comes back through [changes].
+     */
+    suspend fun ensureMeta(consoleId: String)
 
     suspend fun consolePage(consoleId: String, from: Int, limit: Int): List<Game>
 
@@ -80,15 +86,14 @@ class CatalogBackend @Inject constructor(
     private val browseDao: BrowseDao,
     private val libraryDao: LibraryDao,
     private val locator: LibraryLocator,
-    private val downloadService: DownloadService,
+    /** Lazily: the catalog's side is used (and tested) without the downloads. */
+    private val downloadService: dagger.Lazy<DownloadService>,
 ) : StoreBackend {
     override suspend fun featured(): List<Game> {
         val curated = featuredList.keys
-        val rated = metaSource.mostRated(FEATURED_MAX)
-        val games = catalog.games((curated + rated).distinct())
-        // One of each title (the mockup's rule: Chrono Trigger once, the SNES one first).
-        val seen = HashSet<String>()
-        return games.filter { seen.add(it.key.titleKey) }.take(FEATURED_MAX)
+        // More than the room after the curated games: some are curated already, or another console's copy of a title.
+        val rated = metaSource.mostRated(FEATURED_MAX * 2)
+        return pickFeatured(catalog.games((curated + rated).distinct()))
     }
 
     override suspend fun shelves(featured: List<GameKey>): List<Shelf> = catalog.shelves(featured)
@@ -100,9 +105,9 @@ class CatalogBackend @Inject constructor(
     override suspend fun libraryFiles(): List<LibraryFile> = catalog.libraryFiles()
 
     override val changes: Flow<Unit> =
-        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES).map { }
+        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, GAME_META).map { }
 
-    override val downloads: Flow<List<DownloadItemModel>> get() = downloadService.downloads
+    override val downloads: Flow<List<DownloadItemModel>> get() = downloadService.get().downloads
 
     override suspend fun versions(key: GameKey): GameVersions = catalog.versions(key)
 
@@ -122,6 +127,8 @@ class CatalogBackend @Inject constructor(
 
     override suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta> = metaSource.meta(keys)
 
+    override suspend fun ensureMeta(consoleId: String) = metaSource.ensure(consoleId)
+
     override suspend fun consolePage(consoleId: String, from: Int, limit: Int): List<Game> =
         catalog.consolePage(consoleId, from, limit)
 
@@ -130,16 +137,27 @@ class CatalogBackend @Inject constructor(
     override suspend fun metaSearch(query: String): List<Game> = catalog.games(metaSource.search(query, META_SEARCH_MAX))
 
     override suspend fun start(fileIds: List<Long>) {
-        for (id in fileIds) browseDao.byId(id)?.let { downloadService.startDownload(it) }
+        for (id in fileIds) browseDao.byId(id)?.let { downloadService.get().startDownload(it) }
     }
 
-    override fun cancel(files: List<DownloadKey>) = files.forEach { downloadService.cancelDownload(it) }
+    override fun cancel(files: List<DownloadKey>) = files.forEach { downloadService.get().cancelDownload(it) }
 
     companion object {
-        const val FEATURED_MAX = 16
+        /** The curated sixteen ([FeaturedList]), then the most rated. */
+        const val FEATURED_MAX = 24
         const val META_SEARCH_MAX = 60
         const val STORE_GAMES = "store_games"
         const val LIBRARY_ENTRIES = "library_entries"
+        const val GAME_META = "game_meta"
+
+        /**
+         * The featured games out of [games] (the curated ones, then the most rated, as the catalog has them): one of
+         * each title (the mockup's rule: Chrono Trigger once, the SNES one first), at most [max].
+         */
+        fun pickFeatured(games: List<Game>, max: Int = FEATURED_MAX): List<Game> {
+            val seen = HashSet<String>()
+            return games.filter { seen.add(it.key.titleKey) }.take(max)
+        }
 
         /** "ROMs/psx" for [file] under [base]; the absolute path when it isn't under it. */
         fun relative(base: File, file: File): String =

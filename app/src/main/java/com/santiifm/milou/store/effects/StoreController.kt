@@ -7,6 +7,7 @@ import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
@@ -23,8 +24,9 @@ import kotlinx.coroutines.launch
  * Runs the reducer's [Effect]s in [scope] (the view model's, on IO) and reports what they found with [dispatch].
  * Nothing waits for it: the reducer has moved on, and the data lands wherever the cursor is by then.
  *
- * It also keeps the store's data current on its own: the shelves reload when the catalog or the library changes, and
- * the downloads arrive folded by game a few times a second.
+ * It also keeps the store's data current on its own: the shelves reload when the catalog, the library or the games'
+ * facts change, and the downloads arrive folded by game a few times a second. The facts of each console whose games
+ * show are asked for once ([ConsoleMetaQueue]); they come back as a change.
  */
 class StoreController(
     private val backend: StoreBackend,
@@ -35,6 +37,7 @@ class StoreController(
     private var focusJob: Job? = null
     private var searchJob: Job? = null
     private val consoleJobs = HashMap<String, Job>()
+    private val metaQueue = ConsoleMetaQueue(scope) { consoleId -> guard("media index") { backend.ensureMeta(consoleId) } }
 
     /** Starts following the catalog, the library and the downloads. */
     fun start() {
@@ -57,9 +60,15 @@ class StoreController(
         when (effect) {
             Effect.LoadStore -> scope.launch { loadStore() }
             is Effect.Focus -> focus(effect.item)
-            is Effect.LoadVersions -> scope.launch { loadVersions(effect.key) }
+            is Effect.LoadVersions -> {
+                metaQueue.first(effect.key.consoleId)
+                scope.launch { loadVersions(effect.key) }
+            }
             is Effect.Search -> search(effect.query)
-            is Effect.LoadConsole -> loadConsole(effect.consoleId, effect.from)
+            is Effect.LoadConsole -> {
+                metaQueue.first(effect.consoleId)
+                loadConsole(effect.consoleId, effect.from)
+            }
             is Effect.Get -> scope.launch { get(effect.key, effect.versionKey) }
             is Effect.Cancel -> cancel(effect.key)
             Effect.Leave -> Unit // the activity's
@@ -89,7 +98,27 @@ class StoreController(
                 libraryFiles = libraryFiles,
             ),
         )
-        val meta = backend.meta(featured.map { it.key })
+        // The Store tab shows every console's shelf: their facts in turn, the featured games' consoles first.
+        metaQueue.inTurn(featured.map { it.consoleId } + shelves.mapNotNull { it.consoleId } + consoles.map { it.id })
+        // Again after every change: an import's facts reach what is already on the screens.
+        loadMeta(shownGames(state()))
+    }
+
+    /** Every game the store shows: the tabs' shelves, the console pages and the search loaded, the open game pages. */
+    private fun shownGames(s: StoreState): List<GameKey> {
+        val d = s.data
+        return d.featured.map { it.key } +
+            d.shelves.flatMap { row -> row.items.mapNotNull { it.gameKey } } +
+            d.libraryGames.map { it.key } +
+            d.consolePages.values.flatMap { page -> page.games.map { it.key } } +
+            d.search?.items.orEmpty().mapNotNull { it.gameKey } +
+            s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey }
+    }
+
+    /** The facts of games the store shows (the meta line on a page, the year under an object). */
+    private suspend fun loadMeta(keys: List<GameKey>) {
+        if (keys.isEmpty()) return
+        val meta = backend.meta(keys.distinct())
         if (meta.isNotEmpty()) dispatch(StoreInput.MetaLoaded(meta))
     }
 
@@ -97,6 +126,7 @@ class StoreController(
     private fun focus(item: StoreItem?) {
         focusJob?.cancel()
         val key = item?.gameKey ?: return
+        metaQueue.first(key.consoleId)
         if (key in state().data.versions) return
         focusJob = scope.launch {
             delay(FOCUS_SETTLE_MS)
@@ -128,7 +158,9 @@ class StoreController(
                 val named = SearchMerge.consolesNamed(query, data.consoles.map { it.id to listOf(it.name, it.shortName) })
                 val byConsole = named.flatMap { backend.consolePage(it, 0, CONSOLE_MATCHES) }
                 val byMeta = backend.metaSearch(query)
-                dispatch(StoreInput.SearchLoaded(query, SearchMerge.merge(query, titles, data.libraryFiles, byConsole, byMeta)))
+                val items = SearchMerge.merge(query, titles, data.libraryFiles, byConsole, byMeta)
+                dispatch(StoreInput.SearchLoaded(query, items))
+                loadMeta(items.mapNotNull { it.gameKey })
             }
         }
     }
@@ -139,6 +171,7 @@ class StoreController(
             guard("console") {
                 val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
                 dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
+                loadMeta(games.map { it.key })
             }
         }
     }

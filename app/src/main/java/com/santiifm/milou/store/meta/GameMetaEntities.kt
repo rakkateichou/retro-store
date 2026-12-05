@@ -80,6 +80,17 @@ data class VideoCheckEntity(
 /** A store game's title, as the media index matches it. */
 data class StoreTitle(val titleKey: String, val title: String)
 
+/** What a store game's page says from its [GameMetaEntity]: the meta line and the description. */
+data class PageFacts(
+    val consoleId: String,
+    val titleKey: String,
+    val genres: String,
+    val year: Int?,
+    val developer: String?,
+    val publisher: String?,
+    val overview: String?,
+)
+
 /** A [GameMetaEntity] with its console's image host. */
 data class GameMetaRow(
     @Embedded val meta: GameMetaEntity,

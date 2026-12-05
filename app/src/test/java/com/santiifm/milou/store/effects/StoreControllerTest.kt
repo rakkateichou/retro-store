@@ -2,11 +2,17 @@ package com.santiifm.milou.store.effects
 
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus
+import com.santiifm.milou.store.model.GameMeta
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.Shelf
+import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.StoreFixtures
+import com.santiifm.milou.store.state.StoreFixtures.GBA
+import com.santiifm.milou.store.state.StoreFixtures.PSP
+import com.santiifm.milou.store.state.StoreFixtures.PSX
+import com.santiifm.milou.store.state.StoreFixtures.SNES
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
@@ -93,6 +99,108 @@ class StoreControllerTest {
         assertEquals(1, backend.versionLoads)
         assertEquals(games.last().game.key, inputs.filterIsInstance<StoreInput.VersionsLoaded>().single().key)
     }
+
+    @Test
+    fun `each console's facts are asked for once, one console at a time, the featured games' consoles first`() = runTest {
+        backend.featuredGames = listOf(StoreFixtures.game(SNES, "Chrono Trigger"), StoreFixtures.game(PSP, "LocoRoco"))
+        backend.shelfList = listOf(
+            Shelf(ShelfKind.FEATURED, "Featured", null, backend.featuredGames),
+            Shelf(ShelfKind.CONSOLE, "PlayStation Portable", PSP, listOf(StoreFixtures.game(PSP, "Patapon"))),
+            Shelf(ShelfKind.CONSOLE, "Game Boy Advance", GBA, listOf(StoreFixtures.game(GBA, "Golden Sun"))),
+        )
+        backend.consoleList = listOf(console(PSP), console(GBA), console(PSX), console(SNES))
+        backend.ensureMs = 1_000
+        controller()
+        assertEquals("the first console at once", listOf(SNES), backend.ensured)
+
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf(SNES, PSP, GBA, PSX), backend.ensured)
+        assertEquals("one at a time", 1, backend.mostEnsuring)
+
+        // An import (or any change) reloads the store: the consoles were asked for already.
+        backend.changeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+        assertEquals(2, inputs.count { it is StoreInput.CatalogLoaded })
+        assertEquals(listOf(SNES, PSP, GBA, PSX), backend.ensured)
+    }
+
+    @Test
+    fun `the console of a page that opens or of the game under the cursor is asked for next, and only once`() = runTest {
+        backend.shelfList = listOf(
+            Shelf(ShelfKind.CONSOLE, "PlayStation Portable", PSP, listOf(StoreFixtures.game(PSP, "Patapon"))),
+            Shelf(ShelfKind.CONSOLE, "Super Nintendo", SNES, listOf(StoreFixtures.game(SNES, "EarthBound"))),
+        )
+        backend.ensureMs = 1_000
+        val c = controller()
+        assertEquals(listOf(PSP), backend.ensured)
+        c.run(Effect.LoadConsole(PSX, 0))
+        c.run(Effect.Focus(StoreItem.OfGame(StoreFixtures.game(GBA, "Golden Sun"))))
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf(PSP, GBA, PSX, SNES), backend.ensured)
+
+        c.run(Effect.LoadVersions(StoreFixtures.game(SNES, "Chrono Trigger").key))
+        c.run(Effect.Focus(StoreItem.OfGame(StoreFixtures.game(PSP, "LocoRoco"))))
+        c.run(Effect.LoadConsole(PSX, 60))
+        advanceTimeBy(10_000)
+        runCurrent()
+        assertEquals(listOf(PSP, GBA, PSX, SNES), backend.ensured)
+    }
+
+    @Test
+    fun `the facts of every game the store shows load, and again when they change`() = runTest {
+        val chrono = StoreFixtures.game(SNES, "Chrono Trigger")
+        val patapon = StoreFixtures.game(PSP, "Patapon")
+        val goldenSun = StoreFixtures.game(GBA, "Golden Sun", owned = true)
+        val apeEscape = StoreFixtures.game(PSX, "Ape Escape")
+        val spyro = StoreFixtures.game(PSX, "Spyro the Dragon")
+        backend.featuredGames = listOf(chrono)
+        backend.shelfList = listOf(Shelf(ShelfKind.CONSOLE, "PlayStation Portable", PSP, listOf(patapon)))
+        backend.libraryGames = listOf(goldenSun)
+        backend.consoleGames = { if (it == PSX) listOf(apeEscape) else emptyList() }
+        backend.searchResults = { listOf(spyro) }
+        backend.metaOf[chrono.key] = GameMeta(genre = "Role-Playing")
+        backend.metaOf[patapon.key] = GameMeta(genre = "Music")
+        backend.metaOf[goldenSun.key] = GameMeta(year = "2001")
+        val c = controller()
+        assertEquals(setOf(chrono.key, patapon.key, goldenSun.key), state.data.meta.keys)
+
+        c.run(Effect.LoadConsole(PSX, 0))
+        c.run(Effect.Search("spyro"))
+        advanceTimeBy(StoreController.SEARCH_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals("nothing known of them yet", setOf(chrono.key, patapon.key, goldenSun.key), state.data.meta.keys)
+
+        // The PlayStation's index is imported: a change, and the console page and the search have their facts.
+        backend.metaOf[apeEscape.key] = GameMeta(year = "1999")
+        backend.metaOf[spyro.key] = GameMeta(year = "1998")
+        backend.changeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+        assertEquals("1999", state.data.meta[apeEscape.key]?.year)
+        assertEquals("1998", state.data.meta[spyro.key]?.year)
+    }
+
+    @Test
+    fun `a console page and a search bring their games' facts`() = runTest {
+        val apeEscape = StoreFixtures.game(PSX, "Ape Escape")
+        val spyro = StoreFixtures.game(PSX, "Spyro the Dragon")
+        backend.consoleGames = { if (it == PSX) listOf(apeEscape) else emptyList() }
+        backend.searchResults = { listOf(spyro) }
+        backend.metaOf[apeEscape.key] = GameMeta(year = "1999")
+        backend.metaOf[spyro.key] = GameMeta(year = "1998")
+        val c = controller()
+        c.run(Effect.LoadConsole(PSX, 0))
+        c.run(Effect.Search("spyro"))
+        advanceTimeBy(StoreController.SEARCH_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals("1999", state.data.meta[apeEscape.key]?.year)
+        assertEquals("1998", state.data.meta[spyro.key]?.year)
+    }
+
+    private fun console(id: String) = StoreConsole(id, id, id, 10)
 
     private fun item(fileName: String, status: DownloadStatus) = DownloadItemModel(
         name = fileName.substringBeforeLast('.'), fileName = fileName, downloadSpeed = 0f, progress = 0f,

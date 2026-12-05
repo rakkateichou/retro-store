@@ -54,6 +54,27 @@ interface GameMetaDao {
     )
     suspend fun mostRated(limit: Int): List<GameKey>
 
+    /** What the game pages of [titleKeys] (at most 900 at a time) say; games without a row are left out. */
+    @Query(
+        "SELECT consoleId, titleKey, genres, year, developer, publisher, overview FROM game_meta " +
+            "WHERE consoleId = :consoleId AND titleKey IN (:titleKeys)"
+    )
+    suspend fun pageFacts(consoleId: String, titleKeys: List<String>): List<PageFacts>
+
+    /**
+     * Store games one of whose genres, or whose developer or publisher, has a word starting with the query, the most
+     * rated first. LIKE patterns, escaped with '!': [genre] for a genre's start (on "|Action|Role-Playing|"), [first]
+     * for a name's start, [word] for a later word of either.
+     */
+    @Query(
+        "SELECT m.consoleId, m.titleKey FROM game_meta m $JOIN_STORE_GAMES " +
+            "WHERE m.genres LIKE :genre ESCAPE '!' OR m.genres LIKE :word ESCAPE '!' " +
+            "OR m.developer LIKE :first ESCAPE '!' OR m.developer LIKE :word ESCAPE '!' " +
+            "OR m.publisher LIKE :first ESCAPE '!' OR m.publisher LIKE :word ESCAPE '!' " +
+            "ORDER BY m.ratings DESC, m.titleKey, m.consoleId LIMIT :limit"
+    )
+    suspend fun search(genre: String, first: String, word: String, limit: Int): List<GameKey>
+
     // Videos ([VideoCheck])
 
     @Query("SELECT * FROM video_checks WHERE videoId = :videoId")

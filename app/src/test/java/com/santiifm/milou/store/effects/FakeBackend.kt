@@ -46,6 +46,23 @@ class FakeBackend : StoreBackend {
     }
     override suspend fun facts(key: GameKey, versions: GameVersions) = GameFacts("ROMs/test")
     override suspend fun meta(keys: Collection<GameKey>) = keys.mapNotNull { k -> metaOf[k]?.let { k to it } }.toMap()
+
+    /** The consoles whose facts were asked for, in order. */
+    val ensured = ArrayList<String>()
+    /** Each ask waits this long (the media index's fetch and import). */
+    var ensureMs = 0L
+    /** The asks running at the moment, and the most at once. */
+    var ensuring = 0
+    var mostEnsuring = 0
+    override suspend fun ensureMeta(consoleId: String) {
+        ensured += consoleId
+        mostEnsuring = maxOf(mostEnsuring, ++ensuring)
+        try {
+            if (ensureMs > 0) kotlinx.coroutines.delay(ensureMs)
+        } finally {
+            ensuring--
+        }
+    }
     override suspend fun consolePage(consoleId: String, from: Int, limit: Int) = consoleGames(consoleId).drop(from).take(limit)
     override suspend fun search(query: String): List<Game> {
         searches += query
