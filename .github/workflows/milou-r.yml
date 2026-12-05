@@ -150,6 +150,9 @@ jobs:
           build=()
           [ -n "${NUMBER:-}" ] && build=("-PrBuild=$NUMBER")
           ./gradlew "${build[@]}" :app:testDebugUnitTest :app:assembleRelease
+          # The media index builder compiles the app's core/media and PlatformCatalog.kt: a change that breaks it fails
+          # here, not only in the weekly run (which then publishes nothing).
+          ./gradlew -p tools/media-index test
           ./gradlew --stop
 
       # Room rewrites app/schemas when it compiles: it must still be what is committed, and what the last release has.

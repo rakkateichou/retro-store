@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests for pr-apk.sh, check-schemas.sh and replay.sh, each case in a scratch repository: bash .github/milou-r/test.sh
+# Tests for pr-apk.sh, check-schemas.sh and replay.sh, each case in a scratch repository, and checks of the workflows'
+# steps: bash .github/milou-r/test.sh
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 scratch=$(mktemp -d)
@@ -200,6 +201,20 @@ git checkout -q upstream; printf 'upstream
 expect_replay fail
 grep -q "::error::.*doesn't give the tree this run built: it differs in B.kt\." <<< "$out" || fail "says: $out"
 [ $failures = "$before" ] && pass
+
+# Prints the step named $2 of the workflow $1, from its "- name:" line to the next step's.
+step() {
+  awk -v name="- name: $2" '{ sub(/$/, ""); line = $0; sub(/^ +/, "", line) }
+    line == name { found = 1; print; next }
+    found && line ~ /^- name:/ { exit }
+    found { print }' "$here/../workflows/$1"
+}
+
+# The index builder compiles the app's core/media and PlatformCatalog.kt: a change to them that breaks it would
+# otherwise fail only the Monday run, which then publishes nothing and devices keep the old index.
+case="workflows: pull requests and releases test the media index builder"
+if step milou-r.yml "Test and build" | grep -q '^ *\./gradlew -p tools/media-index test$'; then pass
+else fail "milou-r.yml's Test and build step doesn't run ./gradlew -p tools/media-index test"; fi
 
 echo
 if [ $failures = 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi
