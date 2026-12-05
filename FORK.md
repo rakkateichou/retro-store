@@ -268,7 +268,8 @@ or service. aapt stores the `.ogg` files uncompressed in the APK.
 - `StoreMusicHost.attach(activity)` in the activity's onCreate: the music fades in (1.5 s) when the activity starts,
   unless something else is already playing (then it stays silent until the next start), and fades out (250 ms) and
   stops when it stops, which gives the focus back. A recreation (moving between the screens) doesn't interrupt it:
-  the music lives in a ViewModel. The screen going off silences it at once. The volume buttons set the media volume.
+  the music lives in a ViewModel. The screen going off silences it at once (back with the screen, after the unlock
+  when the lock screen shows). The volume buttons set the media volume.
 - `trailerSound()` (for trailers with sound): the music fades out (400 ms) and comes back 0.8 s after the last
   trailer ends.
 - Settings in the `milou_r_store` preferences (`store/StorePrefs.kt`): on by default at volume 7 of 10 (the step
