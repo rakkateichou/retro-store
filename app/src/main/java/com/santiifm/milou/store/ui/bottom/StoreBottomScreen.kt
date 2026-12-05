@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.ui.bottom
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -39,6 +43,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.model.StoreSize
+import com.santiifm.milou.store.stage3d.turntable.TurntableGame
+import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.RemoveFlow
 import com.santiifm.milou.store.state.RemoveOffer
@@ -74,10 +80,16 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     val strip = remember(state, view) { BottomView.miniStrip(state, view) }
     val remove = remember(state) { RemoveFlow.bottomOffer(state) }
     val tap = remember(dispatch) { { t: TapTarget -> dispatch(StoreInput.Tap(t)) } }
-    Column(Modifier.fillMaxSize().background(Retro.bg).padding(16.dp)) {
+    // The turntable resting on a side or the back: it comes forward, the rest dims behind it.
+    val zoomed = view is BottomView.Details && TurntableZoom.of(state.turn, TURNTABLE_X, TURNTABLE_Y).zoomed
+    val dim by animateFloatAsState(if (zoomed) TurntableZoom.DIM else 1f, tween(TurntableZoom.DIM_MS), label = "details dim")
+    Column(Modifier.fillMaxSize().background(Retro.bg).padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (view) {
-                is BottomView.Details -> DetailsPanel(view.details, tap, remove)
+                is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove) {
+                    val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
+                    TurntableHost(game, view.details.item, state.turn, dispatch)
+                }
                 is BottomView.Install -> InstallPanel(view.panel, tap, remove)
                 is BottomView.Remove -> RemoveCard(view.card, tap)
                 is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
@@ -90,7 +102,9 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
         }
         strip?.let {
             Spacer(Modifier.height(8.dp))
-            MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
+            Box(Modifier.graphicsLayer { alpha = if (view is BottomView.Details) dim else 1f }) {
+                MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
+            }
         }
     }
 }
@@ -124,13 +138,17 @@ private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
 // ---------- the game under the cursor ----------
 
 @Composable
-private fun DetailsPanel(d: DetailsModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
+private fun DetailsPanel(
+    d: DetailsModel,
+    dim: () -> Float,
+    tap: (TapTarget) -> Unit,
+    remove: RemoveOffer?,
+    turntable: @Composable () -> Unit,
+) {
     Row(Modifier.fillMaxSize().testTag("bottom:details"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        // The turntable's place (the 3D stage fills it later): the box art meanwhile.
-        Box(Modifier.size(212.dp, 234.dp).testTag("bottom:turntable"), contentAlignment = Alignment.BottomCenter) {
-            CoverArt(d.item, Modifier.size(170.dp, 220.dp), corner = 4.dp)
-        }
-        Column(Modifier.fillMaxHeight().weight(1f)) {
+        // The turntable's place; zoomed, it comes over the details (drawn after them).
+        Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).zIndex(1f).testTag("bottom:turntable")) { turntable() }
+        Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
             Text(d.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
             Spacer(Modifier.height(4.dp))
             Text(d.title, color = Retro.text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)

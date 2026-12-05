@@ -58,6 +58,12 @@ class Store3dCore private constructor(val engine: Engine) {
     /** Material variants the archive didn't have, which fell back to a simpler one (the viewer lists them). */
     val missingVariants = LinkedHashSet<String>()
 
+    /**
+     * The frame clock of the store's screens (the top screen's stage, the bottom screen's turntable): one Choreographer
+     * callback draws both displays' frames. Stopped when the Engine goes.
+     */
+    val clock = FrameClock(ChoreographerScheduler())
+
     /** The surface finishes of the kit's objects: how metallic and how rough (Filament's PBR inputs). */
     enum class Finish(val metallic: Float, val roughness: Float) {
         /** Paper labels and prints. */
@@ -112,6 +118,7 @@ class Store3dCore private constructor(val engine: Engine) {
     }
 
     private fun destroy() {
+        clock.stop()
         prints.clear()
         engine.destroyTexture(white)
         shadowTexture?.let { engine.destroyTexture(it) }
