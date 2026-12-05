@@ -371,6 +371,23 @@ class RemovalSafetyTest {
         assertFalse(there("lynx/Game (USA).lnx"))
     }
 
+    @Test
+    fun `a disc that was in the game's folder before its install stays, whatever the path separator`() {
+        kit.consoles(PSX)
+        val owners = kit.file("psx/Game (USA)/Game (USA) (Disc 1).chd", 64)
+        kit.scan(PSX) // the folder and the disc are library entries
+        val disc1 = kit.catalog(PSX, "Game (USA) (Disc 1).chd")
+        kit.install(disc1, kit.download(disc1.fileName, 64))
+        assertEquals(listOf("psx/Game (USA)/Game (USA) (Disc 1).chd (preexisting)"), kit.recorded(disc1))
+
+        val plan = kit.plan(kit.titleOf(disc1))
+
+        assertEquals(emptyList<String>(), kit.rels(plan.delete.map { it.path }))
+        assertEquals(KeepReason.PREEXISTING, plan.keep.single { it.path == owners.path }.why)
+        kit.remove(plan)
+        assertTrue(owners.exists())
+    }
+
     private fun item(file: DownloadableFileEntity, status: DownloadStatus) = DownloadItemModel(
         file.name, file.fileName, downloadSpeed = 0f, progress = 0f, fileSize = file.fileSize, status = status,
         consoleId = file.consoleId, source = file.contentType,

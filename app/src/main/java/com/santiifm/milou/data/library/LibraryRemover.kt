@@ -229,7 +229,7 @@ class LibraryRemover internal constructor(
                 val keys = (catalog.map { it.nameKey } + catalog.map { VersionGrouper.versionKey(it.name) }).filter { it.isNotEmpty() }.distinct()
                 keys.chunked(MAX_ARGS).flatMap { dao.entriesForKeys(scope.consoleId, it) }.map { it.path }.distinct().filter { path ->
                     val key = RemovalPlan.keyOf(path)
-                    key !in ownKeys && key !in ownFolders && ownKeys.none { it.startsWith("$key/") }
+                    key !in ownKeys && key !in ownFolders && ownKeys.none { it.startsWith(under(key)) }
                 }
             }
             is RemovalScope.Local -> listOf(scope.path)
@@ -246,7 +246,7 @@ class LibraryRemover internal constructor(
             listOfNotNull(byName?.let { RemovalPlan.keyOf(it.path) })
 
         val claims = (ownKeys + handKeys + playlistKeys).distinct().chunked(MAX_ARGS).flatMap { dao.claims(it) } +
-            handKeys.flatMap { dao.claimsUnder("$it/") }
+            handKeys.flatMap { dao.claimsUnder(under(it)) }
         val elsewhere = claims.filterNot(inScope)
         val othersState = if (journal) elsewhere.map { it.consoleId to it.fileName }.distinct()
             .associateWith { (c, f) -> dao.install(c, f)?.state } else emptyMap()
@@ -441,11 +441,14 @@ class LibraryRemover internal constructor(
         val folderKeys = folders.map(RemovalPlan::keyOf)
         dao.allEntries().filter { e ->
             val key = RemovalPlan.keyOf(e.path)
-            key in keys || folderKeys.any { key == it || key.startsWith("$it/") }
+            key in keys || folderKeys.any { key == it || key.startsWith(under(it)) }
         }
     }
 
     private fun kindOf(name: String) = runCatching { FileKind.valueOf(name) }.getOrDefault(FileKind.ROM)
+
+    /** What path keys under the folder [key] start with: paths have the system's separator (a backslash on Windows). */
+    private fun under(key: String) = key + File.separatorChar
 
     companion object {
         private const val TAG = "LibraryRemover"
