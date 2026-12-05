@@ -1,0 +1,62 @@
+package com.santiifm.milou.store.ui.top
+
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.game
+import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.Actions
+import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.StoreReducer
+import com.santiifm.milou.store.state.StoreState
+
+/**
+ * A game page's top screen, the owner's slim layout (pure): the console's name over the title and subtitle, the meta
+ * line, the Achievements chip, the action, the description, and a slot for the media strip. Regions, languages and the
+ * versions are the bottom screen's (its install panel); they have no place here.
+ */
+data class GamePageModel(
+    val item: StoreItem,
+    /** The console's name, and nothing else (no region chip). */
+    val eyebrow: String,
+    val title: String,
+    val subtitle: String?,
+    /** "Genre · Year · Developer / Publisher": what is known; null when nothing is. */
+    val meta: String?,
+    val achievements: Boolean,
+    /** Get with the selected version's size, Installed, the download's progress or place in line. */
+    val action: ActionState,
+    val description: String?,
+) {
+    companion object {
+        fun of(state: StoreState, page: Page.GamePage): GamePageModel {
+            val data = state.data
+            val item = page.item
+            val version = StoreReducer.selectedVersion(state, page)
+            return GamePageModel(
+                item = item,
+                eyebrow = data.console(item.consoleId)?.name ?: ObjectFormat.displayName(item.consoleId),
+                title = item.parts.title,
+                subtitle = item.parts.subtitle,
+                meta = metaLine(data.metaOf(item.gameKey)),
+                achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
+                action = Actions.of(data, item, version),
+                description = data.metaOf(item.gameKey).description?.takeIf { it.isNotBlank() },
+            )
+        }
+
+        /** `Genre · Year · Developer`, with ` / Publisher` when the publisher is someone else. */
+        fun metaLine(meta: GameMeta): String? {
+            val developer = meta.developer?.takeIf { it.isNotBlank() }
+            val publisher = meta.publisher?.takeIf { it.isNotBlank() }
+            val makers = when {
+                developer == null -> publisher
+                publisher == null || publisher.equals(developer, ignoreCase = true) -> developer
+                else -> "$developer / $publisher"
+            }
+            return listOfNotNull(meta.genre?.takeIf { it.isNotBlank() }, meta.year?.takeIf { it.isNotBlank() }, makers)
+                .joinToString(" · ").ifEmpty { null }
+        }
+    }
+}

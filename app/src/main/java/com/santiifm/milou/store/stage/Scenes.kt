@@ -1,14 +1,21 @@
 package com.santiifm.milou.store.stage
 
 import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
-import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.StoreSize
 import com.santiifm.milou.store.model.game
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Actions
+import com.santiifm.milou.store.state.DownloadSections
 import com.santiifm.milou.store.state.Focus
+import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.RowsFocus
+import com.santiifm.milou.store.state.SearchZone
+import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreData
+import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 
@@ -16,10 +23,17 @@ import com.santiifm.milou.store.state.Tab
 object Scenes {
     fun of(state: StoreState): StageScene {
         val page = state.gamePage?.let { obj(state.data, it.item) }
-        val base = when (state.tab) {
-            Tab.STORE -> store(state)
-            Tab.LIBRARY -> StageScene(World.LIBRARY, "library")
-            Tab.DOWNLOADS -> StageScene(World.DOWNLOADS, "downloads")
+        val base = when (val b = state.base) {
+            is Page.SearchPage -> search(state, b)
+            is Page.ConsolePage -> console(state, b)
+            else -> when (state.tab) {
+                Tab.STORE -> store(state)
+                Tab.LIBRARY -> rows(
+                    state, World.LIBRARY, state.data.libraryRows, state.library, SizeMode.CON,
+                    empty = "Nothing in your library yet", mark = false,
+                )
+                Tab.DOWNLOADS -> rows(state, World.DOWNLOADS, state.data.downloadRows, state.downloads, SizeMode.DL, empty = "No downloads")
+            }
         }
         return base.copy(page = page, fast = state.fast, tabDir = state.tabDir)
     }
@@ -38,7 +52,53 @@ object Scenes {
                 mode = if (s.kind == ShelfKind.CONSOLE) SizeMode.CON else SizeMode.MIX,
             )
         }
-        return StageScene(World.STORE, "store", hero = hero, rows = rows, row = if (hero == null) f.row.coerceAtLeast(0) else f.row)
+        return StageScene(
+            World.STORE, "store", hero = hero, rows = rows,
+            row = if (hero == null) f.row.coerceAtLeast(0) else f.row,
+            empty = if (data.loaded && rows.isEmpty() && hero == null) "No games yet" else null,
+        )
+    }
+
+    private fun rows(
+        state: StoreState, world: World, rows: List<ShelfRow>, f: RowsFocus, mode: SizeMode, empty: String, mark: Boolean = true,
+    ): StageScene {
+        val data = state.data
+        val scene = rows.map { r ->
+            SceneRow(
+                key = r.key, title = r.title, objects = r.items.map { obj(data, it, mark, rowKey = r.key) },
+                col = Focus.col(f, r), mode = mode, labels = true,
+            )
+        }
+        return StageScene(
+            world, world.name.lowercase(), rows = scene, row = f.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+            empty = if (data.loaded && rows.isEmpty()) empty else null,
+        )
+    }
+
+    private fun search(state: StoreState, page: Page.SearchPage): StageScene {
+        val data = state.data
+        val focus = if (page.zone == SearchZone.RESULTS) page.cursor else -1
+        if (page.query.isBlank()) {
+            val tiles = data.consoles.map { SceneTile(it.id, it.name, it.gameCount) }
+            return StageScene(World.SEARCH, "search", tiles = SceneTiles(tiles, focus))
+        }
+        val came = data.search?.query == page.query
+        val items = StoreReducer.results(state, page)
+        return StageScene(
+            World.SEARCH, "search",
+            grid = SceneGrid("search", "Results", items.map { obj(data, it) }, focus, SizeMode.CELL),
+            empty = if (came && items.isEmpty()) "No games found" else null,
+        )
+    }
+
+    private fun console(state: StoreState, page: Page.ConsolePage): StageScene {
+        val data = state.data
+        val games = StoreReducer.consoleGames(state, page.consoleId)
+        val name = data.console(page.consoleId)?.name ?: ObjectFormat.displayName(page.consoleId)
+        return StageScene(
+            World.CONSOLE, "console:${page.consoleId}",
+            grid = SceneGrid("console:${page.consoleId}", name, games.map { obj(data, it) }, page.cursor, SizeMode.CCELL),
+        )
     }
 
     private fun heroCard(data: StoreData, item: StoreItem.OfGame): HeroCard {
@@ -55,7 +115,7 @@ object Scenes {
     }
 
     /** An item as an object: its sticker and fill from its download and the library. [mark]: show "yours". */
-    fun obj(data: StoreData, item: StoreItem, mark: Boolean = true): SceneObject {
+    fun obj(data: StoreData, item: StoreItem, mark: Boolean = true, rowKey: String? = null): SceneObject {
         val dl = data.downloadOf(item.gameKey)
         val owned = item is StoreItem.OfFile || item.game?.owned == true || dl?.phase == DownloadPhase.DONE
         val m = when {
@@ -64,8 +124,13 @@ object Scenes {
             else -> ObjMark.NONE
         }
         val progress = dl?.takeIf { it.phase == DownloadPhase.DOWNLOADING || it.phase == DownloadPhase.INSTALLING }?.progress
-        val year = data.metaOf(item.gameKey).year
-        val caption = listOfNotNull(ObjectFormat.shortName(item.consoleId), year).joinToString(" · ")
+        val caption = when (rowKey) {
+            DownloadSections.ACTIVE -> dl?.let { "${(it.progress * 100).toInt()}% · ${StoreSize.text(it.doneBytes)} of ${StoreSize.text(it.totalBytes)}" }
+            DownloadSections.NEXT -> dl?.let { listOfNotNull(if (it.position > 0) "#${it.position} in line" else null, StoreSize.text(it.totalBytes)).joinToString(" · ") }
+            DownloadSections.STOPPED -> dl?.let { if (it.phase == DownloadPhase.FAILED) "Failed" else "Stopped" }
+            DownloadSections.DONE -> dl?.let { StoreSize.text(it.totalBytes) }
+            else -> null
+        } ?: listOfNotNull(ObjectFormat.shortName(item.consoleId), data.metaOf(item.gameKey).year).joinToString(" · ")
         return SceneObject(item, m, progress, caption)
     }
 }

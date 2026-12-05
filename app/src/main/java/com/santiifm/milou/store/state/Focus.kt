@@ -38,6 +38,31 @@ internal object Focus {
         return Cursor(i, items[i].id)
     }
 
+    // ---------- tabs of rows (Library, Downloads) ----------
+
+    fun col(f: RowsFocus, row: ShelfRow): Int =
+        (f.cols[row.key]?.index ?: 0).coerceIn(0, (row.items.size - 1).coerceAtLeast(0))
+
+    fun setCol(f: RowsFocus, row: ShelfRow, index: Int): RowsFocus {
+        if (row.items.isEmpty()) return f
+        val i = index.coerceIn(0, row.items.size - 1)
+        return f.copy(cols = f.cols + (row.key to Cursor(i, row.items[i].id)))
+    }
+
+    fun item(rows: List<ShelfRow>, f: RowsFocus): StoreItem? {
+        val row = rows.getOrNull(f.row) ?: return null
+        return row.items.getOrNull(col(f, row))
+    }
+
+    /** [f] on [rows] after they changed: the row by its key, each cursor on its item. */
+    fun settle(f: RowsFocus, rows: List<ShelfRow>): RowsFocus {
+        var row = f.rowKey?.let { k -> rows.indexOfFirst { it.key == k } }?.takeIf { it >= 0 } ?: f.row
+        row = row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+        val cols = HashMap<String, Cursor>()
+        for (r in rows) f.cols[r.key]?.let { cols[r.key] = follow(it, r.items) }
+        return RowsFocus(row, rows.getOrNull(row)?.key, cols)
+    }
+
     /** Every cursor after new data: rows by their keys, cursors on their items. */
     fun settle(old: StoreState, state: StoreState): StoreState {
         val data = state.data
@@ -55,6 +80,8 @@ internal object Focus {
         val hero = if (data.featured.isEmpty()) 0 else f.hero.coerceIn(0, data.featured.size - 1)
         return state.copy(
             store = f.copy(row = row, rowKey = shelves.getOrNull(row)?.key, cols = cols, hero = hero),
+            library = settle(state.library, data.libraryRows),
+            downloads = settle(state.downloads, data.downloadRows),
         )
     }
 }

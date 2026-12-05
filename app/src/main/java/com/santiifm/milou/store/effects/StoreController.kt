@@ -1,7 +1,6 @@
 package com.santiifm.milou.store.effects
 
 import android.util.Log
-import com.santiifm.milou.store.model.Game
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.ShelfKind
@@ -124,8 +123,12 @@ class StoreController(
             }
             delay(SEARCH_SETTLE_MS)
             guard("search") {
-                val games: List<Game> = backend.search(query)
-                dispatch(StoreInput.SearchLoaded(query, games.map { StoreItem.OfGame(it) }))
+                val data = state().data
+                val titles = backend.search(query)
+                val named = SearchMerge.consolesNamed(query, data.consoles.map { it.id to listOf(it.name, it.shortName) })
+                val byConsole = named.flatMap { backend.consolePage(it, 0, CONSOLE_MATCHES) }
+                val byMeta = backend.metaSearch(query)
+                dispatch(StoreInput.SearchLoaded(query, SearchMerge.merge(query, titles, data.libraryFiles, byConsole, byMeta)))
             }
         }
     }
@@ -168,6 +171,9 @@ class StoreController(
         const val FOCUS_SETTLE_MS = 150L
         const val SEARCH_SETTLE_MS = 120L
         const val CONSOLE_PAGE = 60
+
+        /** A console the search names: this many of its games after the title matches. */
+        const val CONSOLE_MATCHES = 30
 
         fun shelfKey(kind: ShelfKind, consoleId: String?, title: String): String = "$kind:${consoleId ?: title}"
     }

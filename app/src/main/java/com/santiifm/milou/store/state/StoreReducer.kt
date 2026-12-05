@@ -1,6 +1,9 @@
 package com.santiifm.milou.store.state
 
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.Version
+import com.santiifm.milou.store.model.gameKey
+import kotlin.math.roundToInt
 
 /**
  * The store's state machine (pure Kotlin, no Android): a [StoreState] and a [StoreInput] give the next state and the
@@ -9,7 +12,8 @@ import com.santiifm.milou.store.model.StoreItem
  * after it (a new press retargets them).
  *
  * The controller flow is the mockup's (`dir-d.js`): L1/R1 cycle the tabs from anywhere, Y opens Search, B goes back one
- * step (and out of the store from its first screen), the D-pad moves along and between shelves.
+ * step (and out of the store from its first screen), the D-pad moves along and between shelves, A opens a game and
+ * gets it, X cycles a game's versions (shown on the bottom screen) and cancels a download.
  */
 object StoreReducer {
     data class Result(val state: StoreState, val effects: List<Effect> = emptyList())
@@ -17,31 +21,59 @@ object StoreReducer {
     /** Presses closer than this are a held D-pad: the views glide faster. */
     const val FAST_MS = 150L
 
+    const val MAX_QUERY = 40
+
+    /** Search results and a console's games: this many to a row. */
+    const val COLS = 6
+
+    /** Search's console cubbies (the empty query): this many to a row. */
+    const val TILE_COLS = 4
+
+    /** The bottom screen's keyboard (the mockup's `KB`): "bk" deletes, "sp" is a space, "go" goes to the results. */
+    val KEYS: List<List<String>> = listOf(
+        listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
+        listOf("q", "w", "e", "r", "t", "y", "u", "i", "o", "p"),
+        listOf("a", "s", "d", "f", "g", "h", "j", "k", "l", "'"),
+        listOf("z", "x", "c", "v", "b", "n", "m", "-", "bk"),
+        listOf("sp", "go"),
+    )
+
     fun reduce(state: StoreState, input: StoreInput): Result {
         val before = current(state)
         val result = when (input) {
             is StoreInput.Press -> press(state, input)
             is StoreInput.Typed -> typed(state, input.ch)
             is StoreInput.Tap -> tap(state, input.target)
-            is StoreInput.DataChanged -> Result(Focus.settle(state, data(state, input)))
+            is StoreInput.DataChanged -> Result(settle(Focus.settle(state, data(state, input))))
         }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
     }
 
     /** What the cursor is on: the item the bottom screen shows. */
-    fun current(state: StoreState): StoreItem? {
-        return when (val top = state.top) {
-            is Page.GamePage -> top.item
-            is Page.SearchPage -> null
-            is Page.ConsolePage -> null
-            null -> when (state.tab) {
-                Tab.STORE -> Focus.storeItem(state)
-                Tab.LIBRARY -> null
-                Tab.DOWNLOADS -> null
-            }
+    fun current(state: StoreState): StoreItem? = when (val top = state.top) {
+        is Page.GamePage -> top.item
+        is Page.SearchPage -> if (top.zone == SearchZone.RESULTS) results(state, top).getOrNull(top.cursor) else null
+        is Page.ConsolePage -> consoleGames(state, top.consoleId).getOrNull(top.cursor)
+        null -> when (state.tab) {
+            Tab.STORE -> Focus.storeItem(state)
+            Tab.LIBRARY -> Focus.item(state.data.libraryRows, state.library)
+            Tab.DOWNLOADS -> Focus.item(state.data.downloadRows, state.downloads)
         }
     }
+
+    /** The selected version of a game page, once its versions are loaded. */
+    fun selectedVersion(state: StoreState, page: Page.GamePage): Version? {
+        val versions = page.item.gameKey?.let { state.data.versions[it] }?.versions ?: return null
+        return versions.getOrNull(page.version.coerceIn(0, (versions.size - 1).coerceAtLeast(0)))
+    }
+
+    /** Search's results for the page's query (none until they came for it). */
+    fun results(state: StoreState, page: Page.SearchPage): List<StoreItem> =
+        state.data.search?.takeIf { it.query == page.query }?.items.orEmpty()
+
+    fun consoleGames(state: StoreState, consoleId: String): List<StoreItem> =
+        state.data.consolePages[consoleId]?.games.orEmpty().map { StoreItem.OfGame(it) }
 
     // ---------- buttons ----------
 
@@ -52,22 +84,23 @@ object StoreReducer {
             lastMoveAt = if (dir) p.atMs else state0.lastMoveAt,
             tabDir = 0,
         )
+        val top = state.top
         when (p.button) {
             Button.L1, Button.R1 -> {
                 val by = if (p.button == Button.R1) 1 else -1
                 return Result(state.copy(tab = state.tab.step(by), stack = emptyList(), tabDir = by))
             }
-            Button.Y -> if (state.top !is Page.SearchPage) {
-                return Result(state.copy(stack = state.stack + Page.SearchPage()))
-            }
+            Button.Y -> if (top !is Page.SearchPage) return Result(state.copy(stack = state.stack + Page.SearchPage()))
             else -> Unit
         }
-        return when (val top = state.top) {
+        return when (top) {
+            is Page.GamePage -> gameButton(state, top, p.button)
             is Page.SearchPage -> searchButton(state, top, p.button)
-            is Page.GamePage, is Page.ConsolePage -> if (p.button == Button.B) Result(pop(state)) else Result(state)
+            is Page.ConsolePage -> consoleButton(state, top, p.button)
             null -> when (state.tab) {
                 Tab.STORE -> storeButton(state, p.button)
-                Tab.LIBRARY, Tab.DOWNLOADS -> if (p.button == Button.B) Result(toStore(state)) else Result(state)
+                Tab.LIBRARY -> rowsButton(state, state.data.libraryRows, state.library, { s, f -> s.copy(library = f) }, p.button)
+                Tab.DOWNLOADS -> rowsButton(state, state.data.downloadRows, state.downloads, { s, f -> s.copy(downloads = f) }, p.button)
             }
         }
     }
@@ -76,11 +109,20 @@ object StoreReducer {
 
     private fun toStore(state: StoreState) = state.copy(tab = Tab.STORE, stack = emptyList(), tabDir = -1)
 
+    /** A game's page over what is there; its versions load now if they haven't. */
+    fun open(state: StoreState, item: StoreItem?): Result {
+        item ?: return Result(state)
+        val opened = state.copy(stack = state.stack + Page.GamePage(item))
+        val key = item.gameKey
+        return if (key != null && key !in state.data.versions) Result(opened, listOf(Effect.LoadVersions(key))) else Result(opened)
+    }
+
     private fun storeButton(state: StoreState, b: Button): Result {
         val data = state.data
         val f = state.store
         val shelves = data.shelves
         val heroes = data.featured.size
+        if (b == Button.A || b == Button.X) return open(state, Focus.storeItem(state))
         if (f.row < 0 && heroes > 0) {
             return when (b) {
                 Button.LEFT -> Result(state.copy(store = f.copy(hero = (f.hero - 1 + heroes) % heroes, heroPos = f.heroPos - 1)))
@@ -104,24 +146,173 @@ object StoreReducer {
         }
     }
 
-    private fun searchButton(state: StoreState, page: Page.SearchPage, b: Button): Result =
-        if (b == Button.B) Result(pop(state)) else Result(state)
+    /** Library and Downloads: rows with their own cursors; A opens, X cancels a download, B goes to the Store tab. */
+    private fun rowsButton(
+        state: StoreState,
+        rows: List<ShelfRow>,
+        f: RowsFocus,
+        set: (StoreState, RowsFocus) -> StoreState,
+        b: Button,
+    ): Result {
+        if (b == Button.B) return Result(toStore(state))
+        val r = f.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
+        val row = rows.getOrNull(r) ?: return Result(state)
+        val col = Focus.col(f, row)
+        fun at(i: Int) = f.copy(row = i, rowKey = rows[i].key)
+        return when (b) {
+            Button.LEFT -> Result(set(state, Focus.setCol(f, row, col - 1)))
+            Button.RIGHT -> Result(set(state, Focus.setCol(f, row, col + 1)))
+            Button.UP -> Result(if (r > 0) set(state, at(r - 1)) else state)
+            Button.DOWN -> Result(if (r < rows.size - 1) set(state, at(r + 1)) else state)
+            Button.A -> open(state, row.items.getOrNull(col))
+            Button.X -> if (state.tab == Tab.DOWNLOADS) cancel(state, row.items.getOrNull(col)) else open(state, row.items.getOrNull(col))
+            else -> Result(state)
+        }
+    }
+
+    private fun cancel(state: StoreState, item: StoreItem?): Result {
+        val key = item?.gameKey ?: return Result(state)
+        val dl = state.data.downloadOf(key)?.takeIf { it.open } ?: return Result(state)
+        return Result(state, listOf(Effect.Cancel(dl.key)))
+    }
+
+    /** Get on the game's page or bottom screen: the selected version when it is a Get (not while it downloads). */
+    private fun get(state: StoreState, item: StoreItem, version: Version?): Result {
+        val key = item.gameKey ?: return Result(state)
+        return when (Actions.of(state.data, item, version)) {
+            is ActionState.Get -> Result(state, listOf(Effect.Get(key, version?.key)))
+            else -> Result(state)
+        }
+    }
+
+    private fun gameButton(state: StoreState, page: Page.GamePage, b: Button): Result = when (b) {
+        Button.B -> Result(pop(state))
+        Button.A -> get(state, page.item, selectedVersion(state, page))
+        Button.X -> {
+            val n = page.item.gameKey?.let { state.data.versions[it] }?.versions?.size ?: 0
+            if (n > 1) Result(replaceTop(state, page.copy(version = (page.version + 1) % n))) else Result(state)
+        }
+        else -> Result(state)
+    }
+
+    private fun gridMove(i: Int, count: Int, cols: Int, b: Button): Int = when (b) {
+        Button.LEFT -> (i - 1).coerceAtLeast(0)
+        Button.RIGHT -> (i + 1).coerceAtMost(count - 1)
+        Button.UP -> if (i >= cols) i - cols else i
+        Button.DOWN -> when {
+            i + cols < count -> i + cols
+            i / cols < (count - 1) / cols -> count - 1
+            else -> i
+        }
+        else -> i
+    }
+
+    private fun searchButton(state: StoreState, page: Page.SearchPage, b: Button): Result {
+        val blank = page.query.isBlank()
+        val count = if (blank) state.data.consoles.size else results(state, page).size
+        fun with(p: Page.SearchPage) = Result(replaceTop(state, p))
+        return when (page.zone) {
+            SearchZone.FIELD -> when (b) {
+                Button.B -> Result(pop(state))
+                Button.DOWN -> if (count > 0) with(page.copy(zone = SearchZone.RESULTS, cursor = 0)) else Result(state)
+                Button.A -> with(
+                    if (blank) page.copy(zone = SearchZone.KEYS, keyRow = 1, keyCol = 4)
+                    else page.copy(zone = SearchZone.KEYS, keyRow = 4, keyCol = 1),
+                )
+                else -> Result(state)
+            }
+            SearchZone.KEYS -> when (b) {
+                Button.B -> with(page.copy(zone = SearchZone.FIELD))
+                Button.START -> if (count > 0) with(page.copy(zone = SearchZone.RESULTS, cursor = 0)) else Result(state)
+                Button.X -> edit(state, page, "bk")
+                Button.Y -> edit(state, page, "sp")
+                Button.A -> edit(state, page, KEYS[page.keyRow][page.keyCol.coerceIn(0, KEYS[page.keyRow].size - 1)])
+                Button.UP, Button.DOWN -> {
+                    if (b == Button.UP && page.keyRow == 0) return with(page.copy(zone = SearchZone.FIELD))
+                    val to = (page.keyRow + if (b == Button.UP) -1 else 1).coerceIn(0, KEYS.size - 1)
+                    val from = KEYS[page.keyRow]
+                    // Keep the place along the row: a column of a 10-key row is the same share of the 2-key row.
+                    val col = (page.keyCol * (KEYS[to].size - 1).toFloat() / (from.size - 1).coerceAtLeast(1)).roundToInt()
+                    with(page.copy(keyRow = to, keyCol = col.coerceIn(0, KEYS[to].size - 1)))
+                }
+                Button.LEFT -> with(page.copy(keyCol = (page.keyCol - 1).coerceAtLeast(0)))
+                Button.RIGHT -> with(page.copy(keyCol = (page.keyCol + 1).coerceAtMost(KEYS[page.keyRow].size - 1)))
+                else -> Result(state)
+            }
+            SearchZone.RESULTS -> {
+                val cols = if (blank) TILE_COLS else COLS
+                when (b) {
+                    Button.B, Button.Y -> with(page.copy(zone = SearchZone.FIELD))
+                    Button.UP -> if (page.cursor < cols) with(page.copy(zone = SearchZone.FIELD)) else with(page.copy(cursor = page.cursor - cols))
+                    Button.LEFT, Button.RIGHT, Button.DOWN -> with(page.copy(cursor = gridMove(page.cursor, count, cols, b)))
+                    Button.A, Button.X -> if (blank) openConsole(state, state.data.consoles.getOrNull(page.cursor)?.id)
+                    else open(state, results(state, page).getOrNull(page.cursor))
+                    else -> Result(state)
+                }
+            }
+        }
+    }
+
+    private fun openConsole(state: StoreState, consoleId: String?): Result {
+        consoleId ?: return Result(state)
+        val opened = state.copy(stack = state.stack + Page.ConsolePage(consoleId))
+        return if (consoleId in state.data.consolePages) Result(opened) else Result(opened, listOf(Effect.LoadConsole(consoleId, 0)))
+    }
+
+    private fun consoleButton(state: StoreState, page: Page.ConsolePage, b: Button): Result {
+        val games = consoleGames(state, page.consoleId)
+        return when (b) {
+            Button.B -> Result(pop(state))
+            Button.A, Button.X -> open(state, games.getOrNull(page.cursor))
+            Button.LEFT, Button.RIGHT, Button.UP, Button.DOWN -> {
+                if (games.isEmpty()) return Result(state)
+                val i = gridMove(page.cursor, games.size, COLS, b)
+                val moved = replaceTop(state, page.copy(cursor = i, cursorId = games[i].id))
+                Result(moved, more(state, page.consoleId, i))
+            }
+            else -> Result(state)
+        }
+    }
+
+    /** The console's next games once the cursor is within two rows of the end of those loaded. */
+    private fun more(state: StoreState, consoleId: String, cursor: Int): List<Effect> {
+        val loaded = state.data.consolePages[consoleId] ?: return emptyList()
+        return if (!loaded.complete && cursor >= loaded.games.size - 2 * COLS) listOf(Effect.LoadConsole(consoleId, loaded.games.size))
+        else emptyList()
+    }
 
     // ---------- typing ----------
+
+    /** A key of the bottom screen's keyboard (or the controller's X/Y on it). */
+    private fun edit(state: StoreState, page: Page.SearchPage, key: String): Result = when (key) {
+        "bk" -> typeInto(state, page, '\b')
+        "sp" -> typeInto(state, page, ' ')
+        "go" -> typeInto(state, page, '\n')
+        else -> key.fold(Result(state)) { r, ch -> typeInto(r.state, r.state.top as Page.SearchPage, ch, r.effects) }
+    }
 
     private fun typed(state: StoreState, ch: Char): Result {
         val page = state.top as? Page.SearchPage ?: return Result(state)
         if (!state.acceptsTyping) return Result(state)
-        val query = when (ch) {
-            '\b' -> page.query.dropLast(1)
-            '\n' -> return Result(state)
-            else -> if (page.query.length < MAX_QUERY && !ch.isISOControl()) page.query + ch else page.query
-        }
-        if (query == page.query) return Result(state)
-        return Result(replaceTop(state, page.copy(query = query, cursor = 0)), listOf(Effect.Search(query)))
+        if (page.zone == SearchZone.RESULTS && ch == '\n') return searchButton(state, page, Button.A)
+        return typeInto(state, page, ch)
     }
 
-    const val MAX_QUERY = 40
+    private fun typeInto(state: StoreState, page0: Page.SearchPage, ch: Char, effects: List<Effect> = emptyList()): Result {
+        // Typing from the results goes back to the field.
+        val page = if (page0.zone == SearchZone.RESULTS) page0.copy(zone = SearchZone.FIELD) else page0
+        if (ch == '\n') {
+            val count = if (page.query.isBlank()) state.data.consoles.size else results(state, page).size
+            return if (count > 0) Result(replaceTop(state, page.copy(zone = SearchZone.RESULTS, cursor = 0)), effects)
+            else Result(replaceTop(state, page), effects)
+        }
+        val query = when (ch) {
+            '\b' -> page.query.dropLast(1)
+            else -> if (page.query.length < MAX_QUERY && !ch.isISOControl()) page.query + ch else page.query
+        }
+        if (query == page.query) return Result(replaceTop(state, page), effects)
+        return Result(replaceTop(state, page.copy(query = query, cursor = 0)), effects.filterNot { it is Effect.Search } + Effect.Search(query))
+    }
 
     fun replaceTop(state: StoreState, page: Page) = state.copy(stack = state.stack.dropLast(1) + page)
 
@@ -135,23 +326,102 @@ object StoreReducer {
         TapTarget.Back -> if (state.stack.isNotEmpty()) Result(pop(state)) else Result(state)
         is TapTarget.Hero -> {
             val n = state.data.featured.size
-            if (t.index !in 0 until n) Result(state)
-            else {
-                val f = state.store
-                var step = t.index - f.hero
-                if (step > n / 2) step -= n
-                if (step < -n / 2) step += n
-                Result(state.copy(store = f.copy(hero = t.index, heroPos = f.heroPos + step, row = -1, rowKey = null)))
+            val f = state.store
+            when {
+                t.index !in 0 until n -> Result(state)
+                f.row < 0 && f.hero == t.index && state.top == null -> open(state, Focus.storeItem(state))
+                else -> {
+                    var step = t.index - f.hero
+                    if (step > n / 2) step -= n
+                    if (step < -n / 2) step += n
+                    Result(state.copy(stack = emptyList(), store = f.copy(hero = t.index, heroPos = f.heroPos + step, row = -1, rowKey = null)))
+                }
             }
         }
         is TapTarget.ShelfItem -> {
             val shelves = state.data.shelves
             val r = shelves.indexOfFirst { it.key == t.shelfKey }
             val i = if (r >= 0) shelves[r].items.indexOfFirst { it.id == t.id } else -1
-            if (i < 0) Result(state)
-            else Result(Focus.setCol(state.copy(store = state.store.copy(row = r, rowKey = shelves[r].key)), shelves[r], i))
+            when {
+                i < 0 -> Result(state)
+                state.top == null && state.store.row == r && Focus.col(state.store, shelves[r]) == i -> open(state, shelves[r].items[i])
+                else -> Result(Focus.setCol(state.copy(stack = emptyList(), store = state.store.copy(row = r, rowKey = shelves[r].key)), shelves[r], i))
+            }
         }
-        else -> Result(state)
+        is TapTarget.LibraryItem -> tapRow(state, Tab.LIBRARY, t.rowKey, t.id)
+        is TapTarget.DownloadItem -> {
+            val row = state.data.downloadRows.firstOrNull { r -> r.items.any { it.id == t.id } }
+            if (row == null) Result(state) else tapRow(state, Tab.DOWNLOADS, row.key, t.id)
+        }
+        is TapTarget.SearchResult -> {
+            val page = state.top as? Page.SearchPage
+            val items = page?.let { results(state, it) }.orEmpty()
+            val i = items.indexOfFirst { it.id == t.id }
+            when {
+                page == null || i < 0 -> Result(state)
+                page.zone == SearchZone.RESULTS && page.cursor == i -> open(state, items[i])
+                else -> Result(replaceTop(state, page.copy(zone = SearchZone.RESULTS, cursor = i)))
+            }
+        }
+        is TapTarget.ConsoleGame -> {
+            val page = state.top as? Page.ConsolePage
+            val games = page?.let { consoleGames(state, it.consoleId) }.orEmpty()
+            val i = games.indexOfFirst { it.id == t.id }
+            when {
+                page == null || i < 0 -> Result(state)
+                page.cursor == i -> open(state, games[i])
+                else -> Result(replaceTop(state, page.copy(cursor = i, cursorId = t.id)), more(state, page.consoleId, i))
+            }
+        }
+        is TapTarget.Console -> openConsole(state, t.consoleId)
+        is TapTarget.Version -> {
+            val page = state.gamePage
+            val n = page?.item?.gameKey?.let { state.data.versions[it] }?.versions?.size ?: 0
+            if (page != null && t.index in 0 until n) Result(replaceTop(state, page.copy(version = t.index))) else Result(state)
+        }
+        is TapTarget.Key -> {
+            val page = state.top as? Page.SearchPage
+            if (page == null) Result(state) else edit(state, page, t.key)
+        }
+        is TapTarget.OpenGame -> open(state, find(state, t.id))
+        is TapTarget.Get -> {
+            val page = state.gamePage
+            if (page != null && page.item.id == t.id) get(state, page.item, selectedVersion(state, page))
+            else find(state, t.id)?.let { get(state, it, null) } ?: Result(state)
+        }
+        is TapTarget.Cancel -> cancel(state, find(state, t.id))
+    }
+
+    private fun tapRow(state: StoreState, tab: Tab, rowKey: String, id: String): Result {
+        val rows = if (tab == Tab.LIBRARY) state.data.libraryRows else state.data.downloadRows
+        val f = if (tab == Tab.LIBRARY) state.library else state.downloads
+        val r = rows.indexOfFirst { it.key == rowKey }
+        val i = if (r >= 0) rows[r].items.indexOfFirst { it.id == id } else -1
+        if (i < 0) return Result(state)
+        if (state.top == null && state.tab == tab && f.row == r && Focus.col(f, rows[r]) == i) return open(state, rows[r].items[i])
+        val moved = Focus.setCol(f.copy(row = r, rowKey = rowKey), rows[r], i)
+        val s = state.copy(tab = tab, stack = emptyList())
+        return Result(if (tab == Tab.LIBRARY) s.copy(library = moved) else s.copy(downloads = moved))
+    }
+
+    /** The item [id] wherever the store shows it now: the page, the results, the tabs' rows, the shelves. */
+    fun find(state: StoreState, id: String): StoreItem? {
+        current(state)?.takeIf { it.id == id }?.let { return it }
+        val data = state.data
+        val pages = state.stack.flatMap { p ->
+            when (p) {
+                is Page.GamePage -> listOf(p.item)
+                is Page.SearchPage -> results(state, p)
+                is Page.ConsolePage -> consoleGames(state, p.consoleId)
+            }
+        }
+        return sequenceOf(
+            pages.asSequence(),
+            data.downloadRows.asSequence().flatMap { it.items },
+            data.libraryRows.asSequence().flatMap { it.items },
+            data.shelves.asSequence().flatMap { it.items },
+            data.featured.asSequence().map { StoreItem.OfGame(it) },
+        ).flatten().firstOrNull { it.id == id }
     }
 
     // ---------- data ----------
@@ -178,5 +448,25 @@ object StoreReducer {
                 is StoreInput.SearchLoaded -> data.copy(search = SearchResults(d.query, d.items))
             },
         )
+    }
+
+    /** The pages' cursors after new data: a console page's on its game, Search's within its results. */
+    private fun settle(state: StoreState): StoreState {
+        if (state.stack.isEmpty()) return state
+        val stack = state.stack.map { p ->
+            when (p) {
+                is Page.ConsolePage -> {
+                    val games = consoleGames(state, p.consoleId)
+                    val c = Focus.follow(Cursor(p.cursor, p.cursorId), games)
+                    p.copy(cursor = c.index, cursorId = c.id)
+                }
+                is Page.SearchPage -> {
+                    val count = if (p.query.isBlank()) state.data.consoles.size else results(state, p).size
+                    p.copy(cursor = p.cursor.coerceIn(0, (count - 1).coerceAtLeast(0)))
+                }
+                is Page.GamePage -> p
+            }
+        }
+        return state.copy(stack = stack)
     }
 }

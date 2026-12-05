@@ -21,6 +21,9 @@ interface StoreMetaSource {
 
     /** Games by community rating count, most rated first, to fill the Featured shelf after its curated games. */
     suspend fun mostRated(limit: Int): List<GameKey>
+
+    /** Games whose genre or developer (or publisher) matches [query], for Search after the title matches. */
+    suspend fun search(query: String, limit: Int): List<GameKey>
 }
 
 /** No facts source yet: every field stays empty. */
@@ -28,6 +31,7 @@ interface StoreMetaSource {
 class NoStoreMeta @Inject constructor() : StoreMetaSource {
     override suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta> = emptyMap()
     override suspend fun mostRated(limit: Int): List<GameKey> = emptyList()
+    override suspend fun search(query: String, limit: Int): List<GameKey> = emptyList()
 }
 
 @Module

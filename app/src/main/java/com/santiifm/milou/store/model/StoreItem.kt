@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.model
 
+import com.santiifm.milou.core.naming.RomName
+
 /**
  * Something the store shows as one object on a shelf: a store [Game], or a file in the ROM library that isn't one
  * (a homebrew like Apotris). [id] is stable across reloads, so the cursor can follow its item when a row changes.
@@ -30,6 +32,18 @@ sealed interface StoreItem {
         override val coverName: String get() = file.name.substringBeforeLast('.').ifEmpty { file.name }
     }
 
+    /**
+     * A game as the download list knows it (Downloads tab): the same id as its [OfGame], so opening it shows the game's
+     * page, and its versions load by [download]'s key.
+     */
+    data class OfDownload(val download: GameDownload) : StoreItem {
+        override val id: String get() = idOf(download.key)
+        override val consoleId: String get() = download.key.consoleId
+        override val parts: TitleParts get() = download.parts
+        override val size: Long get() = download.totalBytes
+        override val coverName: String get() = RomName.multiDiscBaseName(download.name)
+    }
+
     companion object {
         fun idOf(key: GameKey): String = "game:${key.consoleId}/${key.titleKey}"
     }
@@ -38,4 +52,10 @@ sealed interface StoreItem {
 /** The store game behind an item, if it is one. */
 val StoreItem.game: Game? get() = (this as? StoreItem.OfGame)?.game
 
-val StoreItem.gameKey: GameKey? get() = game?.key
+/** The store game an item is (a shelf's game, a download's game); null for a library file. */
+val StoreItem.gameKey: GameKey?
+    get() = when (this) {
+        is StoreItem.OfGame -> game.key
+        is StoreItem.OfDownload -> download.key
+        is StoreItem.OfFile -> null
+    }

@@ -51,6 +51,8 @@ class FakeBackend : StoreBackend {
         searches += query
         return searchResults(query)
     }
+    var metaResults: (String) -> List<Game> = { emptyList() }
+    override suspend fun metaSearch(query: String) = metaResults(query)
     override suspend fun start(fileIds: List<Long>) {
         started += fileIds
     }

@@ -35,8 +35,8 @@ data class StoreFocus(
     val heroPos: Int = 0,
 )
 
-/** The Library tab's cursor: a shelf (by its console) and the cursor on it. */
-data class LibraryFocus(val row: Int = 0, val rowKey: String? = null, val cursor: Cursor = Cursor())
+/** A tab of rows (Library's consoles, Downloads' sections): the row, by its key too, and each row's own cursor. */
+data class RowsFocus(val row: Int = 0, val rowKey: String? = null, val cols: Map<String, Cursor> = emptyMap())
 
 /** A page over the tab (the stack of [StoreState.stack]). */
 sealed interface Page {
@@ -54,7 +54,7 @@ sealed interface Page {
     ) : Page
 
     /** A console's games, from Search's console cubbies. */
-    data class ConsolePage(val consoleId: String, val cursor: Int = 0) : Page
+    data class ConsolePage(val consoleId: String, val cursor: Int = 0, val cursorId: String? = null) : Page
 }
 
 enum class SearchZone { FIELD, KEYS, RESULTS }
@@ -99,6 +99,12 @@ data class StoreData(
     fun metaOf(key: GameKey?): GameMeta = key?.let { meta[it] } ?: GameMeta.NONE
 
     fun console(id: String): StoreConsole? = consoles.firstOrNull { it.id == id }
+
+    /** The Library tab: one shelf per console. */
+    val libraryRows: List<ShelfRow> by lazy { LibraryShelves.of(libraryGames, libraryFiles, consoles) }
+
+    /** The Downloads tab: its sections. */
+    val downloadRows: List<ShelfRow> by lazy { DownloadSections.of(downloads) }
 }
 
 /** Everything the two screens show, as one value: the tab, the pages over it, every cursor, and the data. */
@@ -106,8 +112,8 @@ data class StoreState(
     val tab: Tab = Tab.STORE,
     val stack: List<Page> = emptyList(),
     val store: StoreFocus = StoreFocus(),
-    val library: LibraryFocus = LibraryFocus(),
-    val downloads: Cursor = Cursor(),
+    val library: RowsFocus = RowsFocus(),
+    val downloads: RowsFocus = RowsFocus(),
     val data: StoreData = StoreData(),
     /** The last move came quickly after the one before (a held D-pad): views glide faster to keep up. */
     val fast: Boolean = false,
@@ -123,6 +129,6 @@ data class StoreState(
 
     val gamePage: Page.GamePage? get() = top as? Page.GamePage
 
-    /** Keys typed on a keyboard go into the search field. */
-    val acceptsTyping: Boolean get() = (top as? Page.SearchPage)?.zone.let { it == SearchZone.FIELD || it == SearchZone.KEYS }
+    /** Keys typed on a keyboard go into the search field (from the results too: typing goes back to the field). */
+    val acceptsTyping: Boolean get() = top is Page.SearchPage
 }

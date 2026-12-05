@@ -106,9 +106,16 @@ class FlatStage : Stage {
             transitionSpec = { swing(targetState.tabDir, still) },
             label = "world",
         ) { s ->
-            when (s.world) {
-                World.STORE -> StoreWorld(s, onTap, still)
-                else -> ShelvesWorld(s, onTap, still)
+            Box(Modifier.fillMaxSize()) {
+                when (s.world) {
+                    World.STORE -> StoreWorld(s, onTap, still)
+                    World.LIBRARY -> ShelvesWorld(s, onTap, still) { row, o -> TapTarget.LibraryItem(row.key, o.id) }
+                    World.DOWNLOADS -> ShelvesWorld(s, onTap, still) { _, o -> TapTarget.DownloadItem(o.id) }
+                    World.SEARCH -> if (s.tiles != null) TilesWorld(s.tiles, onTap, still)
+                    else s.grid?.let { GridWorld(it, s.fast, still) { o -> onTap(TapTarget.SearchResult(o.id)) } }
+                    World.CONSOLE -> s.grid?.let { GridWorld(it, s.fast, still) { o -> onTap(TapTarget.ConsoleGame(o.id)) } }
+                }
+                s.empty?.let { Text(it, style = Retro.body, modifier = Modifier.align(Alignment.Center)) }
             }
         }
     }
@@ -156,15 +163,15 @@ private fun StoreWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean
             val top = SceneLayout.storeRowTop(i)
             // The rows in view, and those the camera passes while it catches up.
             if (top + LINE + 45f >= camTarget - BAY && top - 70f <= camTarget + H + BAY) {
-                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs, onTap) }
+                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs) { o -> onTap(TapTarget.ShelfItem(row.key, o.id)) } }
             }
         }
     }
 }
 
-/** The Library's and Downloads' worlds (filled by the pages' change): their shelves, one per row. */
+/** The Library's and Downloads' worlds: their shelves, one per row, every object labelled. */
 @Composable
-private fun ShelvesWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean) {
+private fun ShelvesWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean, tapOf: (SceneRow, SceneObject) -> TapTarget) {
     val camTarget = SceneLayout.libraryCamY(s.row)
     val cam = rememberGlide(
         camTarget, if (s.fast) SceneLayout.CAMERA_FAST_MS else SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still,
@@ -174,7 +181,79 @@ private fun ShelvesWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
         s.rows.forEachIndexed { i, row ->
             val top = SceneLayout.libraryRowTop(i)
             if (top + LINE + 70f >= camTarget - BAY && top - 70f <= camTarget + H + BAY) {
-                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs, onTap) }
+                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs) { o -> onTap(tapOf(row, o)) } }
+            }
+        }
+    }
+}
+
+// ---------- grids (Search, a console's page) ----------
+
+@Composable
+private fun GridWorld(g: SceneGrid, fast: Boolean, still: Boolean, onTap: (SceneObject) -> Unit) {
+    val cols = SceneLayout.COLS
+    val focusRow = if (g.focus >= 0) g.focus / cols else 0
+    val camTarget = SceneLayout.gridCamY(focusRow)
+    val cam = rememberGlide(camTarget, if (fast) SceneLayout.CAMERA_FAST_MS else SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still)
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
+        Text(
+            g.title, style = Retro.shelfTitle,
+            modifier = Modifier.offset(PX.dp, (SceneLayout.G_TOP - 6f).dp),
+        )
+        val rows = (g.objects.size + cols - 1) / cols
+        for (r in 0 until rows) {
+            val top = SceneLayout.gridRowTop(r)
+            if (top + SceneLayout.G_P < camTarget - BAY || top > camTarget + H + BAY) continue
+            Box(
+                Modifier.offset(0.dp, (top + SceneLayout.G_LINE).dp).size(W.dp, LIP.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF34343C), Color(0xFF16161A)))),
+            )
+            for (c in 0 until cols) {
+                val i = r * cols + c
+                val o = g.objects.getOrNull(i) ?: break
+                val (w, h) = remember(o.id, g.mode) { SceneLayout.size(o.item.consoleId, g.mode) }
+                val x = PX + c * SceneLayout.CELL_P + (SceneLayout.CELL_W - w) / 2
+                val focused = i == g.focus
+                key(o.id) {
+                    ObjectTile(
+                        o, Modifier.offset(x.dp, (top + SceneLayout.G_LINE - h).dp).size(w.dp, h.dp).alpha(if (g.focus < 0) 0.75f else 1f),
+                        focused,
+                    ) { onTap(o) }
+                    if (focused) {
+                        Caption(o, Modifier.offset((PX + c * SceneLayout.CELL_P).dp, (top + SceneLayout.G_LINE + LIP + 6).dp), true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TilesWorld(t: SceneTiles, onTap: (TapTarget) -> Unit, still: Boolean) {
+    val cols = SceneLayout.TILE_COLS
+    val focusRow = if (t.focus >= 0) t.focus / cols else 0
+    val camTarget = SceneLayout.tilesCamY(focusRow)
+    val cam = rememberGlide(camTarget, SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still)
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
+        Text("Consoles", style = Retro.shelfTitle, modifier = Modifier.offset(PX.dp, (SceneLayout.G_TOP - 6f).dp))
+        t.tiles.forEachIndexed { i, tile ->
+            val r = i / cols
+            val c = i % cols
+            val x = PX + c * (SceneLayout.TILE_W + SceneLayout.TILE_GAP)
+            val y = SceneLayout.TILE_TOP + r * (SceneLayout.TILE_H + SceneLayout.TILE_GAP)
+            val focused = i == t.focus
+            val shape = RoundedCornerShape(12.dp)
+            Column(
+                Modifier.offset(x.dp, y.dp).size(SceneLayout.TILE_W.dp, SceneLayout.TILE_H.dp).clip(shape)
+                    .background(Retro.s2)
+                    .then(if (focused) Modifier.border(2.dp, Retro.focus, shape) else Modifier.border(1.dp, Retro.line, shape))
+                    .testTag("tile:${tile.consoleId}")
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Console(tile.consoleId)) }
+                    .padding(14.dp),
+            ) {
+                Text(tile.name, style = Retro.shelfTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.weight(1f))
+                Text("${tile.count} games", style = Retro.small.copy(color = Retro.text3))
             }
         }
     }
@@ -190,7 +269,7 @@ private fun Shelf(
     fast: Boolean,
     still: Boolean,
     offs: HashMap<String, Float>,
-    onTap: (TapTarget) -> Unit,
+    onTap: (SceneObject) -> Unit,
 ) {
     val slots = remember(row.objects, row.mode) {
         SceneLayout.track(row.objects.map { SceneLayout.size(it.item.consoleId, row.mode) })
@@ -227,7 +306,7 @@ private fun Shelf(
                     o,
                     Modifier.offset(slot.x.dp, (top + LINE - slot.h).dp).size(slot.w.dp, slot.h.dp).alpha(shade),
                     focused,
-                ) { onTap(TapTarget.ShelfItem(row.key, o.id)) }
+                ) { onTap(o) }
                 if (focused || row.labels) Caption(o, Modifier.offset(slot.x.dp, (top + LINE + LIP + 6).dp), focused)
             }
         }

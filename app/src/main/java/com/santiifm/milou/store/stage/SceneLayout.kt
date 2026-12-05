@@ -111,6 +111,20 @@ object SceneLayout {
 
     fun libraryRowTop(i: Int): Float = LIB_TOP + i * BAY_L
 
+    /** A grid's row [r] (search results, a console's games) and the camera that shows it under the header. */
+    fun gridRowTop(r: Int): Float = G_TOP + 24f + r * G_P
+
+    fun gridCamY(r: Int): Float = if (r <= 0) 0f else gridRowTop(r) - HEADER_H - 24f
+
+    /** Search's console cubbies. */
+    const val TILE_COLS = 4
+    const val TILE_W = (W - 2 * PX - 3 * 14f) / 4
+    const val TILE_H = 100f
+    const val TILE_TOP = 88f
+    const val TILE_GAP = 14f
+
+    fun tilesCamY(r: Int): Float = if (r <= 2) 0f else (r - 2) * (TILE_H + TILE_GAP)
+
     /** Whether a band of the world from [top] to [bottom] shows with the camera at [camY]. */
     fun sees(top: Float, bottom: Float, camY: Float): Boolean = bottom >= camY && top <= camY + H
 

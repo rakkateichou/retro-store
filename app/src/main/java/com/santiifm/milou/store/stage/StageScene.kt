@@ -44,7 +44,7 @@ data class HeroCard(
     val eyebrow: String,
     val title: String,
     val subtitle: String?,
-    /** "Platform · 2005": what is known, nothing made up. */
+    /** "Genre · 2005": what is known, nothing made up. */
     val meta: String,
     val action: ActionState,
     /** How many versions the store has of it ("3 versions" next to Get), 1 when one. */
@@ -54,8 +54,14 @@ data class HeroCard(
 /** The featured display: one card per game, [pos] counting every step so it glides across the wrap. */
 data class HeroRow(val cards: List<HeroCard>, val index: Int, val pos: Int)
 
-/** A grid of objects (search results, a console's games): [COLS] to a row. */
-data class SceneGrid(val key: String, val objects: List<SceneObject>, val focus: Int)
+/** A grid of objects (search results, a console's games), six to a row; [focus] -1 when the cursor is elsewhere. */
+data class SceneGrid(val key: String, val title: String, val objects: List<SceneObject>, val focus: Int, val mode: SizeMode)
+
+/** A console's cubby on Search (the empty query): its name and how many games the store has. */
+data class SceneTile(val consoleId: String, val name: String, val count: Int)
+
+/** Search's console cubbies, four to a row. */
+data class SceneTiles(val tiles: List<SceneTile>, val focus: Int)
 
 /**
  * What the stage shows: one value from the store's state, so a renderer draws it and glides between two of them
@@ -70,6 +76,9 @@ data class StageScene(
     val rows: List<SceneRow> = emptyList(),
     val row: Int = -1,
     val grid: SceneGrid? = null,
+    val tiles: SceneTiles? = null,
+    /** What the world says when it has nothing to show ("No downloads"); null while it is loading or has things. */
+    val empty: String? = null,
     /** A game page is open over the world: this object stands on the page, the world dims behind it. */
     val page: SceneObject? = null,
     /** A held D-pad: glide faster. */

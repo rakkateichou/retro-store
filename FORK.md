@@ -237,6 +237,17 @@ launcher entry yet, and the old screens are unchanged.
 - The Store tab: the featured display and shelves (Featured, per console, With achievements, In your library).
   Featured is `assets/featured.json` (the mockup's sixteen, curated), then the most rated games once a source knows
   them (`StoreMetaSource`; none yet, and the count is never shown).
+- A game's page (A on any game): the console's name over the title, the meta line (genre, year, developer, and the
+  publisher when someone else, from `StoreMetaSource`), the Achievements chip, Get with the selected version's size
+  (or Installed, the progress, the place in line), the description. X selects the next version. Get downloads every
+  disc of the version; the installer writes the game folder's playlist itself, so a RetroAchievements .m3u is never
+  started (it would queue the discs a second time).
+- Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
+  Downloads: Downloading, Up next (in line order), Didn't finish (when there are some), Finished; X cancels.
+- Search (Y): the header's field takes Megingiard's or a hardware keyboard's typing, or the bottom screen's keys (A on
+  the field, then the D-pad: A types, X deletes, Y is a space). Results are one per game: the name's prefix, then its
+  words, then inside it, then the games of a console the query names, then genre and developer matches (once the media
+  index is there). An empty query shows the consoles; A opens a console's games.
 
 ### PS Vita (catalog only)
 

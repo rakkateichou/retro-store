@@ -1,0 +1,108 @@
+package com.santiifm.milou.store.ui.top
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.santiifm.milou.store.stage.SceneLayout
+import com.santiifm.milou.store.stage.SceneObject
+import com.santiifm.milou.store.stage.SizeMode
+import com.santiifm.milou.store.state.TapTarget
+import com.santiifm.milou.store.ui.parts.ActionPill
+import com.santiifm.milou.store.ui.parts.ActionSize
+import com.santiifm.milou.store.ui.parts.CoverArt
+import com.santiifm.milou.store.ui.parts.Icon
+import com.santiifm.milou.store.ui.theme.Retro
+import com.santiifm.milou.store.ui.theme.RetroIcons
+
+/** The page column's left edge and top (the mockup's game page). */
+private const val COL_X = 410f
+private const val COL_TOP = 62f
+
+/**
+ * A game's page over the dimmed world: the game standing on the left, the text column on the right. Taps outside the
+ * column go back.
+ */
+@Composable
+fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit) {
+    Box(
+        Modifier.fillMaxSize().testTag("page")
+            .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) },
+    ) {
+        // The game, standing in the page's light.
+        val (w, h) = remember(m.item.id) { SceneLayout.size(m.item.consoleId, SizeMode.PAGE) }
+        val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
+        CoverArt(m.item, Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp), corner = 4.dp)
+        obj?.progress?.let { p ->
+            Box(
+                Modifier.offset(x.dp, (420f - h).dp).size(w.dp, (h * (1f - p)).dp)
+                    .background(androidx.compose.ui.graphics.Color(0xA6000000)),
+            )
+        }
+        Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
+
+        Column(
+            Modifier.offset(COL_X.dp, COL_TOP.dp).width((SceneLayout.W - COL_X - SceneLayout.PX).dp).fillMaxHeight()
+                .clickable(remember { MutableInteractionSource() }, indication = null) { },
+        ) {
+            Text(m.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+            val big = m.title.length <= 22
+            Text(
+                m.title, color = Retro.text, fontSize = if (big) 31.sp else 26.sp, lineHeight = if (big) 34.sp else 30.sp,
+                fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            )
+            m.subtitle?.let { Text(it, color = Retro.text2, fontSize = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            m.meta?.let {
+                Spacer(Modifier.height(6.dp))
+                Text(it, style = Retro.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (m.achievements) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.clip(RoundedCornerShape(13.dp)).background(Retro.s2).padding(horizontal = 10.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(RetroIcons.trophy, Retro.accent, 14.dp)
+                    Text("Achievements", color = Retro.text2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Box(
+                Modifier.testTag("page:action")
+                    .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
+            ) { ActionPill(m.action, ActionSize.PAGE, focused = true, glyph = true) }
+            m.description?.let {
+                Spacer(Modifier.height(14.dp))
+                Text(it, style = Retro.body, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            }
+            // The media strip's place (trailer, gameplay shots, title screen): filled by the media change.
+            Box(Modifier.fillMaxWidth().height(0.dp).testTag("page:media"))
+        }
+    }
+}

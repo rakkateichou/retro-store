@@ -189,4 +189,98 @@ class StoreReducerTest {
         assertEquals(2, r.state.store.row)
         assertEquals(1, r.state.col(2))
     }
+
+    private fun withConsoles(): StoreState = StoreReducer.reduce(
+        StoreState(),
+        StoreInput.CatalogLoaded(
+            StoreFixtures.featured, StoreFixtures.shelves,
+            listOf(
+                com.santiifm.milou.store.model.StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 80),
+                com.santiifm.milou.store.model.StoreConsole(StoreFixtures.SNES, "Super Nintendo", "SNES", 3),
+            ),
+            emptyList(), emptyList(),
+        ),
+    ).state
+
+    private fun pspGames(from: Int, n: Int) = (from until from + n).map { StoreFixtures.game(StoreFixtures.PSP, "Game %03d".format(it)) }
+
+    @Test
+    fun `B from every page returns one step`() {
+        var s = withConsoles().go(Button.Y, Button.DOWN) // Search, the console cubbies
+        var r = s.press(Button.A)
+        assertEquals(listOf<Effect>(Effect.LoadConsole(StoreFixtures.PSP, 0)), r.effects.filterNot { it is Effect.Focus })
+        s = StoreReducer.reduce(r.state, StoreInput.ConsoleLoaded(StoreFixtures.PSP, 0, pspGames(0, 60), complete = false)).state
+        s = s.go(Button.RIGHT, Button.A)
+        assertTrue(s.top is Page.GamePage)
+        assertEquals("Game 001", (s.top as Page.GamePage).item.parts.title)
+        s = s.go(Button.B)
+        assertEquals(1, (s.top as Page.ConsolePage).cursor)
+        s = s.go(Button.B)
+        assertEquals(SearchZone.RESULTS, (s.top as Page.SearchPage).zone)
+        s = s.go(Button.B)
+        assertEquals(SearchZone.FIELD, (s.top as Page.SearchPage).zone)
+        s = s.go(Button.B)
+        assertNull(s.top)
+        assertEquals(Tab.STORE, s.tab)
+    }
+
+    @Test
+    fun `a console's page asks for more games two rows before the end`() {
+        var s = withConsoles().go(Button.Y, Button.DOWN, Button.A)
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.PSP, 0, pspGames(0, 60), complete = false)).state
+        var effects = emptyList<Effect>()
+        repeat(8) { val r = s.press(Button.DOWN); s = r.state; effects = effects + r.effects }
+        assertEquals(48, (s.top as Page.ConsolePage).cursor)
+        assertTrue(Effect.LoadConsole(StoreFixtures.PSP, 60) in effects)
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.PSP, 60, pspGames(60, 20), complete = true)).state
+        assertEquals(80, s.data.consolePages.getValue(StoreFixtures.PSP).games.size)
+        assertEquals("the cursor stayed on its game", "Game 048", StoreReducer.current(s)?.parts?.title)
+    }
+
+    @Test
+    fun `the bottom screen's keys type with the controller - A types, X deletes, Y is a space, go shows the results`() {
+        var s = withConsoles().go(Button.Y, Button.A) // the keys, on "t"
+        assertEquals(SearchZone.KEYS, (s.top as Page.SearchPage).zone)
+        var r = s.press(Button.A)
+        assertEquals("t", (r.state.top as Page.SearchPage).query)
+        assertTrue(Effect.Search("t") in r.effects)
+        s = r.state.go(Button.Y)
+        assertEquals("t ", (s.top as Page.SearchPage).query)
+        s = s.go(Button.X, Button.X)
+        assertEquals("", (s.top as Page.SearchPage).query)
+        s = s.go(Button.DOWN, Button.DOWN, Button.DOWN) // the bottom row: space, go
+        assertEquals(4, (s.top as Page.SearchPage).keyRow)
+        s = s.go(Button.UP, Button.UP, Button.UP, Button.UP, Button.UP)
+        assertEquals("up from the digits is the field", SearchZone.FIELD, (s.top as Page.SearchPage).zone)
+    }
+
+    @Test
+    fun `typing goes to the field from the results, and Enter goes to the results`() {
+        var s = withConsoles().go(Button.Y)
+        for (ch in "loco") s = StoreReducer.reduce(s, StoreInput.Typed(ch)).state
+        val loco = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.PSP, "LocoRoco"))
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("loco", listOf(loco))).state
+        s = StoreReducer.reduce(s, StoreInput.Typed('\n')).state
+        assertEquals(SearchZone.RESULTS, (s.top as Page.SearchPage).zone)
+        assertEquals("LocoRoco", StoreReducer.current(s)?.parts?.title)
+        s = StoreReducer.reduce(s, StoreInput.Typed('r')).state
+        assertEquals(SearchZone.FIELD, (s.top as Page.SearchPage).zone)
+        assertEquals("locor", (s.top as Page.SearchPage).query)
+    }
+
+    @Test
+    fun `A opens the game under the cursor and asks for its versions`() {
+        val s = StoreFixtures.loaded().go(Button.DOWN, Button.RIGHT)
+        val r = s.press(Button.A)
+        assertEquals("LocoRoco", (r.state.top as Page.GamePage).item.parts.title)
+        assertTrue(r.effects.any { it is Effect.LoadVersions })
+    }
+
+    @Test
+    fun `a tap on the object under the cursor opens it`() {
+        val s = StoreFixtures.loaded().go(Button.DOWN)
+        val shelf = s.data.shelves[0]
+        val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.ShelfItem(shelf.key, shelf.items[0].id)))
+        assertTrue(r.state.top is Page.GamePage)
+    }
 }
