@@ -1,0 +1,4 @@
+# Milou r: the media index builder's own build output (a standalone build: see build.gradle.kts).
+/build/
+/.gradle/
+/.kotlin/

@@ -1,0 +1,80 @@
+name: Media index
+
+# Builds the store's media index (FORK.md, "Media index"): the LaunchBox Games Database's Metadata.zip becomes one
+# gzipped JSON file per library platform (tools/media-index), published on the orphan branch media-data. The app
+# fetches a console's file from raw.githubusercontent.com when the store first needs it, and asks again (with its
+# ETag) a week later.
+#   weekly, and on demand (Actions > Media index > Run workflow; the first run after this file reaches milou-r has to
+#   be started by hand)
+# media-data keeps a single commit: a run that changed a platform's file replaces the branch, so the repository
+# doesn't grow by an index a week, and a run that changed none leaves it alone (devices then get 304s). The push uses
+# GITHUB_TOKEN, which starts no other workflow; the release workflow only watches milou-r anyway.
+
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: media-index
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: "21"
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Test the index builder
+        run: ./gradlew -p tools/media-index test
+
+      # About 110 MB, rebuilt by LaunchBox every day; once a week here, never on the devices.
+      - name: Download LaunchBox's Metadata.zip
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 30 -A "Milou-r-media-index" \
+            -o "$RUNNER_TEMP/Metadata.zip" https://gamesdb.launchbox-app.com/Metadata.zip
+          ls -l "$RUNNER_TEMP/Metadata.zip"
+
+      # Fails, and publishes nothing, when a platform has no games (LaunchBox renamed it) or an override names a game
+      # its platform doesn't have.
+      - name: Build the index
+        run: |
+          set -euo pipefail
+          ./gradlew -p tools/media-index run \
+            --args="$RUNNER_TEMP/Metadata.zip $RUNNER_TEMP/media-data $GITHUB_WORKSPACE/tools/media-index/overrides.json"
+          cat "$RUNNER_TEMP/media-data/manifest.json"
+
+      - name: Publish on media-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/media-data"
+          git init -q -b media-data
+          git config user.name "Milou r CI"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Media index $(date -u +%F) from LaunchBox's Metadata.zip (tools/media-index at $GITHUB_SHA)"
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # The platforms' files only: the manifest's date changes every run.
+          indexes() { git ls-tree -r "$1" | grep '\.json\.gz$' || true; }
+          if git fetch -q --depth 1 "$remote" media-data 2>/dev/null && [ "$(indexes HEAD)" = "$(indexes FETCH_HEAD)" ]; then
+            echo "No platform's index changed since the last run: media-data stays as it is."
+            exit 0
+          fi
+          git push -q --force "$remote" HEAD:refs/heads/media-data
+          echo "Published $(git rev-parse --short HEAD) on media-data."

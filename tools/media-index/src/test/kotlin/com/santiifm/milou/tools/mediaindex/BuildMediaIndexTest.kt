@@ -1,0 +1,147 @@
+package com.santiifm.milou.tools.mediaindex
+
+import com.google.gson.JsonParser
+import com.santiifm.milou.core.media.MediaIndexFile
+import com.santiifm.milou.core.media.MediaKey
+import com.santiifm.milou.core.platform.PlatformCatalog
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** The index builder on a small hand-written Metadata.xml (src/test/resources), as the weekly workflow runs it. */
+class BuildMediaIndexTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val xml = File(javaClass.getResource("/Metadata.xml")!!.toURI())
+    private val platforms = setOf(
+        "Sony PSP", "Sony PSP Minis", "Nintendo Entertainment System", "Super Nintendo Entertainment System",
+        "Sony Playstation 2", "Nintendo Game Boy Advance", "Sony Playstation Vita",
+    )
+
+    private fun data(source: File = xml) = LaunchBoxData.read(source, platforms)
+    private fun built(overrides: Map<String, Map<String, Long>> = emptyMap()) =
+        BuildMediaIndex.build(data(), overrides).associateBy { it.platform }
+
+    /** Writes the index into a new folder and reads [platform]'s file back the way the app does. */
+    private fun published(platform: String, overrides: Map<String, Map<String, Long>> = emptyMap()): MediaIndexFile {
+        val out = tmp.newFolder()
+        BuildMediaIndex.write(BuildMediaIndex.build(data(), overrides), out, "2026-12-06")
+        return File(out, "$platform.json.gz").inputStream().use { MediaIndexFile.readGz(it) }
+    }
+
+    @Test
+    fun `a PSP index holds PSP and PSP minis games, without ROM hacks or other platforms`() {
+        val psp = built().getValue("psp")
+        assertEquals(listOf("Sony PSP", "Sony PSP Minis"), psp.launchBox)
+        assertEquals(setOf(1001L, 1002L), psp.games.keys)
+        assertNull("another platform's game", built().values.firstNotNullOfOrNull { it.games[1004L] })
+    }
+
+    @Test
+    fun `a game's record has its facts and images, North American and region-free first`() {
+        val dante = published("psp").find("Dante's Inferno")!!
+        assertEquals(1001L, dante.id)
+        assertEquals(2010, dante.year)
+        assertEquals(listOf("Action", "Adventure"), dante.genres)
+        assertEquals("Artificial Mind and Movement", dante.developer)
+        assertEquals("Electronic Arts", dante.publisher)
+        assertEquals(1, dante.players)
+        assertEquals("Dante000001", dante.videoId)
+        // Eight shots: the five without a region or North American, World, US ones in file order, then the rest; six kept.
+        assertEquals(listOf("a02.png", "a03.jpg", "a05.png", "a06.png", "a07.png", "a01.png"), dante.shots.map { it.takeLast(7) })
+        assertEquals("North American title screen over the European one", "b02.png", dante.titleShot?.takeLast(7))
+        assertEquals("c02.jpg", dante.box?.takeLast(7))
+    }
+
+    @Test
+    fun `an overview is cut at a word near 700 characters`() {
+        val full = data().games.first { it.id == 1001L }.field("Overview")!!
+        assertTrue(full.length > BuildMediaIndex.OVERVIEW + 50)
+        val overview = published("psp").games.getValue(1001L).overview!!
+        assertTrue(overview.length in 600..BuildMediaIndex.OVERVIEW)
+        assertTrue(overview.endsWith("…"))
+        val kept = overview.removeSuffix("…")
+        assertTrue("the start of the overview", full.startsWith(kept))
+        assertEquals("cut between two words", ' ', full[kept.length])
+        assertEquals("a short one is kept whole", "Short.", BuildMediaIndex.cutOverview(" Short. "))
+    }
+
+    @Test
+    fun `only YouTube videos are kept, by their id`() {
+        val psp = published("psp")
+        assertNull("Dailymotion", psp.games.getValue(1002L).videoId)
+        assertEquals("Punch000001", published("nes").games.getValue(2001L).videoId)
+        assertEquals("abcdefghijk", BuildMediaIndex.youTubeId("https://m.youtube.com/watch?feature=share&v=abcdefghijk"))
+        assertEquals("abcdefghijk", BuildMediaIndex.youTubeId("https://www.youtube.com/embed/abcdefghijk?rel=0"))
+        assertNull(BuildMediaIndex.youTubeId("https://example.com/watch?v=abcdefghijk"))
+    }
+
+    @Test
+    fun `catalog titles find their games in the published files`() {
+        assertEquals(2001L, published("nes").find(MediaKey.title("Punch-Out!! (USA)"))?.id)
+        assertEquals(2002L, published("nes").find(MediaKey.title("Mike Tyson's Punch-Out!! (Japan, USA) (En) (Rev 1)"))?.id)
+        assertEquals(3001L, published("snes").find(MediaKey.title("Cameltry (Japan)"))?.id)
+        assertEquals(4001L, published("ps2").find(MediaKey.title("Time Crisis 2 (USA)"))?.id)
+        assertEquals(5001L, published("gba").find(MediaKey.title("Pokemon - Edicion Rubi (Spain)"))?.id)
+        assertNull(published("ps2").find(MediaKey.title("Super Trucks Racing 2 (Europe)")))
+        assertEquals("the Vita's box", "6001.jpg", published("psvita").find("Gravity Rush")?.box?.takeLast(8))
+    }
+
+    @Test
+    fun `a name two games share goes to the released one`() {
+        // The unreleased Tetris has more images.
+        assertEquals(2003L, published("nes").find("Tetris")?.id)
+    }
+
+    @Test
+    fun `overrides are applied, checked and NO_MATCH switches a title off`() {
+        val nes = published("nes", mapOf("nes" to mapOf("Tetris" to 2004L, "Punch-Out!!" to MediaKey.NO_MATCH)))
+        assertEquals(2004L, nes.find("Tetris")?.id)
+        assertNull(nes.find("Punch-Out!!"))
+        assertThrows(IllegalArgumentException::class.java) { built(mapOf("nes" to mapOf("Tetris" to 1001L))) }
+        assertThrows(IllegalArgumentException::class.java) { built(mapOf("xbox" to mapOf("Halo" to 1004L))) }
+        assertEquals(
+            mapOf("nes" to mapOf("Tetris" to 2004L, "Nothing" to 0L)),
+            BuildMediaIndex.readOverrides("""{"nes": {"Tetris": 2004, "Nothing": 0}}"""),
+        )
+        assertEquals(emptyMap<String, Any>(), BuildMediaIndex.readOverrides(File("overrides.json").readText()))
+    }
+
+    @Test
+    fun `Metadata zip and its xml give the same index`() {
+        val zip = tmp.newFile("Metadata.zip")
+        ZipOutputStream(zip.outputStream()).use { z ->
+            z.putNextEntry(ZipEntry("Mame.xml")); z.write("<x/>".toByteArray()); z.closeEntry()
+            z.putNextEntry(ZipEntry("Metadata.xml")); z.write(xml.readBytes()); z.closeEntry()
+        }
+        assertEquals(BuildMediaIndex.build(data()), BuildMediaIndex.build(data(zip)))
+    }
+
+    @Test
+    fun `the manifest lists every file with its size and hash, and the same data gives the same files`() {
+        val first = tmp.newFolder()
+        val second = tmp.newFolder()
+        val manifest = BuildMediaIndex.write(BuildMediaIndex.build(data()), first, "2026-12-06")
+        BuildMediaIndex.write(BuildMediaIndex.build(data()), second, "2026-12-13")
+
+        val files = JsonParser.parseString(manifest).asJsonObject.getAsJsonObject("files")
+        assertEquals("every platform, with games or not", PlatformCatalog.LAUNCHBOX.keys, files.keySet())
+        for (platform in files.keySet()) {
+            val entry = files.getAsJsonObject(platform)
+            val file = File(first, entry.get("file").asString)
+            assertEquals(file.length(), entry.get("bytes").asLong)
+            assertEquals(BuildMediaIndex.sha256(file), entry.get("sha256").asString)
+            assertArrayEquals("$platform: rebuilt a week later from the same data", file.readBytes(), File(second, file.name).readBytes())
+        }
+        assertEquals(2, files.getAsJsonObject("psp").get("games").asInt)
+    }
+}

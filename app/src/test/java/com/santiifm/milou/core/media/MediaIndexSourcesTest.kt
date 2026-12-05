@@ -24,4 +24,12 @@ class MediaIndexSourcesTest {
             assertTrue(file.name, "android." !in file.readText())
         }
     }
+
+    @Test
+    fun `the builder's build compiles exactly those files`() {
+        val build = File("../tools/media-index/build.gradle.kts").readText()
+        assertTrue(build.contains("include(\"com/santiifm/milou/core/media/**\")"))
+        assertTrue(build.contains("include(\"com/santiifm/milou/core/platform/PlatformCatalog.kt\")"))
+        assertEquals(2, Regex("""include\(""").findAll(build).count())
+    }
 }

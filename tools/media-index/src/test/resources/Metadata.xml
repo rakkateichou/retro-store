@@ -1,0 +1,270 @@
+<?xml version="1.0" standalone="yes"?>
+<!--
+  A hand-written stand-in for LaunchBox's Metadata.xml (the real one is about 530 MB): the same elements and field
+  names (Platform, Game, GameAlternateName, GameImage, Emulator), with made-up DatabaseIDs, image names, video ids
+  and overviews. The games' names are LaunchBox's, for the golden pairs of research/media.md.
+-->
+<LaunchBox>
+  <!-- An image before its game: the builder reads the file twice. -->
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a01.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>Europe</Region>
+    <CRC32>A1B2C3D4</CRC32>
+  </GameImage>
+  <Platform>
+    <Name>Sony PSP</Name>
+    <Emulated>true</Emulated>
+    <ReleaseDate>2004-12-12T00:00:00-08:00</ReleaseDate>
+    <Developer>Sony Computer Entertainment</Developer>
+    <Manufacturer>Sony</Manufacturer>
+    <Category>Handheld Consoles</Category>
+  </Platform>
+  <PlatformAlternateName>
+    <Name>Sony PSP</Name>
+    <Alternate>PlayStation Portable</Alternate>
+  </PlatformAlternateName>
+  <Game>
+    <Name>Dante's Inferno</Name>
+    <ReleaseDate>2010-02-09T00:00:00-08:00</ReleaseDate>
+    <ReleaseYear>2010</ReleaseYear>
+    <Overview>Fixture overview, long on purpose. A poet walks down through nine circles, each one a level with its own enemies, traps and a boss at the bottom, and every circle is drawn in a different colour of fire. The text goes on for a while so that the builder has to cut it: it keeps the first seven hundred characters or so, ends at a whole word and adds an ellipsis, because the store's game page shows only a few lines and the whole index should stay small enough to download on first use. Nothing in this paragraph comes from LaunchBox; it only has to be longer than the limit, with plain words and spaces in it, so the cut falls between two words rather than in the middle of one. One more sentence to be sure the limit is crossed by a comfortable margin, and then a few more words after it to see them dropped.</Overview>
+    <MaxPlayers>1</MaxPlayers>
+    <ReleaseType>Released</ReleaseType>
+    <Cooperative>false</Cooperative>
+    <VideoURL>https://youtu.be/Dante000001</VideoURL>
+    <DatabaseID>1001</DatabaseID>
+    <CommunityRating>3.5</CommunityRating>
+    <Platform>Sony PSP</Platform>
+    <ESRB>M - Mature</ESRB>
+    <CommunityRatingCount>12</CommunityRatingCount>
+    <Genres>Action; Adventure</Genres>
+    <Developer>Artificial Mind and Movement</Developer>
+    <Publisher>Electronic Arts</Publisher>
+  </Game>
+  <Game>
+    <Name>Hero of the Minis</Name>
+    <ReleaseYear>2011</ReleaseYear>
+    <MaxPlayers>2</MaxPlayers>
+    <ReleaseType>Released</ReleaseType>
+    <VideoURL>https://www.dailymotion.com/video/x7abcde</VideoURL>
+    <DatabaseID>1002</DatabaseID>
+    <Platform>Sony PSP Minis</Platform>
+    <Genres>Puzzle</Genres>
+  </Game>
+  <Game>
+    <Name>Dante's Inferno Redux</Name>
+    <ReleaseType>ROM Hack</ReleaseType>
+    <DatabaseID>1003</DatabaseID>
+    <Platform>Sony PSP</Platform>
+  </Game>
+  <Game>
+    <Name>Halo 3</Name>
+    <ReleaseDate>2007-09-25T00:00:00-07:00</ReleaseDate>
+    <ReleaseType>Released</ReleaseType>
+    <VideoURL>https://www.youtube.com/watch?v=Halo3000001</VideoURL>
+    <DatabaseID>1004</DatabaseID>
+    <Platform>Microsoft Xbox 360</Platform>
+  </Game>
+  <Game>
+    <Name>Punch-Out!! (1990)</Name>
+    <ReleaseDate>1990-08-01T00:00:00-07:00</ReleaseDate>
+    <ReleaseType>Released</ReleaseType>
+    <VideoURL>https://www.youtube.com/watch?v=Punch000001&amp;t=30s</VideoURL>
+    <DatabaseID>2001</DatabaseID>
+    <Platform>Nintendo Entertainment System</Platform>
+    <Genres>Sports;Fighting</Genres>
+    <Developer>Nintendo R&amp;D3</Developer>
+    <Publisher>Nintendo</Publisher>
+  </Game>
+  <Game>
+    <Name>Mike Tyson's Punch-Out!!</Name>
+    <ReleaseYear>1987</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>2002</DatabaseID>
+    <Platform>Nintendo Entertainment System</Platform>
+  </Game>
+  <Game>
+    <Name>Tetris</Name>
+    <ReleaseYear>1989</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>2003</DatabaseID>
+    <Platform>Nintendo Entertainment System</Platform>
+  </Game>
+  <Game>
+    <Name>Tetris</Name>
+    <ReleaseYear>1989</ReleaseYear>
+    <ReleaseType>Unreleased</ReleaseType>
+    <DatabaseID>2004</DatabaseID>
+    <Platform>Nintendo Entertainment System</Platform>
+  </Game>
+  <Game>
+    <Name>On the Ball</Name>
+    <ReleaseYear>1992</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>3001</DatabaseID>
+    <Platform>Super Nintendo Entertainment System</Platform>
+  </Game>
+  <Game>
+    <Name>Time Crisis II</Name>
+    <ReleaseYear>2001</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>4001</DatabaseID>
+    <Platform>Sony Playstation 2</Platform>
+  </Game>
+  <Game>
+    <Name>Super Trucks Racing</Name>
+    <ReleaseYear>2002</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>4002</DatabaseID>
+    <Platform>Sony Playstation 2</Platform>
+  </Game>
+  <Game>
+    <Name>Pokémon Ruby Version</Name>
+    <ReleaseDate>2003-03-19T00:00:00-08:00</ReleaseDate>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>5001</DatabaseID>
+    <Platform>Nintendo Game Boy Advance</Platform>
+    <Genres>Role-Playing</Genres>
+  </Game>
+  <Game>
+    <Name>Gravity Rush</Name>
+    <ReleaseYear>2012</ReleaseYear>
+    <ReleaseType>Released</ReleaseType>
+    <DatabaseID>6001</DatabaseID>
+    <Platform>Sony Playstation Vita</Platform>
+  </Game>
+  <GameAlternateName>
+    <AlternateName>Cameltry</AlternateName>
+    <DatabaseID>3001</DatabaseID>
+    <Region>Japan</Region>
+  </GameAlternateName>
+  <GameAlternateName>
+    <AlternateName>Pokémon: Edición Rubí</AlternateName>
+    <DatabaseID>5001</DatabaseID>
+    <Region>Spain</Region>
+  </GameAlternateName>
+  <GameAlternateName>
+    <AlternateName>Halo 3: Legendary</AlternateName>
+    <DatabaseID>1004</DatabaseID>
+  </GameAlternateName>
+  <Emulator>
+    <Name>PPSSPP</Name>
+    <CommandLine>"%romfile%"</CommandLine>
+  </Emulator>
+  <EmulatorPlatform>
+    <Emulator>PPSSPP</Emulator>
+    <Platform>Sony PSP</Platform>
+  </EmulatorPlatform>
+  <!-- Dante's Inferno: eight gameplay shots (one came first, above), two title screens, two box fronts. -->
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a02.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <CRC32>00000002</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a03.jpg</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>North America</Region>
+    <CRC32>00000003</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a04.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>Japan</Region>
+    <CRC32>00000004</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a05.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <CRC32>00000005</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a06.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>World</Region>
+    <CRC32>00000006</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a07.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>United States</Region>
+    <CRC32>00000007</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000a08.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+    <Region>Europe</Region>
+    <CRC32>00000008</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000b01.png</FileName>
+    <Type>Screenshot - Game Title</Type>
+    <Region>Europe</Region>
+    <CRC32>00000011</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000b02.png</FileName>
+    <Type>Screenshot - Game Title</Type>
+    <Region>North America</Region>
+    <CRC32>00000012</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000c01.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>Japan</Region>
+    <CRC32>00000021</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000c02.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>North America</Region>
+    <CRC32>00000022</CRC32>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000d01.png</FileName>
+    <Type>Clear Logo</Type>
+    <CRC32>00000031</CRC32>
+  </GameImage>
+  <!-- The unreleased Tetris has more images; the released one still wins "tetris". -->
+  <GameImage>
+    <DatabaseID>2003</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000002003.png</FileName>
+    <Type>Box - Front</Type>
+    <Region>North America</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>2004</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000002041.png</FileName>
+    <Type>Screenshot - Gameplay</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>2004</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000002042.png</FileName>
+    <Type>Screenshot - Game Title</Type>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>6001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000006001.jpg</FileName>
+    <Type>Box - Front</Type>
+    <Region>North America</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1004</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000001004.jpg</FileName>
+    <Type>Box - Front</Type>
+  </GameImage>
+</LaunchBox>
