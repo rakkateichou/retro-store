@@ -152,14 +152,16 @@ applied by one line at the end of `app/build.gradle.kts`.
   sources) turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library platform (`PlatformCatalog.LAUNCHBOX`
   says which LaunchBox platforms each one takes: PSP and PSP Minis are `psp`); `.github/workflows/media-index.yml`
   runs it every Monday and force-pushes the files and a `manifest.json` as one commit to the `media-data` branch,
-  unless no file changed. In the app, `MediaRepository.ensure(console)` fetches the console's file the first time the
+  unless no file changed (only from the default branch; elsewhere a run is a dry run). Pull requests and releases run
+  the builder's tests too. In the app, `MediaRepository.ensure(console)` fetches the console's file the first time the
   store needs it (`files/media-index/`; asked again a week later with its ETag; a failed or wrong fetch keeps the last
   file), matches its games to the console's store games and imports them into `game_meta`, again whenever the file
   or the store games change. The store (`MediaStoreMeta`, the `StoreMetaSource`) asks for each console once per store
   session when its games first show (the Store tab's shelves in turn, the featured games' consoles first; the console
   of the game under the cursor or of a page that opens goes next), one console at a time and never on the main thread;
   the repository's week and quarter-hour rules decide whether anything is fetched. An import is a change the store
-  follows: it reloads, and the facts reach what is on the screens. Until a console's file is published (the fetch is a
+  follows: the facts of the games shown reload (the whole store only when the featured games change), and reach
+  what is on the screens. Until a console's file is published (the fetch is a
   404), its games simply have no facts. Titles match by `MediaKey`: the exact normalised name (accents,
   punctuation, "The" and LaunchBox's "(1990)" don't count), then a loose one (Roman numerals are digits,
   "Version"/"Edition"/"Disney" and small words don't count); `tools/media-index/overrides.json` pins a title to a
@@ -265,7 +267,8 @@ launcher entry yet, and the old screens are unchanged.
   or the game folder they share isn't the game; a disc extracted under names of its own is. "Installed in" is the
   file or folder the discs share, or their playlist when they lie apart (the flat layout); "Installs to" is where
   the selected version's discs go (`InstallPlanner.folderOf`: a multi-disc game's own folder, `bios`, a rom pack's
-  download folder; nothing for a PS Vita game, which its emulator installs). An install, a removal or a scan reloads
+  download folder; nothing for a PS Vita game, which its emulator installs, nor when library install is off or lacks
+  storage access, as downloads then go to the download folder). An install, a removal or a scan reloads
   the open pages' and the cursor's versions at once and the rest when they show again, so a removal shows without
   a restart.
 - Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
