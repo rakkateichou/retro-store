@@ -76,6 +76,18 @@ applied by one line at the end of `app/build.gradle.kts`.
   wrote and the new one didn't, unless another install also claims it. Installs (and removals) take turns
   (`LibraryLock`). The flat disc layout's bin/cue discs, each in a folder of its own, now get their `.m3u` too, and a
   playlist only goes when an install wrote it.
+- **Removing games** (Details > "Remove from library", `data/library/LibraryRemover.kt`, planned by
+  `core/install/RemovalPlanner.kt`): the whole game, every version and disc in the library, including copies put in
+  by hand, ROM files only (the platform's ROM extensions, directly in the platform folder or in one game folder; a
+  game folder named like the game also loses the files its .cue names and dump junk). Saves and states always stay.
+  The confirmation shows what goes and what stays before anything happens. Never touched: files that were there
+  before an install, files another install claims, anything outside the platform folders (or the rom pack folder),
+  `bios/` (only a BIOS item's own removal), folders unless empty, symbolic links, playlists no install wrote. The
+  title's queued downloads are cancelled first, and its downloads leave the list. Files are hidden first
+  (`.<name>.rs-removing`), the game leaves the library at once, then they are deleted; a removal a crash or a failed
+  delete left unfinished is finished at the next start, before the library scan. Downloads' "delete file" removes
+  that one install the same way (a multi-disc game's playlist is rewritten for the discs left). While a download of
+  the game installs, it can't be removed. With library mode off, "delete file" still deletes from the download folder.
 - The library is scanned at start and after installs, so games you already have show as "In library". Only game
   files count: the platform's ROM extensions as ES-DE lists them for Android, plus `.m3u` (`core/library/RomExtensions.kt`),
   and a folder only when it holds one. Saves, save states, cheats and patches never count, so the emulators' files in
@@ -145,8 +157,9 @@ it finds them and asks.
 - The first game for a platform Cocoon has no folder for (say `ROMs/nes`) shows up the same way as "1 platform
   found": Library changes lists the platform as "New platform", and Y adds the folder and its games. Platforms can
   also be added by hand in Cocoon under Settings > Library & data > Platforms; Rescan games is next to it.
-- Removing a game in Milou r ("Remove from library") deletes only the files it installed (saves next to them stay)
-  and tells Cocoon the same way.
+- Removing a game in Milou r doesn't take it off Cocoon's list: Cocoon only drops games at "Rescan games" in its
+  settings, and launching a removed one meanwhile says the ROM file isn't found. The removal's confirmation says so
+  when Cocoon is installed (the manifest's `<queries>` lets the app see it).
 
 ### Retro Store 3D kit (in progress)
 

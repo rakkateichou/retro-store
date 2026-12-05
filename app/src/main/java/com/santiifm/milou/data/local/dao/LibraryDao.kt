@@ -1,10 +1,12 @@
 package com.santiifm.milou.data.local.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.data.local.entity.LibraryEntryEntity
@@ -67,6 +69,72 @@ interface LibraryDao {
         putInstall(install)
         deleteInstallFiles(install.consoleId, install.fileName)
         if (files.isNotEmpty()) putInstallFiles(files)
+    }
+
+    // Milou r (v7): removals (LibraryRemover)
+
+    /** The library entries of these name keys on a console (at most 900 at a time). */
+    @Query("SELECT * FROM library_entries WHERE consoleId = :consoleId AND nameKey IN (:nameKeys)")
+    suspend fun entriesForKeys(consoleId: String, nameKeys: List<String>): List<LibraryEntryEntity>
+
+    @Query("SELECT * FROM library_entries")
+    suspend fun allEntries(): List<LibraryEntryEntity>
+
+    @Delete
+    suspend fun deleteEntries(entries: List<LibraryEntryEntity>)
+
+    /** Every catalog file of a title on a console (BrowseDao.versions stops at 200). */
+    @Query("SELECT * FROM downloadable_files WHERE consoleId = :consoleId AND title = :title COLLATE NOCASE")
+    suspend fun titleFiles(consoleId: String, title: String): List<DownloadableFileEntity>
+
+    @Query("SELECT * FROM downloadable_files WHERE consoleId = :consoleId AND fileName = :fileName")
+    suspend fun catalogFiles(consoleId: String, fileName: String): List<DownloadableFileEntity>
+
+    /** The installs of these catalog files (at most 900 at a time). */
+    @Query("SELECT * FROM installs WHERE consoleId = :consoleId AND fileName IN (:fileNames)")
+    suspend fun installsOf(consoleId: String, fileNames: List<String>): List<InstallEntity>
+
+    @Query("SELECT * FROM installs WHERE state = :state")
+    suspend fun installsIn(state: String): List<InstallEntity>
+
+    /** Claims on files under a folder: path keys starting with [prefix] (a folder's key and '/'). */
+    @Query("SELECT * FROM install_files WHERE substr(pathKey, 1, length(:prefix)) = :prefix")
+    suspend fun claimsUnder(prefix: String): List<InstallFileEntity>
+
+    @Query("DELETE FROM install_files WHERE consoleId = :consoleId AND fileName = :fileName AND pathKey = :pathKey")
+    suspend fun deleteInstallFile(consoleId: String, fileName: String, pathKey: String)
+
+    @Query("DELETE FROM download_queue WHERE consoleId = :consoleId AND fileName IN (:fileNames)")
+    suspend fun deleteQueueOf(consoleId: String, fileNames: List<String>)
+
+    /**
+     * A removal's journal: [installs] (state REMOVING) with only the files it deletes. Games put in by hand come in
+     * here as installs of their own, so one recovery finishes both.
+     */
+    @Transaction
+    suspend fun journal(installs: List<InstallEntity>, files: List<InstallFileEntity>) {
+        for (install in installs) {
+            putInstall(install)
+            deleteInstallFiles(install.consoleId, install.fileName)
+        }
+        if (files.isNotEmpty()) putInstallFiles(files)
+    }
+
+    /** Undoes [journal]: the installs and files as they were, and the adopted games' installs gone. */
+    @Transaction
+    suspend fun unjournal(installs: List<InstallEntity>, files: List<InstallFileEntity>, adopted: List<InstallEntity>) {
+        for (install in adopted) {
+            deleteInstall(install.consoleId, install.fileName)
+            deleteInstallFiles(install.consoleId, install.fileName)
+        }
+        journal(installs, files)
+    }
+
+    /** A removal's commit: the library no longer has its files, and its downloads leave the saved queue. */
+    @Transaction
+    suspend fun commitRemoval(entries: List<LibraryEntryEntity>, consoleId: String, fileNames: List<String>) {
+        if (entries.isNotEmpty()) deleteEntries(entries)
+        fileNames.chunked(900).forEach { deleteQueueOf(consoleId, it) }
     }
 
     // Download queue

@@ -2,6 +2,7 @@ package com.santiifm.milou.data.library
 
 import android.util.Log
 import com.santiifm.milou.core.install.DiscLayout
+import com.santiifm.milou.core.install.DiscSearch
 import com.santiifm.milou.core.install.FileKind
 import com.santiifm.milou.core.install.InstallPlan
 import com.santiifm.milou.core.install.InstallPlanner
@@ -290,40 +291,6 @@ class LibraryInstaller internal constructor(
         File(root, "${platform.id}/${InstallPlanner.safeName(RomName.multiDiscBaseName(discBaseName))}.m3u")
 
     /**
-     * Removes what Milou r installed for [file]: the files it wrote itself that no other install claims (saves next to
-     * them stay, and so does anything that was there before it).
-     */
-    suspend fun uninstall(file: DownloadableFileEntity): Boolean = withContext(Dispatchers.IO) {
-        lock.withLock {
-            libraryDao.install(file.consoleId, file.fileName) ?: return@withLock false
-            val root = locator.root()
-            val platform = locator.platformFor(file.consoleId)
-            val files = libraryDao.installFiles(file.consoleId, file.fileName)
-            val claimed = files.map { it.pathKey }.chunked(MAX_ARGS).flatMap { libraryDao.claims(it) }
-                .filterNot { it.consoleId == file.consoleId && it.fileName == file.fileName }
-                .mapTo(HashSet()) { it.pathKey }
-            val info = RomName.parse(file.leafName)
-            for (row in files) {
-                if (row.preexisting || row.pathKey in claimed) continue
-                val f = File(row.path)
-                if (f.extension.equals("m3u", ignoreCase = true) && info.disc > 0) continue
-                f.delete()
-                // Remove the game folder (<root>/<platform>/<game>/) once it is empty; never a platform folder or bios/.
-                f.parentFile?.takeIf { it.parentFile?.parentFile == root && it.listFiles()?.isEmpty() == true }?.delete()
-            }
-            if (platform != null && platform.discBased && info.disc > 0) {
-                val layout = runCatching { DiscLayout.valueOf(settings.discLayout.first()) }.getOrDefault(DiscLayout.SUBFOLDER)
-                writePlaylist(root, platform, info.baseName, layout)
-            }
-            libraryDao.deleteInstall(file.consoleId, file.fileName)
-            libraryDao.deleteInstallFiles(file.consoleId, file.fileName)
-            scanner.scanConsole(file.consoleId)
-            if (platform != null) notifier.libraryChanged(root, listOf(platform.id), emptyList())
-            true
-        }
-    }
-
-    /**
      * Writes `<platform>/<Game>.m3u` for the discs of [discBaseName] found in the library, or deletes it when < 2 (only
      * when an install recorded it, and it wasn't there before that install: never the owner's own playlist).
      *
@@ -331,19 +298,7 @@ class LibraryInstaller internal constructor(
      * disc's own folder (`<Game> (Disc 1)/`, where a disc of several files goes).
      */
     private suspend fun writePlaylist(root: File, platform: Platform, discBaseName: String, layout: DiscLayout): File? {
-        val gameBase = RomName.multiDiscBaseName(discBaseName)
-        val platformDir = File(root, platform.id)
-        val gameFolder = InstallPlanner.safeName(gameBase)
-        val discFolders = platformDir.listFiles().orEmpty().filter { dir ->
-            dir.isDirectory && InstallPlanner.safeName(RomName.multiDiscBaseName(dir.name)).equals(gameFolder, ignoreCase = true)
-        }
-        val searchDirs = (listOf(platformDir, File(platformDir, gameFolder)) + discFolders).distinct()
-        val candidates = searchDirs.flatMap { dir ->
-            dir.listFiles()?.filter { it.isFile && it.extension.lowercase() in LAUNCH_EXTENSIONS }.orEmpty()
-        }.map { it.relativeTo(root).invariantSeparatorsPath }.distinct()
-        // One launch file per disc: prefer .cue over .bin-less formats when both exist for a disc.
-        val perDisc = candidates.groupBy { RomName.parse(it.substringAfterLast('/')).baseName }
-            .mapNotNull { (_, files) -> InstallPlanner.launchFile(files) }
+        val perDisc = DiscSearch.launchFiles(fs, root, platform.id, discBaseName)
         val update = InstallPlanner.m3uFor(platform, discBaseName, perDisc)
         val m3u = playlistOf(root, platform, discBaseName)
         if (update == null) {
@@ -409,6 +364,5 @@ class LibraryInstaller internal constructor(
         private const val MARGIN = 64L shl 20
         /** SQLite's limit on bound arguments is 999 on older Androids. */
         private const val MAX_ARGS = 900
-        private val LAUNCH_EXTENSIONS = setOf("cue", "chd", "iso", "gdi", "cso", "pbp", "ccd", "mds", "cdi", "rvz", "gcz", "wbfs", "toc")
     }
 }

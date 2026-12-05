@@ -152,27 +152,6 @@ class InstallOwnershipTest {
         assertEquals("PLAYLIST", dao.installFiles(PSX, disc2.fileName).single { it.path.endsWith(".m3u") }.kind)
     }
 
-    @Test
-    fun `uninstall leaves what was there before and what another install claims`() {
-        kit.consoles(PSX, GBA, MY_GBA)
-        runBlocking { kit.settings.setPlatformOverride(MY_GBA, "gba") }
-        val owners = kit.file("bios/SCPH1001.BIN", size = 524_288)
-        val bios = kit.catalog(PSX, "[BIOS] PlayStation (USA) (v3.0).zip")
-        kit.install(bios, kit.zip("[BIOS] PlayStation (USA) (v3.0).zip", "scph1001.bin" to 524_288))
-        val first = kit.catalog(GBA, "Game (USA).zip")
-        val second = kit.catalog(MY_GBA, "Game (USA).zip")
-        kit.install(first, kit.zip("Game (USA).zip", "Game (USA).gba" to 16))
-        kit.install(second, kit.zip("Game (USA).zip", "Game (USA).gba" to 16))
-        val game = File(kit.roms, "gba/Game (USA).zip")
-
-        runBlocking { kit.installer.uninstall(bios); kit.installer.uninstall(first) }
-        assertTrue("the owner's BIOS", owners.exists())
-        assertTrue("the other console's install has it", game.exists())
-
-        runBlocking { kit.installer.uninstall(second) }
-        assertFalse("the last install of it goes, and the file with it", game.exists())
-    }
-
     private companion object {
         const val PSX = "sony_playstation"
         const val GBA = "nintendo_gameboy_advance"

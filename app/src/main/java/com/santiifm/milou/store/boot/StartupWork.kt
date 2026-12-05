@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.boot
 
 import android.util.Log
+import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.data.service.DownloadService
 import com.santiifm.milou.data.state.RescanStateHolder
@@ -20,11 +21,13 @@ import javax.inject.Singleton
  *
  * 1. [CatalogBootstrap.seed]: bundled consoles the database doesn't have yet are added (quick, no network), so the
  *    library scan already covers them;
- * 2. [LibraryScanner.scanAll];
- * 3. [DownloadService.restoreQueue]: downloads left unfinished resume;
- * 4. [StoreGamesBuilder.rebuildStale]: the store's games of every console whose catalog changed since they were
+ * 2. [LibraryRemover.recover]: removals a crash or a failed delete left unfinished are finished, before the scan
+ *    sees their files;
+ * 3. [LibraryScanner.scanAll];
+ * 4. [DownloadService.restoreQueue]: downloads left unfinished resume;
+ * 5. [StoreGamesBuilder.rebuildStale]: the store's games of every console whose catalog changed since they were
  *    built (all of them on the first start with the store tables);
- * 5. [CatalogBootstrap.scrapeUnfinished]: catalogs that aren't finished are scraped (minutes on a new install), each
+ * 6. [CatalogBootstrap.scrapeUnfinished]: catalogs that aren't finished are scraped (minutes on a new install), each
  *    console's store games built after its scrape.
  *
  * Next to those, [StoreGamesBuilder.watchRescans] builds the store games again after every rescan or refresh in
@@ -49,10 +52,12 @@ class StartupWork internal constructor(
         downloads: DownloadService,
         storeGames: StoreGamesBuilder,
         rescan: RescanStateHolder,
+        remover: LibraryRemover,
     ) : this(
         CoroutineScope(SupervisorJob() + Dispatchers.Main),
         steps(
             seed = { bootstrap.seed() },
+            recoverRemovals = { remover.recover() },
             scanLibrary = { scanner.scanAll() },
             restoreQueue = { downloads.restoreQueue() },
             buildStoreGames = { storeGames.rebuildStale() },
@@ -91,16 +96,18 @@ class StartupWork internal constructor(
         /**
          * The app's start-up steps, in the order they run (the list at the top). The order matters: the seed comes
          * before the library scan, so a new console's folder is scanned at once, and the store games are built before
-         * the scrape, which can take minutes.
+         * the scrape, which can take minutes. Unfinished removals end before the scan, so their files aren't listed.
          */
         fun steps(
             seed: suspend () -> Unit,
+            recoverRemovals: suspend () -> Unit,
             scanLibrary: suspend () -> Unit,
             restoreQueue: suspend () -> Unit,
             buildStoreGames: suspend () -> Unit,
             scrapeCatalog: suspend () -> Unit,
         ): List<Step> = listOf(
             Step("catalog seed", seed),
+            Step("unfinished removals", recoverRemovals),
             Step("library scan", scanLibrary),
             Step("download queue", restoreQueue),
             Step("store games", buildStoreGames),

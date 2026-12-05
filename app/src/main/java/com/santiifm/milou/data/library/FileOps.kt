@@ -1,5 +1,6 @@
 package com.santiifm.milou.data.library
 
+import com.santiifm.milou.core.install.DiskView
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -14,23 +15,7 @@ import java.nio.file.StandardCopyOption
  * Over `java.nio.file.Files` (minSdk 29 has it), which says why something failed where `File.delete()` only returns
  * false. The installer still writes its files with plain streams.
  */
-interface FileOps {
-    /** Whether [file] exists; on the Thor, under any case. Never follows a symbolic link at the end. */
-    fun exists(file: File): Boolean
-
-    fun isDirectory(file: File): Boolean
-
-    fun isSymbolicLink(file: File): Boolean
-
-    /** The size of a file, 0 when it isn't there. */
-    fun size(file: File): Long
-
-    /** What a folder holds, or null when it isn't a folder. */
-    fun list(dir: File): List<File>?
-
-    /** [file] with every symbolic link resolved (`/sdcard` is `/storage/emulated/0`), or null when it can't be. */
-    fun canonical(file: File): File?
-
+interface FileOps : DiskView {
     /** Renames [from] to [to] (in the same folder: atomic and instant). Throws with the reason when it can't. */
     @Throws(IOException::class)
     fun move(from: File, to: File)
@@ -48,6 +33,8 @@ object DiskFileOps : FileOps {
     override fun size(file: File) = if (file.isFile) file.length() else 0L
     override fun list(dir: File): List<File>? = dir.listFiles()?.toList()
     override fun canonical(file: File): File? = try { file.canonicalFile } catch (_: IOException) { null }
+    override fun readText(file: File, max: Long): String? =
+        try { if (file.isFile && file.length() <= max) file.readText() else null } catch (_: IOException) { null }
 
     override fun move(from: File, to: File) {
         Files.move(from.toPath(), to.toPath(), StandardCopyOption.ATOMIC_MOVE)

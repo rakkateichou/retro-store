@@ -63,9 +63,10 @@ class StartupWorkTest {
     }
 
     @Test
-    fun `the app's steps run consoles before the library scan, and store games before the scrape`() {
+    fun `the app's steps run consoles and unfinished removals before the library scan, and store games before the scrape`() {
         val steps = StartupWork.steps(
             seed = { ran += "seed" },
+            recoverRemovals = { ran += "removals" },
             scanLibrary = { ran += "scan" },
             restoreQueue = { ran += "queue" },
             buildStoreGames = { ran += "store games" },
@@ -74,9 +75,9 @@ class StartupWorkTest {
 
         StartupWork(CoroutineScope(Dispatchers.Unconfined), steps).start()
 
-        assertEquals(listOf("seed", "scan", "queue", "store games", "scrape"), ran)
+        assertEquals(listOf("seed", "removals", "scan", "queue", "store games", "scrape"), ran)
         assertEquals(
-            listOf("catalog seed", "library scan", "download queue", "store games", "catalog scrape"),
+            listOf("catalog seed", "unfinished removals", "library scan", "download queue", "store games", "catalog scrape"),
             steps.map { it.name },
         )
     }

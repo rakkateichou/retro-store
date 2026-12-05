@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -181,6 +182,17 @@ class DownloadQueue(
         if (file != null) persist { delete(key) }
         tracker.removeDownload(key)
         file
+    }
+
+    /**
+     * [remove], then waits (up to [waitMs]) for the download's run to end, so nothing writes its data any more: a
+     * removal of the game deletes that data next.
+     */
+    suspend fun discard(key: DownloadKey, waitMs: Long = 30_000): DownloadableFileEntity? {
+        val job = synchronized(line) { running[key]?.job }
+        val file = remove(key)
+        if (job != null) withTimeoutOrNull(waitMs) { job.join() }
+        return file
     }
 
     fun cancelAll() = synchronized(line) {

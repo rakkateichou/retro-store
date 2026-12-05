@@ -9,6 +9,7 @@ import com.santiifm.milou.core.torrent.TorrentCache
 import com.santiifm.milou.data.library.InstallOutcome
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
+import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.local.dao.BrowseDao
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
@@ -59,7 +60,8 @@ class DownloadService @Inject constructor(
     private val libraryLocator: LibraryLocator,
     private val libraryInstaller: LibraryInstaller,
     private val libraryDao: LibraryDao,
-    private val browseDao: BrowseDao
+    private val browseDao: BrowseDao,
+    private val libraryRemover: LibraryRemover, // Milou r: removals from the library
 ) {
     val downloads: StateFlow<List<DownloadItemModel>> = downloadProgressTracker.downloads
 
@@ -179,8 +181,8 @@ class DownloadService @Inject constructor(
             // Milou r: an unfinished HTTP download's cache file goes with its entry.
             if (entity?.isTorrent == false) httpPartials.delete(entity.downloadUrl)
             if (deleteFile && entity != null) {
-                // Milou r: library installs are removed by what was recorded at install time.
-                if (!libraryInstaller.uninstall(entity)) downloadFileManager.deleteFileByName(entity, true, extracted)
+                // Milou r: library installs are removed by what each install recorded (LibraryRemover).
+                if (!libraryRemover.removeInstall(entity)) downloadFileManager.deleteFileByName(entity, true, extracted)
             }
         }
     }
@@ -189,6 +191,22 @@ class DownloadService @Inject constructor(
     fun markRemoved(file: DownloadableFileEntity) = queue.markRemoved(file, "Removed from the library")
 
     fun cancelAllDownloads() = queue.cancelAll()
+
+    /**
+     * Milou r: a removal of the game drops its download: stopped if it is queued or running (waiting for its run to
+     * end), off the list and the saved queue, and its unfinished data deleted (a torrent's part in torrent_data, which
+     * cancelling alone leaves, and an HTTP download's).
+     */
+    suspend fun discardDownload(key: DownloadKey) {
+        val partial = torrentDownloadService.getFileInfo(key)?.let { File(context.cacheDir, "torrent_data/${it.relativePath}") }
+        val entity = queue.discard(key)
+        extractedFilesMap.remove(key)
+        if (entity?.isTorrent == true) torrentDownloadService.cancelDownload(entity)
+        if (entity?.isTorrent == false) httpPartials.delete(entity.downloadUrl)
+        if (partial != null && partial.delete()) {
+            TorrentCache.pruneEmptyDirs(partial.parentFile, File(context.cacheDir, "torrent_data"))
+        }
+    }
 
     fun getDownloads(): List<DownloadItemModel> = downloadProgressTracker.getDownloads()
 

@@ -53,4 +53,9 @@
             android:resource="@array/preloaded_fonts" />
     </application>
 
+    <!-- Milou r: whether Cocoon is installed, for its line in a removal's confirmation. -->
+    <queries>
+        <package android:name="rip.moth.cocoonshell" />
+    </queries>
+
 </manifest>

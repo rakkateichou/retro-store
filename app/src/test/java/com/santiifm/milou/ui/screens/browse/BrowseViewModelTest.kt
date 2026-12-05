@@ -7,7 +7,9 @@ import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryLock
+import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.LibraryScanner
+import com.santiifm.milou.data.library.ServiceDownloads
 import com.santiifm.milou.data.library.SevenZipArchives
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
@@ -102,15 +104,20 @@ class BrowseViewModelTest {
         val registry = TorrentHandleRegistry(app) { error("no torrent session in these tests") }
         val locator = LibraryLocator(app, settings, consoleDao)
         val scanner = LibraryScanner(locator, consoleDao, db.libraryDao())
+        val lock = LibraryLock()
         val installer = LibraryInstaller(
-            locator, settings, db.libraryDao(), db.browseDao(), consoleDao, scanner, FrontendNotifier(app), LibraryLock(),
+            locator, settings, db.libraryDao(), db.browseDao(), consoleDao, scanner, FrontendNotifier(app), lock,
             SevenZipArchives(),
+        )
+        var service: DownloadService? = null
+        val remover = LibraryRemover(
+            lock, db.libraryDao(), consoleDao, locator, scanner, FrontendNotifier(app), ServiceDownloads { service!! },
         )
         val downloads = DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,
             fileManager, TorrentDownloadService(app, registry, TorrentProgressBridge(tracker), fileManager, tracker),
-            registry, locator, installer, db.libraryDao(), db.browseDao(),
-        )
+            registry, locator, installer, db.libraryDao(), db.browseDao(), remover,
+        ).also { service = it }
         return BrowseViewModel(
             BrowseRepository(db.browseDao(), db.libraryDao()), ConsoleRepository(consoleDao), settings, downloads,
             scanner, locator, rescan,

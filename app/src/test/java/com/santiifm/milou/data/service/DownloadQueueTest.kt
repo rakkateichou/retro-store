@@ -13,6 +13,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -379,5 +380,29 @@ class DownloadQueueTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun `discarding a running download returns only once its run has ended`() = runTest {
+        // Milou r: a removal deletes the game's data right after discarding its download, so nothing may still write it.
+        val tracker = DownloadProgressTracker()
+        val queue = DownloadQueue(tracker, FakeQueueStore(), backgroundScope, startDelayMs = 0, limit = 1, log = {})
+        val a = catalogFile("A")
+        var ended = false
+        queue.start(a, DownloadQueue.Work {
+            try {
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) {
+                    delay(5_000) // the last write after the stop
+                    ended = true
+                }
+            }
+        })
+        runCurrent()
+
+        queue.discard(DownloadKey.of(a))
+        assertTrue("its run ended before discard returned", ended)
+        assertTrue(tracker.getDownloads().none { it.key == DownloadKey.of(a) })
     }
 }

@@ -7,7 +7,9 @@ import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryLock
+import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.LibraryScanner
+import com.santiifm.milou.data.library.ServiceDownloads
 import com.santiifm.milou.data.library.SevenZipArchives
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.dao.LibraryDao
@@ -65,6 +67,7 @@ class DownloadServiceTest {
     private val partials by lazy { HttpPartials(partsDir) }
     private val servers = mutableListOf<FileServer>()
     private var service: DownloadService? = null
+    private var torrents: TorrentDownloadService? = null
 
     private val body = Random(26).nextBytes(100_000)
 
@@ -98,10 +101,14 @@ class DownloadServiceTest {
             locator, installerSettings, installerDao, db.browseDao(), consoleDao, scanner, FrontendNotifier(app), LibraryLock(),
             SevenZipArchives(),
         )
+        val remover = LibraryRemover(
+            LibraryLock(), db.libraryDao(), consoleDao, locator, scanner, FrontendNotifier(app),
+            ServiceDownloads { service!! },
+        )
         return DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,
-            fileManager, TorrentDownloadService(app, registry, TorrentProgressBridge(tracker), fileManager, tracker),
-            registry, locator, installer, db.libraryDao(), db.browseDao(),
+            fileManager, TorrentDownloadService(app, registry, TorrentProgressBridge(tracker), fileManager, tracker).also { torrents = it },
+            registry, locator, installer, db.libraryDao(), db.browseDao(), remover,
         ).also { service = it }
     }
 
@@ -191,6 +198,60 @@ class DownloadServiceTest {
         waitFor("the foreground service to stop") {
             startedServices().lastOrNull() == DownloadForegroundService.ACTION_STOP_SERVICE
         }
+    }
+
+    @Test
+    fun `deleting an installed download's file removes its install, and leaves the save next to it`() {
+        val server = server()
+        val game = httpFile("Game (USA).gba", server.url, body.size.toLong())
+        catalog(game)
+        val service = service()
+        service.startDownload(game)
+        waitFor("the install") { statusOf(game) == DownloadStatus.COMPLETED }
+        val save = File(roms, "gba/Game (USA).sav").apply { writeText("save") }
+
+        service.deleteDownload(DownloadKey.of(game), deleteFile = true)
+
+        waitFor("the removal") { !File(roms, "gba/Game (USA).gba").exists() }
+        waitFor("its record to go") { runBlocking { db.libraryDao().install(GBA, game.fileName) } == null }
+        assertTrue(save.exists())
+        assertEquals(emptyList<String>(), shown())
+    }
+
+    @Test
+    fun `discarding a download takes it off the list and the saved queue, and deletes its part`() {
+        val stopped = httpFile("Stopped (USA).gba", "http://127.0.0.1:9/stopped", 100_000)
+        catalog(stopped)
+        saved(stopped, DownloadQueue.STOPPED, addedAt = 1)
+        val part = part(stopped, body.copyOf(40_000))
+        val service = service()
+        runBlocking { service.restoreQueue() }
+        assertEquals(listOf("Stopped (USA).gba GAME STOPPED"), shown())
+
+        runBlocking { service.discardDownload(DownloadKey.of(stopped)) }
+
+        assertEquals(emptyList<String>(), shown())
+        assertFalse(part.exists())
+        waitFor("the saved queue to forget it") { runBlocking { db.libraryDao().allQueue() }.isEmpty() }
+    }
+
+    @Test
+    fun `discarding a download deletes the torrent part that cancelling leaves`() {
+        val stopped = httpFile("Stopped (USA).gba", "http://127.0.0.1:9/stopped", 100_000)
+        catalog(stopped)
+        val service = service()
+        service.startDownload(stopped)
+        // What a torrent download's start records: where libtorrent writes the file (no session in these tests).
+        @Suppress("UNCHECKED_CAST")
+        val infos = TorrentDownloadService::class.java.getDeclaredField("fileInfoCache").apply { isAccessible = true }
+            .get(torrents) as MutableMap<DownloadKey, TorrentDownloadService.TorrentFileInfo>
+        infos[DownloadKey.of(stopped)] = TorrentDownloadService.TorrentFileInfo("Pack/Stopped (USA).gba", 100_000)
+        val part = File(app.cacheDir, "torrent_data/Pack/Stopped (USA).gba").apply { parentFile!!.mkdirs(); writeBytes(body.copyOf(10)) }
+
+        runBlocking { service.discardDownload(DownloadKey.of(stopped)) }
+
+        assertFalse(part.exists())
+        assertFalse("and its folder, now empty", part.parentFile!!.exists())
     }
 
     @Test

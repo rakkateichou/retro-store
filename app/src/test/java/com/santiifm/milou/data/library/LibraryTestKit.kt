@@ -5,12 +5,17 @@ import android.app.Application
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.room.Room
 import com.santiifm.milou.core.install.ArchiveEntry
+import com.santiifm.milou.core.install.RemovalPlan
+import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
 import com.santiifm.milou.data.local.entity.withRomInfo
+import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.repository.SettingsRepository
+import com.santiifm.milou.data.service.DownloadKey
+import com.santiifm.milou.data.service.key
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
@@ -63,19 +68,27 @@ class FakeLibrarySettings(root: File) : SettingsRepository {
  * locator, the scanner. With the all-files grant, which [LibraryLocator.hasAllFilesAccess] checks against the first
  * shared storage volume (there has to be one).
  */
-class LibraryTestKit(val app: Application, private val tmp: File) {
+class LibraryTestKit(
+    val app: Application,
+    private val tmp: File,
+    val fs: CaseFoldingFileOps = CaseFoldingFileOps(),
+    private val archives: Archives = ZipArchives(),
+) {
     val roms: File = File(tmp, "ROMs").apply { mkdirs() }
     val db: MilouDatabase = Room.inMemoryDatabaseBuilder(app, MilouDatabase::class.java).allowMainThreadQueries().build()
     val settings = FakeLibrarySettings(roms)
     val locator by lazy { LibraryLocator(app, settings, db.consoleDao()) }
     val scanner by lazy { LibraryScanner(locator, db.consoleDao(), db.libraryDao()) }
     val lock = LibraryLock()
-    val fs = CaseFoldingFileOps()
     val installer by lazy {
         LibraryInstaller(
             locator, settings, db.libraryDao(), db.browseDao(), db.consoleDao(), scanner, FrontendNotifier(app), lock, fs,
-            ZipArchives(),
+            archives,
         )
+    }
+    val queue = FakeRemovalDownloads()
+    val remover by lazy {
+        LibraryRemover(lock, db.libraryDao(), db.consoleDao(), locator, scanner, FrontendNotifier(app), queue, fs)
     }
     private val downloads = File(tmp, "downloads").apply { mkdirs() }
 
@@ -131,7 +144,44 @@ class LibraryTestKit(val app: Application, private val tmp: File) {
             .sorted()
     }
 
+    /** The removal of [file]'s whole title. */
+    fun titleOf(file: DownloadableFileEntity) = RemovalScope.Title(file.consoleId, file.title)
+
+    fun plan(scope: RemovalScope): RemovalPlan = runBlocking { remover.plan(scope) }
+
+    fun remove(plan: RemovalPlan): RemovalResult = runBlocking { remover.remove(plan) }
+
+    /** Plans [scope]'s removal and confirms it. */
+    fun remove(scope: RemovalScope): RemovalResult = remove(plan(scope))
+
+    fun scan(consoleId: String) = runBlocking { scanner.scanConsole(consoleId) }
+
+    /** [path] relative to the library root ('/'), or as it is when it is outside it. */
+    fun rel(path: String): String = File(path).let { f ->
+        if (f.absolutePath.startsWith(roms.absolutePath)) f.relativeTo(roms).invariantSeparatorsPath else f.invariantSeparatorsPath
+    }
+
+    fun rels(paths: List<String>): List<String> = paths.map(::rel).sorted()
+
+    /** The library entries of a console, relative to the root. */
+    fun entries(consoleId: String): List<String> = runBlocking {
+        db.libraryDao().allEntries().filter { it.consoleId == consoleId }.map { rel(it.path) }.sorted()
+    }
+
     fun close() = db.close()
+}
+
+/** The downloads list as a removal sees it: [listed] is what it shows, [discarded] what the removal took off it. */
+class FakeRemovalDownloads : RemovalDownloads {
+    val listed = mutableListOf<DownloadItemModel>()
+    val discarded = mutableListOf<DownloadKey>()
+
+    override fun listed(): List<DownloadItemModel> = listed.toList()
+
+    override suspend fun discard(key: DownloadKey) {
+        discarded += key
+        listed.removeAll { it.key == key }
+    }
 }
 
 /**
@@ -152,12 +202,13 @@ open class CaseFoldingFileOps : FileOps {
     override fun size(file: File) = resolve(file)?.takeIf { it.isFile }?.length() ?: 0L
     override fun list(dir: File) = resolve(dir)?.let { DiskFileOps.list(it) }
     override fun canonical(file: File) = DiskFileOps.canonical(resolve(file) ?: file)
+    override fun readText(file: File, max: Long) = resolve(file)?.let { DiskFileOps.readText(it, max) }
     override fun move(from: File, to: File) = DiskFileOps.move(resolve(from) ?: throw IOException("No such file: $from"), to)
     override fun delete(file: File) = resolve(file)?.let { DiskFileOps.delete(it) } ?: false
 }
 
 /** Plain zips through java.util.zip: 7-Zip's native library is Android's. */
-class ZipArchives : Archives {
+open class ZipArchives : Archives {
     private fun files(zip: ZipFile) = zip.entries().toList().filterNot { it.isDirectory }
 
     override fun list(source: File): List<ArchiveItem>? = try {

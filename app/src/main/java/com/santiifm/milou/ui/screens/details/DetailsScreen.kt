@@ -76,6 +76,7 @@ fun DetailsScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val downloads by viewModel.downloads.collectAsState()
+    val removal by viewModel.removal.collectAsState()
     val file = state.file
 
     if (file == null) {
@@ -93,48 +94,53 @@ fun DetailsScreen(
         if (inputMode == InputMode.Keyboard) try { primaryFocus.requestFocus() } catch (_: Exception) {}
     }
     val label = state.platform?.shortName ?: state.consoleName
-    var confirmRemove by remember { mutableStateOf(false) }
-    val install = state.install
+    val removable = state.removable
     // After a removal the Remove button is gone: with a D-pad, focus goes back to the main button.
-    var wasInstalled by remember { mutableStateOf(install != null) }
-    LaunchedEffect(install != null) {
-        if (wasInstalled && install == null && inputMode == InputMode.Keyboard) {
+    var wasRemovable by remember { mutableStateOf(removable) }
+    LaunchedEffect(removable) {
+        if (wasRemovable && !removable && inputMode == InputMode.Keyboard) {
             try { primaryFocus.requestFocus() } catch (_: Exception) {}
         }
-        wasInstalled = install != null
+        wasRemovable = removable
     }
-    if (confirmRemove && install != null) {
-        val shownRoot = state.libraryRoot.substringBeforeLast('/') + "/"
-        val paths = install.paths.lines().filter { it.isNotBlank() }.map { it.removePrefix(shownRoot) }
+    removal?.let { shown ->
+        val summary = removalSummary(shown.plan, state.libraryRoot, viewModel.cocoonInstalled)
+        val small = MaterialTheme.typography.bodySmall
+        val quiet = MaterialTheme.colorScheme.onSurfaceVariant
         AlertDialog(
-            onDismissRequest = { confirmRemove = false },
-            title = { Text("Remove from library?") },
+            onDismissRequest = { viewModel.dismissRemove() },
+            title = { Text(summary.title) },
             text = {
                 Column {
-                    Text("Deletes what Milou r installed for this game:")
-                    paths.take(6).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    if (paths.size > 6) Text("and ${paths.size - 6} more", style = MaterialTheme.typography.bodySmall)
+                    if (shown.changed) Text("What's in the library changed since: check it again.", style = small)
+                    summary.goes?.let { Text("Deletes $it:") }
+                    summary.paths.forEach { Text(it, style = small) }
+                    if (summary.more > 0) Text("+${summary.more} more", style = small)
                     Spacer(Modifier.height(6.dp))
-                    Text(
-                        "Saves and other files next to it stay.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    summary.kept.forEach { Text(it, style = small, color = quiet) }
+                    summary.notes.forEach { Text(it, style = small, color = quiet) }
+                    shown.error?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Couldn't remove: $it", style = small, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             },
             confirmButton = {
-                TextButton(
-                    onClick = { confirmRemove = false; viewModel.uninstall() },
-                    modifier = Modifier.focusRing(PillShape),
-                ) { Text("Remove") }
+                if (summary.canRemove) {
+                    TextButton(
+                        onClick = { viewModel.confirmRemove() },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        modifier = Modifier.focusRing(PillShape).semantics { if (shown.busy) disabled() },
+                    ) { Text(if (shown.error != null) "Retry" else "Remove") }
+                }
             },
             dismissButton = {
-                // With a D-pad, start on Cancel so A doesn't remove anything by accident; right goes to Remove.
-                val cancelFocus = rememberDialogStartFocus(inputMode == InputMode.Keyboard)
+                // With a D-pad, start on Keep so A doesn't remove anything by accident; right goes to Remove.
+                val keepFocus = rememberDialogStartFocus(inputMode == InputMode.Keyboard)
                 TextButton(
-                    onClick = { confirmRemove = false },
-                    modifier = Modifier.focusRequester(cancelFocus).focusRing(PillShape),
-                ) { Text("Cancel") }
+                    onClick = { viewModel.dismissRemove() },
+                    modifier = Modifier.focusRequester(keepFocus).focusRing(PillShape),
+                ) { Text("Keep") }
             },
         )
     }
@@ -239,8 +245,8 @@ fun DetailsScreen(
                             Text("All ${state.discs.size} discs")
                         }
                     }
-                    if (state.install != null) {
-                        OutlinedButton(onClick = { confirmRemove = true }, modifier = Modifier.focusRing(PillShape)) {
+                    if (removable) {
+                        OutlinedButton(onClick = { viewModel.askRemove() }, modifier = Modifier.focusRing(PillShape)) {
                             Text("Remove from library")
                         }
                     }
