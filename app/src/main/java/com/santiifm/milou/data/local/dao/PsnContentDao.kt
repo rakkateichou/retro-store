@@ -45,6 +45,16 @@ abstract class PsnContentDao {
     @Query("SELECT * FROM psn_content WHERE titleId = :titleId ORDER BY fileId")
     abstract suspend fun byTitleId(titleId: String): List<PsnContentEntity>
 
+    /**
+     * The name key of [consoleId]'s catalog file of [titleId] (the first, when the list has several), for a stub in
+     * the library that names the title: the library scan files the stub under it.
+     */
+    @Query(
+        "SELECT f.nameKey FROM psn_content p JOIN downloadable_files f ON f.id = p.fileId " +
+            "WHERE p.titleId = :titleId AND f.consoleId = :consoleId ORDER BY p.fileId LIMIT 1"
+    )
+    abstract suspend fun nameKeyOf(consoleId: String, titleId: String): String?
+
     @Query("SELECT COUNT(*) FROM psn_content")
     abstract suspend fun count(): Int
 }

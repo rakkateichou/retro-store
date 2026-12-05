@@ -8,6 +8,7 @@ import com.santiifm.milou.core.install.PlannedFile
 import com.santiifm.milou.core.install.QueuedDownload
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.core.install.VitaFolder
 import com.santiifm.milou.data.library.Cocoon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -72,10 +73,32 @@ class RemovalSummaryTest {
         assertEquals(
             listOf(
                 "Also cancels: WarioWare - D.I.Y. (Europe)",
-                "The game itself stays in Vita3K: delete it there to free its space.",
+                "The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too.",
                 "This file isn't in the store.",
             ),
             summary.notes,
+        )
+    }
+
+    @Test
+    fun `a Vita game's folders in Vita3K are shown with its stub, and count in the size`() {
+        val stub = PlannedFile("$root/psvita/Gravity Rush (USA).dpt", 24, FileKind.ROM, "g")
+        val folders = listOf("app", "patch", "addcont").map { VitaFolder("ux0/$it/PCSA00011", 1_000) }
+        val plan = plan(listOf(stub)).copy(vitaFolders = folders)
+
+        val summary = removalSummary(plan, root, cocoon = false)
+
+        assertEquals("1 file and the game in Vita3K · ${com.santiifm.milou.util.FileSizeFormat.format(3_024)}", summary.goes)
+        assertEquals(
+            listOf("ROMs/psvita/Gravity Rush (USA).dpt", "Vita3K: ux0/app/PCSA00011", "Vita3K: ux0/patch/PCSA00011", "Vita3K: ux0/addcont/PCSA00011"),
+            summary.paths,
+        )
+        assertEquals(0, summary.more)
+        assertTrue(summary.notes.none { it.startsWith("The game itself stays") })
+        assertEquals(
+            "the game in Vita3K alone (its stub already gone)",
+            "the game in Vita3K · ${com.santiifm.milou.util.FileSizeFormat.format(3_000)}",
+            removalSummary(plan().copy(vitaFolders = folders), root, cocoon = false).goes,
         )
     }
 

@@ -3,6 +3,7 @@ package com.santiifm.milou.core.install
 import com.santiifm.milou.core.library.RomExtensions
 import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.core.platform.Platform
+import com.santiifm.milou.core.psn.VitaDocIds
 import java.io.File
 import java.util.Locale
 
@@ -25,7 +26,10 @@ enum class RemovalCapability {
     /** The game is its files in the library. */
     FILES,
 
-    /** The library has a stub; the game itself lives in the emulator's own storage (Vita3K), out of reach. */
+    /**
+     * The library has a stub; the game itself lives in Vita3K's own storage, which a removal reaches through the
+     * owner's grant: the app, its patch and its add-ons go ([VitaFolder]), never `ux0/user` (the saves).
+     */
     VITA;
 
     companion object {
@@ -35,6 +39,12 @@ enum class RemovalCapability {
             if (platformId != null && platformId.lowercase(Locale.ROOT) in VITA_PLATFORMS) VITA else FILES
     }
 }
+
+/**
+ * A folder of a PS Vita title in Vita3K's storage that a removal deletes: `ux0/app/<TID>`, `ux0/patch/<TID>` or
+ * `ux0/addcont/<TID>` ([com.santiifm.milou.core.psn.VitaDocIds]), with [size] its files' total.
+ */
+data class VitaFolder(val path: String, val size: Long)
 
 /** A file a removal deletes. [owner]: the install that recorded it, null for a copy put in by hand. */
 data class PlannedFile(val path: String, val size: Long, val kind: FileKind, val owner: String?, val present: Boolean = true)
@@ -123,6 +133,11 @@ data class RemovalInput(
      * emulator's save of a kind nobody listed.
      */
     val titleExtensions: Set<String> = emptySet(),
+    /**
+     * A PS Vita title's folders in Vita3K's storage that are there; null when the owner gave no grant on that storage
+     * (nothing of it can be seen or deleted).
+     */
+    val vitaFolders: List<VitaFolder>? = null,
 )
 
 /**
@@ -145,22 +160,25 @@ data class RemovalPlan(
     val downloads: List<QueuedDownload>,
     val blocked: Blocked? = null,
     val inStore: Boolean = true,
-    /** A Vita game: only the library's stub goes, the game stays in Vita3K. */
+    /** A Vita game without the grant on Vita3K's storage: only the library's stub goes, the game stays in Vita3K. */
     val appDataStays: Boolean = false,
+    /** A Vita game's folders in Vita3K's storage that go, after the stub. */
+    val vitaFolders: List<VitaFolder> = emptyList(),
 ) {
-    val bytes: Long get() = delete.sumOf { it.size }
+    val bytes: Long get() = delete.sumOf { it.size } + vitaFolders.sumOf { it.size }
 
     /** Files that are there to delete. */
     val present: List<PlannedFile> get() = delete.filter { it.present }
 
     /** Nothing to delete or change. */
-    val isEmpty: Boolean get() = present.isEmpty() && playlists.isEmpty() && versions.isEmpty()
+    val isEmpty: Boolean get() = present.isEmpty() && playlists.isEmpty() && versions.isEmpty() && vitaFolders.isEmpty()
 
     /** Whether [other] (planned again, under the lock) does what the owner confirmed. */
     fun sameAs(other: RemovalPlan): Boolean =
         signature(delete.map { "${keyOf(it.path)}:${it.size}:${it.present}" }) == signature(other.delete.map { "${keyOf(it.path)}:${it.size}:${it.present}" }) &&
             signature(playlists.map { it.toString().lowercase(Locale.ROOT) }) == signature(other.playlists.map { it.toString().lowercase(Locale.ROOT) }) &&
-            signature(versions) == signature(other.versions)
+            signature(versions) == signature(other.versions) &&
+            signature(vitaFolders.map { it.path }) == signature(other.vitaFolders.map { it.path })
 
     private fun signature(items: List<String>) = items.sorted()
 
@@ -263,7 +281,9 @@ object RemovalPlanner {
                     else -> null
                 },
                 inStore = input.inStore,
-                appDataStays = vita,
+                appDataStays = vita && input.vitaFolders == null,
+                // Only the folders a removal may ever delete, whatever the input says: never the saves in ux0/user.
+                vitaFolders = if (vita) input.vitaFolders.orEmpty().filter { VitaDocIds.isRemovable(it.path) }.distinctBy { it.path } else emptyList(),
             )
         }
 

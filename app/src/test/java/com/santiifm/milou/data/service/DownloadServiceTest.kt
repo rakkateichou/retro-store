@@ -4,6 +4,8 @@ import android.Manifest
 import android.os.Looper
 import androidx.room.Room
 import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.data.library.FakeVitaDevice
+import com.santiifm.milou.data.library.FakeVitaStorage
 import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
@@ -12,6 +14,8 @@ import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.data.library.ServiceDownloads
 import com.santiifm.milou.data.library.SevenZipArchives
+import com.santiifm.milou.data.library.TEST_ZRIF
+import com.santiifm.milou.data.library.VitaInstaller
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.ConsoleEntity
@@ -19,12 +23,19 @@ import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
+import com.santiifm.milou.data.local.entity.PsnContentEntity
 import com.santiifm.milou.data.local.entity.QueueEntity
 import com.santiifm.milou.data.local.entity.leafName
 import com.santiifm.milou.data.local.entity.withRomInfo
 import com.santiifm.milou.data.model.DownloadStatus
 import com.santiifm.milou.data.repository.ConsoleRepository
 import com.santiifm.milou.data.repository.SettingsRepository
+import java.io.File
+import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
@@ -43,9 +54,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowEnvironment
-import java.io.File
-import java.util.concurrent.TimeUnit
-import kotlin.random.Random
 
 /**
  * DownloadService itself, built from its real parts over an in-memory database, with library-mode HTTP downloads from
@@ -89,6 +97,7 @@ class DownloadServiceTest {
     private fun service(
         installerDao: LibraryDao = db.libraryDao(),
         installerSettings: SettingsRepository = settings,
+        vita: ((LibraryLocator, LibraryScanner) -> VitaInstaller)? = null,
     ): DownloadService {
         // Library mode needs the all-files grant (LibraryLocator.hasAllFilesAccess), which Environment checks against
         // the first shared storage volume: there has to be one.
@@ -99,9 +108,10 @@ class DownloadServiceTest {
         val registry = TorrentHandleRegistry(app) { error("no torrent session in these tests") }
         val locator = LibraryLocator(app, settings, consoleDao)
         val scanner = LibraryScanner(locator, consoleDao, db.libraryDao())
+        val vitaInstaller = vita?.invoke(locator, scanner)
         val installer = LibraryInstaller(
             locator, installerSettings, installerDao, db.browseDao(), consoleDao, scanner, FrontendNotifier(app), LibraryLock(),
-            SevenZipArchives(),
+            SevenZipArchives(), vitaInstaller,
         )
         val remover = LibraryRemover(
             LibraryLock(), db.libraryDao(), consoleDao, locator, scanner, FrontendNotifier(app),
@@ -110,7 +120,7 @@ class DownloadServiceTest {
         return DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,
             fileManager, TorrentDownloadService(app, registry, TorrentProgressBridge(tracker), fileManager, tracker).also { torrents = it },
-            registry, locator, installer, db.libraryDao(), db.browseDao(), remover,
+            registry, locator, installer, db.libraryDao(), db.browseDao(), remover, vitaInstaller,
         ).also { service = it }
     }
 
@@ -447,8 +457,80 @@ class DownloadServiceTest {
         )
     }
 
+    // PS Vita (plan #26): the download is checked against NoPayStation's SHA-256 and handed to the Vita installer.
+
+    private val vitaStorage = FakeVitaStorage()
+    private val vitaDevice = FakeVitaDevice()
+    private val vitaJobs by lazy { tmp.newFolder("vita") }
+    private var vitaInstaller: VitaInstaller? = null
+
+    private fun vitaService(): DownloadService = service(vita = { locator, scanner ->
+        VitaInstaller(
+            vitaStorage, db.psnContentDao(), db.libraryDao(), locator, scanner, FrontendNotifier(app), LibraryLock(),
+            vitaDevice, vitaJobs, CoroutineScope(Job().apply { cancel() }),
+        ).also { vitaInstaller = it }
+    })
+
+    /** Gravity Rush's catalog file, served by [server], with its psn_content row (the PKG's SHA-256 [sha256]). */
+    private fun vitaGame(server: FileServer, sha256: String?): DownloadableFileEntity = runBlocking {
+        catalog()
+        db.consoleDao().insertConsole(ConsoleEntity(VITA, "Playstation Vita", "sony", "[]"))
+        db.downloadableFileDao().insertFiles(listOf(httpFile("Gravity Rush (USA).pkg", server.url, body.size.toLong(), console = VITA)))
+        val file = db.browseDao().queuedFile(VITA, "Gravity Rush (USA).pkg", "GAME")!!
+        db.psnContentDao().insertContent(
+            listOf(PsnContentEntity(file.id, "PCSA00011", "UP9000-PCSA00011_00-PDUSAP1648614961", TEST_ZRIF, sha256, null, null))
+        )
+        file
+    }
+
+    private fun sha256(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun `a PS Vita download is checked against its SHA-256, and goes to Vita3K, not into the library`() {
+        val game = vitaGame(server(), sha256(body))
+        val service = vitaService()
+
+        service.startDownload(game)
+        waitFor("the download") { statusOf(game) == DownloadStatus.COMPLETED }
+
+        assertEquals(VitaInstaller.READY, tracker.getDownloads().single().message)
+        assertEquals(listOf("Gravity Rush (USA).pkg"), runBlocking { vitaInstaller!!.jobs() }.map { it.fileName })
+        assertEquals("nothing in ROMs", emptyList<File>(), roms.walk().filter { it.isFile }.toList())
+
+        vitaDevice.packages = emptySet()
+        runBlocking { vitaInstaller!!.process() }
+        assertEquals("the list follows the install", "Vita3K ZX isn't installed: it installs PS Vita games", tracker.getDownloads().single().message)
+    }
+
+    @Test
+    fun `a PS Vita download whose SHA-256 differs fails, and nothing goes to Vita3K`() {
+        val game = vitaGame(server(), sha256(byteArrayOf(1, 2, 3)))
+        val service = vitaService()
+
+        service.startDownload(game)
+        waitFor("the check to fail") { statusOf(game) == DownloadStatus.FAILED }
+
+        assertEquals(emptyList<VitaInstaller.VitaJob>(), runBlocking { vitaInstaller!!.jobs() })
+    }
+
+    @Test
+    fun `a Get of a PS Vita game Vita3K already has downloads nothing`() {
+        val server = server()
+        val game = vitaGame(server, sha256(body))
+        vitaStorage.installed("PCSA00011")
+        val service = vitaService()
+
+        service.startDownload(game)
+        waitFor("the stub") { statusOf(game) == DownloadStatus.COMPLETED }
+
+        assertEquals("Already in Vita3K: psvita/Gravity Rush (USA).dpt", tracker.getDownloads().single().message)
+        assertEquals(emptyList<String>(), server.requests.toList())
+        assertEquals("[vita_game_id] PCSA00011", File(roms, "psvita/Gravity Rush (USA).dpt").readText())
+    }
+
     private companion object {
         const val GBA = "nintendo_gameboy_advance"
         const val PSX = "sony_playstation"
+        const val VITA = "sony_playstation_vita"
     }
 }

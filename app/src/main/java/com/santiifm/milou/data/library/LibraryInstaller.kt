@@ -44,6 +44,12 @@ sealed interface InstallOutcome {
     data class QueueDiscs(val discs: List<DownloadableFileEntity>, val summary: String) : InstallOutcome
 
     data class Failed(val reason: String) : InstallOutcome
+
+    /**
+     * Milou r: the download is the emulator's to install (a PS Vita PKG, [VitaInstaller]): it was taken out of the
+     * download cache and waits for that; [summary] says where it has got to.
+     */
+    data class Staged(val summary: String) : InstallOutcome
 }
 
 /**
@@ -70,6 +76,8 @@ class LibraryInstaller internal constructor(
     private val lock: LibraryLock,
     private val fs: FileOps,
     private val archives: Archives,
+    /** A download whose emulator installs it ([InstallPlan.EmulatorInstall]): the PS Vita installer's. */
+    private val emulatorInstall: suspend (DownloadableFileEntity, File) -> InstallOutcome = NO_EMULATOR,
 ) {
     @Inject constructor(
         locator: LibraryLocator,
@@ -81,7 +89,12 @@ class LibraryInstaller internal constructor(
         notifier: FrontendNotifier,
         lock: LibraryLock,
         archives: SevenZipArchives,
-    ) : this(locator, settings, libraryDao, browseDao, consoleDao, scanner, notifier, lock, DiskFileOps, archives)
+        /** Always there in the app; tests of other consoles leave it out. */
+        vita: VitaInstaller? = null,
+    ) : this(
+        locator, settings, libraryDao, browseDao, consoleDao, scanner, notifier, lock, DiskFileOps, archives,
+        vita?.let { v -> v::stage } ?: NO_EMULATOR,
+    )
 
     /**
      * Installs [file], downloaded to [source], holding [LibraryLock]. A Stop (the caller's cancellation) counts until the
@@ -145,9 +158,8 @@ class LibraryInstaller internal constructor(
         val base: File
         val targets: List<Target>
         when (plan) {
-            // PS Vita: Vita3K installs the PKG into its own storage (psvita-install). Nothing goes into ROMs/psvita.
-            is InstallPlan.EmulatorInstall ->
-                return InstallOutcome.Failed("${platform?.displayName ?: plan.platformId} games install into Vita3K, which this version can't do yet")
+            // PS Vita: Vita3K installs the PKG into its own storage (VitaInstaller). Nothing goes into ROMs/psvita.
+            is InstallPlan.EmulatorInstall -> return emulatorInstall(file, source)
 
             is InstallPlan.Unmapped -> {
                 val consoleName = consoleDao.getConsoleById(file.consoleId)?.name ?: file.consoleId
@@ -381,6 +393,9 @@ class LibraryInstaller internal constructor(
     }
 
     companion object {
+        private val NO_EMULATOR: suspend (DownloadableFileEntity, File) -> InstallOutcome =
+            { _, _ -> InstallOutcome.Failed("Nothing here installs this console's games") }
+
         private const val TAG = "LibraryInstaller"
         private const val BUFFER = 1 shl 20
         private const val REPORT_EVERY = 8L shl 20

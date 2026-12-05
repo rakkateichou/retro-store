@@ -10,6 +10,7 @@ import com.santiifm.milou.data.library.InstallOutcome
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryRemover
+import com.santiifm.milou.data.library.VitaInstaller
 import com.santiifm.milou.data.local.dao.BrowseDao
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
@@ -60,6 +61,7 @@ class DownloadService @Inject constructor(
     private val libraryDao: LibraryDao,
     private val browseDao: BrowseDao,
     private val libraryRemover: LibraryRemover, // Milou r: removals from the library
+    private val vita: VitaInstaller? = null, // Milou r: PS Vita games go into Vita3K (null in tests of other consoles)
 ) {
     val downloads: StateFlow<List<DownloadItemModel>> = downloadProgressTracker.downloads
 
@@ -92,6 +94,8 @@ class DownloadService @Inject constructor(
         serviceScope.launch {
             settingsRepository.limitSpeed.collect { speedBudget.setLimit(SpeedLimit.httpBytesPerSecond(it)) }
         }
+        // Milou r: a PS Vita game's finished download says where its way into Vita3K has got to.
+        vita?.onMessage = { consoleId, fileName, message -> queue.setFinishedMessage(consoleId, fileName, message) }
     }
 
     fun startDownload(file: DownloadableFileEntity) {
@@ -102,6 +106,8 @@ class DownloadService @Inject constructor(
 
     /** Milou r: what a download does once its turn comes. */
     private fun workFor(file: DownloadableFileEntity) = DownloadQueue.Work {
+        // A PS Vita game whose PKG waits for Vita3K, or that Vita3K has, isn't downloaded again.
+        if (!file.isTorrent && libraryLocator.libraryModeActive()) vita?.shortcut(file)?.let { succeed(file, it); return@Work }
         checkCacheSpace(file)
         when {
             file.isTorrent -> performTorrentDownload(file)
@@ -152,6 +158,7 @@ class DownloadService @Inject constructor(
                 DownloadKey.oneSourceEach(outcome.discs, file.contentType).forEach { startDownload(it) }
             }
             is InstallOutcome.Failed -> fail(file, outcome.reason)
+            is InstallOutcome.Staged -> succeed(file, outcome.summary) // Milou r: Vita3K installs it next
         }
     }
 
@@ -357,7 +364,8 @@ class DownloadService @Inject constructor(
      * when a Stop came before the install wrote anything.
      */
     private suspend fun performHttpDownloadToLibrary(file: DownloadableFileEntity) {
-        val expected = RangeDownload.Expected(file.fileSize) // the catalog has no hashes yet
+        // NoPayStation's list has most PS Vita PKGs' SHA-256; the other catalogs have no hashes.
+        val expected = RangeDownload.Expected(file.fileSize, vita?.sha256Of(file))
         val part = rangeDownload.fetch(file.downloadUrl, httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
             streamWithProgress(input, output, file, total, offset)
         }

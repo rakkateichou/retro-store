@@ -26,8 +26,8 @@ import java.io.File
 
 /**
  * A finished PS Vita download put into the library the way DownloadService does it: nothing may land in the ROMs
- * folder (a `.pkg` in `ROMs/psvita` is a Cocoon game that doesn't start). Installing into Vita3K comes later
- * (psvita-install); until then the install fails and says so.
+ * folder (a `.pkg` in `ROMs/psvita` is a Cocoon game that doesn't start). The PKG goes to the Vita installer
+ * ([VitaInstaller.stage]), which Vita3K installs it from; the stub comes once it has (VitaInstallerTest).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -41,35 +41,58 @@ class LibraryInstallerVitaTest {
     @After
     fun tearDown() = db.close()
 
-    @Test
-    fun `a PKG isn't copied into ROMs, and the install says why`() = runBlocking {
+    private lateinit var roms: File
+    private lateinit var file: DownloadableFileEntity
+    private lateinit var pkg: File
+
+    private fun installer(emulatorInstall: (suspend (DownloadableFileEntity, File) -> InstallOutcome)?): LibraryInstaller {
         // The installer tells frontends about what it wrote through shared storage: there has to be a volume.
         ShadowEnvironment.addExternalDir(tmp.newFolder("storage").absolutePath)
-        val roms = tmp.newFolder("ROMs")
+        roms = tmp.newFolder("ROMs")
         val settings = Settings(roms)
-        db.manufacturerDao().insertManufacturer(ManufacturerEntity("sony", "Sony"))
-        db.consoleDao().insertConsole(ConsoleEntity(VITA, "Playstation Vita", "sony", "[]"))
-        val file = DownloadableFileEntity(
+        runBlocking {
+            db.manufacturerDao().insertManufacturer(ManufacturerEntity("sony", "Sony"))
+            db.consoleDao().insertConsole(ConsoleEntity(VITA, "Playstation Vita", "sony", "[]"))
+        }
+        file = DownloadableFileEntity(
             name = "", fileName = "Gravity Rush (USA).pkg", consoleId = VITA,
             downloadUrl = "http://zeus.dl.playstation.net/cdn/UP9000/PCSA00011_00/file.pkg", fileSize = 4,
         ).withRomInfo("GAME")
-        val pkg = tmp.newFile("download.pkg").apply { writeBytes(byteArrayOf(0x7f, 0x50, 0x4b, 0x47)) }
+        pkg = tmp.newFile("download.pkg").apply { writeBytes(byteArrayOf(0x7f, 0x50, 0x4b, 0x47)) }
         val locator = LibraryLocator(app, settings, db.consoleDao())
-        val installer = LibraryInstaller(
-            locator, settings, db.libraryDao(), db.browseDao(), db.consoleDao(),
-            LibraryScanner(locator, db.consoleDao(), db.libraryDao()), FrontendNotifier(app), LibraryLock(),
+        val scanner = LibraryScanner(locator, db.consoleDao(), db.libraryDao())
+        return if (emulatorInstall == null) LibraryInstaller(
+            locator, settings, db.libraryDao(), db.browseDao(), db.consoleDao(), scanner, FrontendNotifier(app), LibraryLock(),
             SevenZipArchives(),
+        ) else LibraryInstaller(
+            locator, settings, db.libraryDao(), db.browseDao(), db.consoleDao(), scanner, FrontendNotifier(app), LibraryLock(),
+            DiskFileOps, SevenZipArchives(), emulatorInstall,
         )
+    }
+
+    @Test
+    fun `a PKG goes to the Vita installer, not into ROMs`() = runBlocking {
+        val given = mutableListOf<Pair<String, File>>()
+        val installer = installer { f, source -> given += f.fileName to source; InstallOutcome.Staged(VitaInstaller.READY) }
 
         val outcome = installer.install(file, pkg)
 
+        assertEquals(InstallOutcome.Staged(VitaInstaller.READY), outcome)
+        assertEquals(listOf("Gravity Rush (USA).pkg" to pkg), given)
         assertEquals("nothing in the library", emptyList<String>(), roms.walk().filter { it.isFile }.map { it.path }.toList())
-        assertEquals(
-            InstallOutcome.Failed("PlayStation Vita games install into Vita3K, which this version can't do yet"),
-            outcome,
-        )
-        assertTrue("the download is left as it was", pkg.isFile && pkg.length() == 4L)
-        assertNull("no install recorded", db.libraryDao().install(VITA, file.fileName))
+        assertNull("no install recorded: that is the stub's, once Vita3K has the game", db.libraryDao().install(VITA, file.fileName))
+    }
+
+    @Test
+    fun `without the Vita installer the install fails, and the download is left as it was`() = runBlocking {
+        val installer = installer(null)
+
+        val outcome = installer.install(file, pkg)
+
+        assertEquals(InstallOutcome.Failed("Nothing here installs this console's games"), outcome)
+        assertEquals(emptyList<String>(), roms.walk().filter { it.isFile }.map { it.path }.toList())
+        assertTrue(pkg.isFile && pkg.length() == 4L)
+        assertNull(db.libraryDao().install(VITA, file.fileName))
     }
 
     private class Settings(roms: File) : SettingsRepository {

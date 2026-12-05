@@ -1,1 +1,12 @@
-{}
+{
+  "sony": {
+    "playstation_vita": {
+      "urls": [
+        {
+          "url": "https://nopaystation.com/tsv/PSV_GAMES.tsv",
+          "contentType": "GAME"
+        }
+      ]
+    }
+  }
+}

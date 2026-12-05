@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Milou r: PS Vita PKGs come from Sony's CDN over plain http (NoPayStation's links; the hosts' https certificates
+     don't match their names). Cleartext is allowed for those hosts only; everything else keeps the default. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">zeus.dl.playstation.net</domain>
+        <domain includeSubdomains="false">ares.dl.playstation.net</domain>
+        <domain includeSubdomains="false">gs.ww.np.dl.playstation.net</domain>
+    </domain-config>
+</network-security-config>

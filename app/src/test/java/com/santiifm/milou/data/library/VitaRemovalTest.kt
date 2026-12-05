@@ -1,0 +1,162 @@
+package com.santiifm.milou.data.library
+
+import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.core.psn.VitaDocIds
+import com.santiifm.milou.ui.screens.details.removalSummary
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+/**
+ * Removing a PS Vita game (plan #26; the owner: removal also for games put in by hand, saves always stay): its stub in
+ * `ROMs/psvita`, and with the grant on Vita3K's storage its app, patch and add-ons there. Never `ux0/user`, the saves.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class VitaRemovalTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val kit by lazy { LibraryTestKit(RuntimeEnvironment.getApplication(), tmp.root).apply { consoles(VITA_CONSOLE) } }
+    private val storage = FakeVitaStorage()
+    private val remover by lazy {
+        LibraryRemover(
+            kit.lock, kit.db.libraryDao(), kit.db.consoleDao(), kit.locator, kit.scanner, FrontendNotifier(kit.app), kit.queue,
+            kit.fs, VitaRemoval(storage) { kit.db.psnContentDao().byFileId(it)?.titleId },
+        )
+    }
+
+    @After
+    fun tearDown() = kit.close()
+
+    private val save = "ux0/user/00/savedata/PCSA00011/sdslot.dat"
+    private val other = "ux0/app/PCSE00001/eboot.bin"
+
+    /** Gravity Rush installed the way the installer does it: in Vita3K, with its stub recorded. */
+    private fun installed(): com.santiifm.milou.data.local.entity.DownloadableFileEntity {
+        val file = kit.vitaCatalog()
+        storage.installed("PCSA00011")
+        storage.put("ux0/patch/PCSA00011/eboot.bin", ByteArray(30))
+        storage.put("ux0/addcont/PCSA00011/DLC1/x.bin", ByteArray(20))
+        storage.put(save, ByteArray(8))
+        storage.put(other, ByteArray(5))
+        val installer = kit.vitaInstaller(storage, FakeVitaDevice(), File(tmp.root, "vita"), CoroutineScope(Job().apply { cancel() }))
+        assertEquals("Already in Vita3K: psvita/Gravity Rush (USA).dpt", runBlocking { installer.shortcut(file) })
+        return file
+    }
+
+    private fun plan(file: com.santiifm.milou.data.local.entity.DownloadableFileEntity) = runBlocking { remover.plan(kit.titleOf(file)) }
+
+    @Test
+    fun `the stub goes, and the game's app, patch and add-ons in Vita3K, never its saves`() {
+        val file = installed()
+
+        val plan = plan(file)
+
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertFalse(plan.appDataStays)
+        assertEquals(listOf("psvita/Gravity Rush (USA).dpt"), kit.rels(plan.present.map { it.path }))
+        val summary = removalSummary(plan, kit.roms.absolutePath, cocoon = false)
+        assertTrue(summary.goes!!, summary.goes!!.startsWith("1 file and the game in Vita3K · "))
+        assertEquals(
+            listOf("ROMs/psvita/Gravity Rush (USA).dpt", "Vita3K: ux0/app/PCSA00011", "Vita3K: ux0/patch/PCSA00011", "Vita3K: ux0/addcont/PCSA00011"),
+            summary.paths,
+        )
+
+        val result = runBlocking { remover.remove(plan) }
+
+        assertTrue(result.toString(), result is RemovalResult.Removed)
+        assertFalse(File(kit.roms, "psvita/Gravity Rush (USA).dpt").exists())
+        assertEquals("the saves and the other game stay", listOf(other, save), storage.files.keys.toList())
+        assertTrue("nothing under ux0/user was even asked for", storage.deleted.none { it.startsWith("ux0/user") })
+        assertNull(runBlocking { kit.db.libraryDao().install(VITA_CONSOLE, file.fileName) })
+    }
+
+    @Test
+    fun `without the grant only the stub goes, and the confirmation says the game stays in Vita3K`() {
+        val file = installed()
+        storage.grant = false
+
+        val plan = plan(file)
+
+        assertTrue(plan.vitaFolders.isEmpty())
+        assertTrue(plan.appDataStays)
+        assertTrue(
+            removalSummary(plan, kit.roms.absolutePath, cocoon = false).notes
+                .contains("The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too."),
+        )
+
+        val result = runBlocking { remover.remove(plan) }
+
+        assertTrue(result.toString(), result is RemovalResult.Removed)
+        assertFalse(File(kit.roms, "psvita/Gravity Rush (USA).dpt").exists())
+        storage.grant = true
+        assertNotNull("the game stays in Vita3K", storage.stat(VitaDocIds.app("PCSA00011")))
+        assertTrue(storage.deleted.isEmpty())
+    }
+
+    @Test
+    fun `a stub put in by hand under another name is the game whose title id it names, and its data goes too`() {
+        val file = kit.vitaCatalog()
+        kit.file("psvita/GR.dpt").writeText("[vita_game_id] PCSA00011")
+        storage.installed("PCSA00011")
+        storage.put(save, ByteArray(8))
+        kit.scan(VITA_CONSOLE)
+
+        val plan = plan(file)
+
+        assertEquals(listOf("psvita/GR.dpt"), kit.rels(plan.present.map { it.path }))
+        assertEquals(listOf("ux0/app/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertTrue(runBlocking { remover.remove(plan) } is RemovalResult.Removed)
+        assertEquals(listOf(save), storage.files.keys.toList())
+    }
+
+    @Test
+    fun `a stub put in by hand of a game the catalog doesn't have takes its game in Vita3K along`() {
+        kit.vitaCatalog()
+        kit.file("psvita/Unknown Game.dpt").writeText("[vita_game_id] PCSE99999\n")
+        storage.installed("PCSE99999")
+        storage.installed("PCSA00011")
+        kit.scan(VITA_CONSOLE)
+
+        val plan = runBlocking { remover.plan(RemovalScope.Local(VITA_CONSOLE, File(kit.roms, "psvita/Unknown Game.dpt").absolutePath)) }
+
+        assertEquals(listOf("psvita/Unknown Game.dpt"), kit.rels(plan.present.map { it.path }))
+        assertEquals(listOf("ux0/app/PCSE99999"), plan.vitaFolders.map { it.path })
+    }
+
+    @Test
+    fun `a folder Vita3K's storage keeps is said, and the rest goes`() {
+        val file = installed()
+        storage.stuck += "ux0/patch/PCSA00011"
+
+        val result = runBlocking { remover.remove(plan(file)) }
+
+        assertEquals(listOf("Vita3K: ux0/patch/PCSA00011"), (result as RemovalResult.Partial).left)
+        assertNull(storage.stat("ux0/app/PCSA00011"))
+        assertFalse(File(kit.roms, "psvita/Gravity Rush (USA).dpt").exists())
+    }
+
+    @Test
+    fun `a Vita game removed as one install is planned the same way`() {
+        val file = installed()
+
+        val plan = runBlocking { remover.plan(RemovalScope.Install(VITA_CONSOLE, file.fileName)) }
+
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+    }
+}

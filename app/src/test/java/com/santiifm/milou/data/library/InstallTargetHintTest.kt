@@ -55,7 +55,7 @@ class InstallTargetHintTest {
 
     @Test
     fun `PS Vita games go to Vita3K, not into the library`() {
-        assertEquals("Installs into Vita3K, which this version can't do yet", hint("Gravity Rush (USA).pkg", PlatformCatalog.PSVITA))
-        assertEquals("Installs into Vita3K, which this version can't do yet", hint("Game (USA).zip", PlatformCatalog.PSVITA))
+        assertEquals("Installs into Vita3K, which opens for a moment to do it", hint("Gravity Rush (USA).pkg", PlatformCatalog.PSVITA))
+        assertEquals("Installs into Vita3K, which opens for a moment to do it", hint("Game (USA).zip", PlatformCatalog.PSVITA))
     }
 }

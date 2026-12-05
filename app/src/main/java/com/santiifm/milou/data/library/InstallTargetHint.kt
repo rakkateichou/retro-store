@@ -19,7 +19,7 @@ fun installTargetHint(leaf: String, platform: Platform?, root: String, libraryAc
     if (!libraryActive) return "Library install is off or lacks storage access: goes to the download folder"
     val folder = File(root).name
     if (platform == null) return "No library folder for this console: goes to Download/Milou"
-    if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return "Installs into Vita3K, which this version can't do yet"
+    if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return "Installs into Vita3K, which opens for a moment to do it"
     if (InstallPlanner.isBios(leaf)) return "$folder/${InstallPlanner.BIOS_FOLDER}/"
     val archive = InstallPlanner.isArchive(leaf)
     val zipKept = keepZip && platform.archivePolicy == ArchivePolicy.KEEP_ZIP &&

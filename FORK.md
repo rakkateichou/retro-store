@@ -312,18 +312,47 @@ or service. aapt stores the `.ogg` files uncompressed in the APK.
 
 The release APK grows by about 10.4 MB: 9.5 MB of music and about 0.9 MB of Media3 dex.
 
-### PS Vita (catalog only)
+### PS Vita
 
 The `psvita` platform (`sony_playstation_vita`, shown as VITA) has its own archive policy, `EMULATOR_INSTALL`: its
-games are PKGs that only Vita3K can install, so nothing of it is ever copied or unpacked into `ROMs/psvita`. Until
-Vita3K installs exist, installing a Vita file fails with a message and leaves the library as it was.
+games are PKGs that only Vita3K can install, so nothing of it is ever copied or unpacked into `ROMs/psvita`. A game
+there is its `.dpt` stub (`[vita_game_id] PCSA00011`), which Cocoon starts Vita3K from.
 
 A console source whose link ends in `.tsv` is a NoPayStation list (`PSV_GAMES.tsv`). `NpsTsvScrapingService` reads it
 with `NoPayStationTsvParser` (columns by header name; rows without a PKG link or a licence, such as `MISSING` or
 `CART ONLY`, are left out; regions become No-Intro names; ™ and ® go and ": " becomes " - "), so each title is a
-catalog file "<name> (<region>).pkg" like the other consoles'. Each file's title id, content id and zRIF licence go into
-`psn_content`, which a console's rescan clears with its files. zRIFs are never logged and never put in a URL
-(`ZrifNotLoggedTest`). No console in `consoles_r.json` uses such a list yet.
+catalog file "<name> (<region>).pkg" like the other consoles'. Each file's title id, content id, zRIF licence and
+SHA-256 go into `psn_content`, which a console's rescan clears with its files. zRIFs are never logged and never put in
+a URL (`ZrifNotLoggedTest`). `consoles_r.json` adds the console with NoPayStation's list.
+
+Installs (`data/library/VitaInstaller.kt`) go into Vita3K ZX (`org.vita3k.emulator.ikhoeyZX`), the only build with a
+DocumentsProvider: Android 11+ keeps every app out of another's `Android/data`, all files access included. They need
+the owner's grant on its storage once (Settings > ROM library > Vita3K storage; the picker opens at `VitaRoot`, and a
+folder in it is refused); the grant is Android's persisted permission, nothing else is stored.
+- The PKG downloads over plain http from Sony's CDN (`res/xml/network_security_config.xml` allows cleartext for
+  `zeus.dl.playstation.net`, `ares.dl.playstation.net` and `gs.ww.np.dl.playstation.net` only), resumes like the
+  other HTTP downloads, and must have the list's SHA-256.
+- It then moves to `files/vita/` and becomes a job in `files/vita/jobs.json` (no database change; it outlasts a
+  restart). With the grant it is copied to Vita3K's `retrostore-inbox/<content id>.pkg` and the app's copy goes.
+- Vita3K is started only while one of the app's activities is (`AppForeground`, `lifecycle-process`): Android blocks
+  activity starts from the background. A job ready then waits for the app's next start, or a Get of the game. Its
+  Emulator activity gets `AppStartParameters` `--pkg <inbox file> --zrif <zRIF>`, installs and quits without booting
+  the game; one job at a time. The zRIF is read from `psn_content` for that intent and is never written anywhere else.
+- While the app is in front it looks every 2 s for the app's `param.sfo` (its TITLE_ID) and an `eboot.bin` whose size
+  stays the same. Back in front after Vita3K has quit, the inbox PKG goes and the stub `ROMs/psvita/<name>.dpt` is
+  written atomically (24 bytes, no newline, at the top of the folder: Cocoon doesn't look in subfolders) and recorded
+  as the file's install; the library is scanned and Cocoon told. A stub of the title already there (the owner's
+  `GRAVITY RUSH.dpt`) is kept and nothing is written or recorded; a name another game's stub has gets " [<TID>]".
+- Nothing installed 2 minutes after the hand-off, or not done after 20, fails: the job waits for a Get of the game.
+  A Get of a game Vita3K already has downloads nothing and only writes its stub.
+- The finished download's line in the list says where the install has got to.
+
+The library scan files a stub under the catalog game of the title id it names, whatever the stub is called, and by
+its name when the catalog doesn't have the title. A removal (`RemovalCapability.VITA`) deletes the stub and, with the
+grant, the title's `ux0/app`, `ux0/patch` and `ux0/addcont` folders in Vita3K's storage (title ids from the catalog
+and from the stubs, so games put in by hand too); never `ux0/user`, the saves, which `VitaDocIds.isRemovable` checks
+again before each delete. Without the grant only the stub goes, and the confirmation says so. Vita3K's folders have no
+journal: one that can't be deleted is reported and stays.
 
 ### Database
 

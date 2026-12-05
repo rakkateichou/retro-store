@@ -80,7 +80,7 @@ class LibraryTestKit(
     val db: MilouDatabase = Room.inMemoryDatabaseBuilder(app, MilouDatabase::class.java).allowMainThreadQueries().build()
     val settings = FakeLibrarySettings(roms)
     val locator by lazy { LibraryLocator(app, settings, db.consoleDao()) }
-    val scanner by lazy { LibraryScanner(locator, db.consoleDao(), db.libraryDao()) }
+    val scanner by lazy { LibraryScanner(locator, db.consoleDao(), db.libraryDao(), db.psnContentDao()::nameKeyOf) }
     val lock = LibraryLock()
     val installer by lazy {
         LibraryInstaller(

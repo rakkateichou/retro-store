@@ -257,9 +257,12 @@ class DownloadQueue(
      * twins' from the console's other sources, which installed to the same place. Another console's file of the same
      * name is still installed.
      */
-    fun markRemoved(file: DownloadableFileEntity, message: String) {
+    fun markRemoved(file: DownloadableFileEntity, message: String) = setFinishedMessage(file.consoleId, file.fileName, message)
+
+    /** The finished entries of [consoleId]'s [fileName] (every source's) say [message]: what came of it since. */
+    fun setFinishedMessage(consoleId: String, fileName: String, message: String) {
         tracker.getDownloads()
-            .filter { it.consoleId == file.consoleId && it.fileName == file.fileName && it.status == DownloadStatus.COMPLETED }
+            .filter { it.consoleId == consoleId && it.fileName == fileName && it.status == DownloadStatus.COMPLETED }
             .forEach { tracker.setMessage(it.key, message) }
     }
 

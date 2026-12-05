@@ -10,11 +10,16 @@ import com.santiifm.milou.core.install.RecordedInstall
 import com.santiifm.milou.core.install.RemovalInput
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalPlanner
+import com.santiifm.milou.core.install.RemovalCapability
 import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.core.install.VitaFolder
 import com.santiifm.milou.core.naming.RomFlags
 import com.santiifm.milou.core.naming.RomName
+import com.santiifm.milou.core.psn.DptStub
+import com.santiifm.milou.core.psn.VitaDocIds
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.LibraryDao
+import com.santiifm.milou.data.local.dao.PsnContentDao
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
@@ -61,6 +66,12 @@ class ServiceDownloads @Inject constructor(private val service: dagger.Lazy<Down
     override suspend fun discard(key: DownloadKey) = service.get().discardDownload(key)
 }
 
+/**
+ * Milou r: what a removal of PS Vita games needs besides the library: Vita3K's storage, and the title id of a catalog
+ * file (`psn_content`).
+ */
+class VitaRemoval(val storage: VitaStorage, val titleIdOf: suspend (fileId: Long) -> String?)
+
 sealed interface RemovalResult {
     data class Removed(val bytes: Long, val files: Int) : RemovalResult
 
@@ -101,6 +112,8 @@ class LibraryRemover internal constructor(
     private val notifier: FrontendNotifier,
     private val downloads: RemovalDownloads,
     private val fs: FileOps,
+    /** PS Vita games' data in Vita3K; null: none can be seen (as without the grant). */
+    private val vita: VitaRemoval? = null,
 ) {
     @Inject constructor(
         lock: LibraryLock,
@@ -110,7 +123,13 @@ class LibraryRemover internal constructor(
         scanner: LibraryScanner,
         notifier: FrontendNotifier,
         downloads: ServiceDownloads,
-    ) : this(lock, dao, consoleDao, locator, scanner, notifier, downloads, DiskFileOps)
+        /** Always there in the app; tests of other consoles leave them out. */
+        vitaStorage: SafVitaStorage? = null,
+        psn: PsnContentDao? = null,
+    ) : this(
+        lock, dao, consoleDao, locator, scanner, notifier, downloads, DiskFileOps,
+        if (vitaStorage == null || psn == null) null else VitaRemoval(vitaStorage) { psn.byFileId(it)?.titleId },
+    )
 
     /** What removing [scope] would do, for the owner to confirm. */
     suspend fun plan(scope: RemovalScope): RemovalPlan = withContext(Dispatchers.IO) { planNow(scope) }
@@ -275,6 +294,9 @@ class LibraryRemover internal constructor(
         val bios = if (journal) recorded.any { r -> r.files.any { it.kind == FileKind.BIOS } }
         else catalog.isNotEmpty() && catalog.all { it.flags and RomFlags.BIOS != 0 }
 
+        val vitaFolders = if (journal || RemovalCapability.of(platform?.id) != RemovalCapability.VITA) emptyList()
+        else vitaFolders(catalog, recorded.flatMap { r -> r.files.map { it.path } } + handCopied)
+
         return RemovalInput(
             scope = scope,
             title = when (scope) {
@@ -305,7 +327,23 @@ class LibraryRemover internal constructor(
                 is RemovalScope.Local -> listOf(scope.path).filterNot { fs.isDirectory(File(it)) }
                 else -> catalog.map { it.leafName }
             }.mapNotNullTo(HashSet()) { name -> name.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotEmpty() } },
+            vitaFolders = vitaFolders,
         )
+    }
+
+    /**
+     * A PS Vita removal's folders in Vita3K's storage: the app, patch and add-ons of the title ids of the scope's
+     * catalog files and of the stubs among [paths] (a stub put in by hand names its game only inside). Null without
+     * the grant.
+     */
+    private suspend fun vitaFolders(catalog: List<DownloadableFileEntity>, paths: List<String>): List<VitaFolder>? {
+        val vita = vita?.takeIf { it.storage.granted() } ?: return null
+        val fromStubs = paths.filter { DptStub.isStub(File(it).name) }
+            .mapNotNull { fs.readText(File(it), DptStub.MAX_BYTES.toLong())?.let(DptStub::titleIdOf) }
+        val titleIds = (catalog.mapNotNull { vita.titleIdOf(it.id) } + fromStubs).filter(DptStub::isTitleId).distinct()
+        return titleIds.flatMap(VitaDocIds::removable).mapNotNull { path ->
+            vita.storage.stat(path)?.let { VitaFolder(path, vita.storage.sizeOf(path)) }
+        }
     }
 
     /** A title's catalog files; none for a blank title (which would be every file without one). */
@@ -373,10 +411,20 @@ class LibraryRemover internal constructor(
         }
         finish(plan, plan.delete.map { it.path })
 
+        // A PS Vita game: its app, patch and add-ons in Vita3K's storage (never ux0/user, its saves).
+        for (folder in plan.vitaFolders) {
+            val storage = vita?.storage
+            if (storage == null || !VitaDocIds.isRemovable(folder.path) || !storage.delete(folder.path)) {
+                left += "Vita3K: ${folder.path}"
+                reason = "Vita3K's storage kept it"
+                Log.w(TAG, "Could not delete ${folder.path} in Vita3K's storage")
+            }
+        }
+
         // 7. Close the journal.
         val deleteKeys = plan.delete.mapTo(HashSet()) { RemovalPlan.keyOf(it.path) }
         journaled.forEach { close(it, deleteKeys, hiddenOnly = true) }
-        return if (left.isEmpty()) RemovalResult.Removed(plan.present.sumOf { it.size }, plan.present.size)
+        return if (left.isEmpty()) RemovalResult.Removed(plan.present.sumOf { it.size } + plan.vitaFolders.sumOf { it.size }, plan.present.size)
         else RemovalResult.Partial(left, "Couldn't delete ${left.size} files: $reason")
     }
 

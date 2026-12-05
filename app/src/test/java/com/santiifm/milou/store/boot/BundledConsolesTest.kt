@@ -3,7 +3,9 @@ package com.santiifm.milou.store.boot
 import com.santiifm.milou.data.local.entity.ManufacturerEntity
 import com.santiifm.milou.data.model.ContentType
 import com.santiifm.milou.data.model.UrlEntry
+import com.santiifm.milou.data.service.NpsTsvScrapingService
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -46,5 +48,17 @@ class BundledConsolesTest {
             listOf(UrlEntry("https://example.invalid/PSV_GAMES.tsv", ContentType.GAME)),
             BundledConsoles.urlEntries(merged.consoles[1].urls),
         )
+    }
+
+    @Test
+    fun `the app's own list has the PS Vita, from NoPayStation's list`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+
+        val vita = BundledConsoles.read(context.assets).consoles.single { it.id == "sony_playstation_vita" }
+
+        assertEquals("sony", vita.manufacturerId)
+        val urls = BundledConsoles.urlEntries(vita.urls)
+        assertEquals(listOf(UrlEntry("https://nopaystation.com/tsv/PSV_GAMES.tsv", ContentType.GAME)), urls)
+        assertTrue("the scrape reads it as a NoPayStation list", NpsTsvScrapingService.handles(urls.single().url))
     }
 }

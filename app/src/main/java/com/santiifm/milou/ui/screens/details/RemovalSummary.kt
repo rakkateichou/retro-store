@@ -27,8 +27,10 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
     val shownRoot = libraryRoot.replace('\\', '/').trimEnd('/').substringBeforeLast('/') + "/"
     fun shown(path: String) = path.replace('\\', '/').removePrefix(shownRoot)
     val present = plan.present
-    val goes = if (present.isEmpty()) null
-    else "${present.size} ${if (present.size == 1) "file" else "files"} · ${FileSizeFormat.format(plan.bytes)}"
+    // A PS Vita game: its stub, and the game in Vita3K's storage.
+    val vita = if (plan.vitaFolders.isEmpty()) "" else if (present.isEmpty()) "the game in Vita3K" else " and the game in Vita3K"
+    val goes = if (present.isEmpty() && vita.isEmpty()) null
+    else "${if (present.isEmpty()) "" else "${present.size} ${if (present.size == 1) "file" else "files"}"}$vita · ${FileSizeFormat.format(plan.bytes)}"
 
     val kept = ArrayList<String>()
     val saves = plan.keep.filter { it.why == KeepReason.SAVE_OR_STATE }
@@ -47,7 +49,7 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
     if (plan.cancels.isNotEmpty()) {
         notes += "Also cancels: " + plan.cancels.joinToString { RomName.parse(it.fileName.substringAfterLast('/')).baseName }
     }
-    if (plan.appDataStays) notes += "The game itself stays in Vita3K: delete it there to free its space."
+    if (plan.appDataStays) notes += "The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too."
     notes += if (plan.inStore) "You can get it again anytime." else "This file isn't in the store."
     if (cocoon) notes += Cocoon.REMOVAL_NOTE
     when (plan.blocked) {
@@ -58,8 +60,8 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
     return RemovalSummary(
         title = "Remove ${plan.title}?",
         goes = goes,
-        paths = present.take(4).map { shown(it.path) },
-        more = (present.size - 4).coerceAtLeast(0),
+        paths = (present.map { shown(it.path) } + plan.vitaFolders.map { "Vita3K: ${it.path}" }).take(4),
+        more = (present.size + plan.vitaFolders.size - 4).coerceAtLeast(0),
         kept = kept,
         notes = notes,
         canRemove = plan.blocked == null && !plan.isEmpty,

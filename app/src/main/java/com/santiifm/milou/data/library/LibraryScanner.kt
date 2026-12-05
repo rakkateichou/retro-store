@@ -3,8 +3,11 @@ package com.santiifm.milou.data.library
 import android.util.Log
 import com.santiifm.milou.core.library.RomExtensions
 import com.santiifm.milou.core.naming.RomName
+import com.santiifm.milou.core.platform.ArchivePolicy
+import com.santiifm.milou.core.psn.DptStub
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.LibraryDao
+import com.santiifm.milou.data.local.dao.PsnContentDao
 import com.santiifm.milou.data.local.entity.LibraryEntryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,13 +30,22 @@ import javax.inject.Singleton
  * Milou r: only game files count ([RomExtensions]: the platform's ROM extensions, never a save or save state), and a
  * folder only when it holds one. Emulators keep their data in the ROM folders on the Thor (Azahar's `n3ds/nand`,
  * PPSSPP's `psp/PSP`, a melonDS `.ml1` next to the `.nds`), and those used to keep games "in library".
+ *
+ * Milou r: a PS Vita stub (`.dpt`) counts as the catalog game whose title id it names, whatever it is called (the
+ * owner's `GRAVITY RUSH.dpt` is Gravity Rush (USA), PCSA00011), and by its file name only when the catalog has no
+ * file of that title id.
  */
 @Singleton
-class LibraryScanner @Inject constructor(
+class LibraryScanner internal constructor(
     private val locator: LibraryLocator,
     private val consoleDao: ConsoleDao,
     private val libraryDao: LibraryDao,
+    /** A console's catalog name key of a PS Vita title id ([PsnContentDao.nameKeyOf]). */
+    private val nameKeyOfTitle: suspend (consoleId: String, titleId: String) -> String? = { _, _ -> null },
 ) {
+    @Inject constructor(locator: LibraryLocator, consoleDao: ConsoleDao, libraryDao: LibraryDao, psn: PsnContentDao) :
+        this(locator, consoleDao, libraryDao, psn::nameKeyOf)
+
     private val mutex = Mutex()
     private val _changes = MutableStateFlow(0L)
     /**
@@ -81,7 +93,18 @@ class LibraryScanner @Inject constructor(
             libraryDao.clearConsole(consoleId)
             return
         }
-        libraryDao.replaceConsole(consoleId, entriesIn(File(root, platform.id), platform.id, consoleId))
+        var entries = entriesIn(File(root, platform.id), platform.id, consoleId)
+        if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) entries = entries.map { byTitleId(it) }
+        libraryDao.replaceConsole(consoleId, entries)
+    }
+
+    /** A PS Vita stub [entry], filed under the catalog game of the title id it names (when the catalog has it). */
+    private suspend fun byTitleId(entry: LibraryEntryEntity): LibraryEntryEntity {
+        val file = File(entry.path)
+        if (!DptStub.isStub(file.name) || !file.isFile || file.length() > DptStub.MAX_BYTES) return entry
+        val titleId = runCatching { DptStub.titleIdOf(file.readText()) }.getOrNull() ?: return entry
+        val nameKey = nameKeyOfTitle(entry.consoleId, titleId)?.takeIf { it.isNotEmpty() } ?: return entry
+        return entry.copy(nameKey = nameKey)
     }
 
     fun markChanged() {

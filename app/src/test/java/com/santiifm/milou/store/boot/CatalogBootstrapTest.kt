@@ -304,9 +304,13 @@ class CatalogBootstrapTest {
 
             val consoles = old.consoleDao().getAllConsoles().first()
             assertTrue(consoles.isNotEmpty()) // how many is upstream's choice: its list changes
-            assertEquals(consoles, db.consoleDao().getAllConsoles().first())
+            val all = db.consoleDao().getAllConsoles().first()
+            assertEquals("upstream's consoles as it made them", consoles, all.filter { c -> consoles.any { it.id == c.id } })
+            // The fork's own consoles (consoles_r.json) come on top, scraped after upstream's.
+            val forkOnly = all.map { it.id } - consoles.map { it.id }.toSet()
+            assertEquals(listOf("sony_playstation_vita"), forkOnly)
             assertEquals(old.manufacturerDao().getAllManufacturers().first(), db.manufacturerDao().getAllManufacturers().first())
-            assertEquals(consoles.map { it.id }, scraped)
+            assertEquals(all.map { it.id }, scraped)
         } finally {
             old.close()
         }
