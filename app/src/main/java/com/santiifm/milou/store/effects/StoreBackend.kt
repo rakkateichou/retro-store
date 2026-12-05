@@ -42,11 +42,14 @@ interface StoreBackend {
     /** The library's files that aren't store games (Apotris). */
     suspend fun libraryFiles(): List<LibraryFile>
 
-    /**
-     * Emits when the catalog, the library or the games' facts changed (a scan, an install, a removal, a media index
-     * import).
-     */
+    /** Emits when the catalog or the library changed (a scan, an install, a removal), and once at the start. */
     val changes: Flow<Unit>
+
+    /**
+     * Emits when the games' facts changed (a console's media index import), and once at the start. Apart from
+     * [changes]: an import touches no shelf, only what is known of the games on them (and the most rated).
+     */
+    val metaChanges: Flow<Unit>
 
     /** The download list, as the download service has it. */
     val downloads: Flow<List<DownloadItemModel>>
@@ -107,7 +110,9 @@ class CatalogBackend @Inject constructor(
     override suspend fun libraryFiles(): List<LibraryFile> = catalog.libraryFiles()
 
     override val changes: Flow<Unit> =
-        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, INSTALLS, INSTALL_FILES, GAME_META).map { }
+        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, INSTALLS, INSTALL_FILES).map { }
+
+    override val metaChanges: Flow<Unit> = db.invalidationTracker.createFlow(GAME_META).map { }
 
     override val downloads: Flow<List<DownloadItemModel>> get() = downloadService.get().downloads
 

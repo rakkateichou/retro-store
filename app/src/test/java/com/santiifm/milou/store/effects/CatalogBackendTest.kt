@@ -13,6 +13,7 @@ import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.GameMeta
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -88,12 +89,15 @@ class CatalogBackendTest {
     }
 
     @Test
-    fun `an import of a console's facts is a change the store follows`() = runBlocking {
+    fun `an import of a console's facts is a facts change the store follows, not a catalog one`() = runBlocking {
         storeGames(PSP, "LocoRoco")
         val changes = Channel<Unit>(Channel.UNLIMITED)
-        val watching = launch(Dispatchers.IO) { backend.changes.collect { changes.send(Unit) } }
+        val catalog = Channel<Unit>(Channel.UNLIMITED)
+        val watching = launch(Dispatchers.IO) { backend.metaChanges.collect { changes.send(Unit) } }
+        val watchingCatalog = launch(Dispatchers.IO) { backend.changes.collect { catalog.send(Unit) } }
         try {
             withTimeout(5_000) { changes.receive() } // the state it starts from
+            withTimeout(5_000) { catalog.receive() }
             kit.db.gameMetaDao().replaceConsole(
                 PSP,
                 listOf(
@@ -102,8 +106,11 @@ class CatalogBackendTest {
                 GameMetaImportEntity(PSP, "psp", "sha", 1, "https://images.launchbox-app.com/", 1, 1),
             )
             withTimeout(5_000) { changes.receive() }
+            delay(300)
+            assertTrue("the shelves don't reload for it", catalog.tryReceive().isFailure)
         } finally {
             watching.cancel()
+            watchingCatalog.cancel()
         }
     }
 

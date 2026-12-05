@@ -13,6 +13,7 @@ import com.santiifm.milou.store.model.StoreConsole
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onStart
 
 /** A store backend in memory: what the tests set, and what the controller started and cancelled. */
 class FakeBackend : StoreBackend {
@@ -39,6 +40,10 @@ class FakeBackend : StoreBackend {
     override suspend fun library() = libraryGames
     override suspend fun libraryFiles() = libraryFileList
     override val changes: Flow<Unit> get() = changeFlow
+
+    /** A media index import; the backend's flow starts with the state at the start, as Room's does. */
+    val metaChangeFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    override val metaChanges: Flow<Unit> get() = metaChangeFlow.onStart { emit(Unit) }
     override val downloads: Flow<List<DownloadItemModel>> get() = downloadList
     override suspend fun versions(key: GameKey): GameVersions {
         versionLoads++

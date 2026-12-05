@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -25,9 +26,10 @@ import kotlinx.coroutines.launch
  * Runs the reducer's [Effect]s in [scope] (the view model's, on IO) and reports what they found with [dispatch].
  * Nothing waits for it: the reducer has moved on, and the data lands wherever the cursor is by then.
  *
- * It also keeps the store's data current on its own: the shelves reload when the catalog, the library or the games'
- * facts change, and the downloads arrive folded by game a few times a second. The facts of each console whose games
- * show are asked for once ([ConsoleMetaQueue]); they come back as a change.
+ * It also keeps the store's data current on its own: the shelves reload when the catalog or the library change, and
+ * the downloads arrive folded by game a few times a second. The facts of each console whose games show are asked for
+ * once ([ConsoleMetaQueue]); they come back as a facts change, which reloads only the facts of what shows (and the
+ * store when the featured games, which go by rating, are others).
  *
  * [run] is called on whichever thread reduced the input: the main thread for the pad and taps, IO for what loads.
  * Its jobs are kept under [jobs], and what they act on is read when they act, not from the effect, so effects of
@@ -51,6 +53,14 @@ class StoreController(
             backend.changes.onStart { emit(Unit) }.conflate().collect {
                 loadStore()
                 // A library scan or a catalog update changes the tables many times: one reload per half second.
+                delay(RELOAD_GAP_MS)
+            }
+        }
+        scope.launch {
+            // Its first is the state at the start, which the store's load above reads.
+            backend.metaChanges.drop(1).conflate().collect {
+                metaChanged()
+                // The first open imports the consoles one after another: one reload of the facts per half second.
                 delay(RELOAD_GAP_MS)
             }
         }
@@ -109,6 +119,16 @@ class StoreController(
         // Again after every change: an import's facts reach what is already on the screens.
         loadMeta(shownGames(state()))
         refreshVersions()
+    }
+
+    /**
+     * A media index import: the facts of the games the store shows; the store again only when the featured games
+     * (the curated, then the most rated) are others now.
+     */
+    private suspend fun metaChanged() = guard("facts") {
+        val featured = backend.featured()
+        if (featured.map { it.key } != state().data.featured.map { it.key }) loadStore()
+        else loadMeta(shownGames(state()))
     }
 
     /**

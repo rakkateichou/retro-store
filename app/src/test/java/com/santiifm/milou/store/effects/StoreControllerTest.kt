@@ -153,7 +153,7 @@ class StoreControllerTest {
         assertEquals(listOf(SNES, PSP, GBA, PSX), backend.ensured)
         assertEquals("one at a time", 1, backend.mostEnsuring)
 
-        // An import (or any change) reloads the store: the consoles were asked for already.
+        // A library change reloads the store: the consoles were asked for already.
         backend.changeFlow.tryEmit(Unit)
         advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
         runCurrent()
@@ -208,14 +208,38 @@ class StoreControllerTest {
         runCurrent()
         assertEquals("nothing known of them yet", setOf(chrono.key, patapon.key, goldenSun.key), state.data.meta.keys)
 
-        // The PlayStation's index is imported: a change, and the console page and the search have their facts.
+        // The PlayStation's index is imported: a facts change, and the console page and the search have their facts.
+        val loads = inputs.count { it is StoreInput.CatalogLoaded }
         backend.metaOf[apeEscape.key] = GameMeta(year = "1999")
         backend.metaOf[spyro.key] = GameMeta(year = "1998")
-        backend.changeFlow.tryEmit(Unit)
+        backend.metaChangeFlow.tryEmit(Unit)
         advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
         runCurrent()
         assertEquals("1999", state.data.meta[apeEscape.key]?.year)
         assertEquals("1998", state.data.meta[spyro.key]?.year)
+        assertEquals("the shelves aren't loaded again for it", loads, inputs.count { it is StoreInput.CatalogLoaded })
+    }
+
+    @Test
+    fun `an import that brings other featured games loads the store again, a burst of imports the facts once`() = runTest {
+        val chrono = StoreFixtures.game(SNES, "Chrono Trigger")
+        val loco = StoreFixtures.game(PSP, "LocoRoco")
+        backend.featuredGames = listOf(chrono)
+        controller()
+        assertEquals(1, inputs.count { it is StoreInput.CatalogLoaded })
+
+        repeat(5) { backend.metaChangeFlow.tryEmit(Unit) }
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+        assertEquals("the same featured games: no reload", 1, inputs.count { it is StoreInput.CatalogLoaded })
+        assertTrue("the facts, at most twice for the burst", inputs.count { it is StoreInput.MetaLoaded } <= 3)
+
+        backend.featuredGames = listOf(chrono, loco) // LocoRoco's rating came with the PSP's index
+        backend.metaChangeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+        assertEquals(2, inputs.count { it is StoreInput.CatalogLoaded })
+        assertEquals(listOf(chrono.key, loco.key), state.data.featured.map { it.key })
     }
 
     @Test
