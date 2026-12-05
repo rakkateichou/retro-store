@@ -335,7 +335,8 @@ gives `installs` the journal state a removal uses, the library root and the game
 `game_meta_imports`, `video_checks`) empty; `MediaRepository` fills a console's rows the first time the store needs
 them (`GameMetaMigrationTest`, also from the owner's v4 database). 8→9 adds `psn_content` (the PS Vita files'
 licences) empty; the next catalog scrape of a Vita console fills it (`PsnContentMigrationTest`). Bump
-`StoreGamesBuilder.RULES` when `VersionGrouper` changes, and every console is built again.
+`StoreGamesBuilder.RULES` when `VersionGrouper` changes, or anything else that computes a column of `store_games`
+(`SearchRank.normalize`, `regionGroupOf`, the sort key), and every console is built again.
 
 Room exports each version's schema to `app/schemas/`. The migrations are listed in `data/local/ForkSchema.kt`.
 `MigrationHarnessTest` runs them on a database made from the exported v4 schema and on the schema of the Thor's real
