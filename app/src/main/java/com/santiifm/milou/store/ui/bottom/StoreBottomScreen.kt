@@ -19,7 +19,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,8 +50,10 @@ import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
+import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
 import com.santiifm.milou.ui.companion.holdFill
 import com.santiifm.milou.ui.companion.holdToConfirm
+import kotlinx.coroutines.delay
 
 /*
  * The store's bottom screen. It runs in a Presentation on the second display, whose context is not the activity: the
@@ -282,7 +287,9 @@ private fun ConsolePanel(c: ConsolePanelModel, tap: (TapTarget) -> Unit) {
 
 /**
  * The action on the bottom screen: Get after a hold, Cancel after a hold while it downloads or waits, nothing for an
- * installed game. A brush (shorter than the hold) does nothing and says to keep holding.
+ * installed game. A brush (shorter than the hold) does nothing and says to keep holding, for [KEEP_HOLDING_MS]. The
+ * panel stays while the pad moves to another game: a new game or action under it starts afresh (no press, fill or
+ * "Keep holding" carried over), and a hold under way when it changes is dropped (holdToConfirm's doc).
  */
 @Composable
 private fun HoldAction(id: String, action: ActionState, tap: (TapTarget) -> Unit, cancelLabel: String? = null) {
@@ -295,13 +302,25 @@ private fun HoldAction(id: String, action: ActionState, tap: (TapTarget) -> Unit
         ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth())
         return
     }
+    key(id, target) { HoldTarget(action, target, tap, cancelLabel) }
+}
+
+@Composable
+private fun HoldTarget(action: ActionState, target: TapTarget, tap: (TapTarget) -> Unit, cancelLabel: String?) {
     var pressed by remember { mutableStateOf(false) }
+    var brushes by remember { mutableIntStateOf(0) }
     var keep by remember { mutableStateOf(false) }
+    LaunchedEffect(brushes) {
+        if (brushes == 0) return@LaunchedEffect
+        keep = true
+        delay(KEEP_HOLDING_MS)
+        keep = false
+    }
     val fill = holdFill(pressed)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier.fillMaxWidth().testTag("bottom:hold")
-                .holdToConfirm(true, onPressed = { pressed = it; if (it) keep = false }, onHeld = { tap(target) }, onTooShort = { keep = true })
+                .holdToConfirm(true, onPressed = { pressed = it; if (it) keep = false }, onHeld = { tap(target) }, onTooShort = { brushes++ })
                 .drawWithContent {
                     drawContent()
                     drawRect(Color(0x47000000), size = Size(size.width * fill(), size.height))

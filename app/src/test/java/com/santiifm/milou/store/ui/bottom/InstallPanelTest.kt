@@ -22,6 +22,7 @@ import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.StoreFixtures
@@ -31,6 +32,7 @@ import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
+import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -164,6 +166,53 @@ class InstallPanelTest {
         hold.performTouchInput { up() }
         rule.mainClock.advanceTimeBy(50)
         assertEquals(listOf<StoreInput>(StoreInput.Tap(TapTarget.Get(StoreItem.OfGame(ff7).id))), sent.filter { it is StoreInput.Tap && it.target is TapTarget.Get })
+    }
+
+    private fun brush() {
+        val hold = rule.onNodeWithTag("bottom:hold")
+        hold.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(200)
+        hold.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(50)
+    }
+
+    @Test
+    fun `Keep holding goes after a moment`() {
+        show(page(ff7, ff7Versions))
+        rule.mainClock.autoAdvance = false
+        brush()
+        rule.onNodeWithText("Keep holding").assertExists()
+        rule.mainClock.advanceTimeBy(KEEP_HOLDING_MS)
+        rule.onAllNodesWithText("Keep holding").assertCountEquals(0)
+        rule.onNodeWithText("Hold to get").assertExists()
+    }
+
+    @Test
+    fun `the pad moving to another game takes Keep holding away`() {
+        show(StoreFixtures.loaded())
+        rule.mainClock.autoAdvance = false
+        brush()
+        rule.onNodeWithText("Keep holding").assertExists()
+        val before = StoreReducer.current(state)
+        state = StoreReducer.reduce(state, StoreInput.Press(Button.RIGHT)).state
+        assertTrue("the cursor moved", StoreReducer.current(state) != before)
+        rule.mainClock.advanceTimeBy(50)
+        rule.onAllNodesWithText("Keep holding").assertCountEquals(0)
+        rule.onNodeWithText("Hold to get").assertExists()
+    }
+
+    @Test
+    fun `a hold under way when the pad moves to another game gets neither`() {
+        show(StoreFixtures.loaded())
+        rule.mainClock.autoAdvance = false
+        val hold = rule.onNodeWithTag("bottom:hold")
+        hold.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(300)
+        state = StoreReducer.reduce(state, StoreInput.Press(Button.RIGHT)).state
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithTag("bottom:hold").performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(50)
+        assertTrue("a hold sent ${sent.toList()}", sent.none { it is StoreInput.Tap && it.target is TapTarget.Get })
     }
 
     @Test
