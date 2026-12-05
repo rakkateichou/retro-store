@@ -120,6 +120,8 @@ applied by one line at the end of `app/build.gradle.kts`.
   SHA-256; otherwise it is deleted and the download fails without retrying. Unfinished files wait in
   `cache/http_data/<link>/` while their download is in the list, and go when it is installed or removed. With library
   mode off, HTTP downloads go straight into the download folder and start again each time, as upstream's do.
+  The "Limit download speed" setting is one budget the running HTTP downloads share (`HttpSpeedBudget`, slots taken
+  in turn), and a change applies at once; torrents keep libtorrent's own session limit.
 - **Consoles reach existing installs** (`store/boot/CatalogBootstrap.kt`). The fork's consoles go in its own
   `assets/consoles_r.json` (same format as upstream's `consoles.json`, which the fork never edits; a console in both
   is the fork's). At every start, bundled consoles the database has never had are added and scraped, and a first
