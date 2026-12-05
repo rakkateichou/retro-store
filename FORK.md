@@ -271,7 +271,8 @@ launcher entry yet, and the old screens are unchanged.
   lambda; it never takes the focus). It shows the game under the cursor (the turntable's place, size, versions,
   languages, where it installs or is), the install panel on a game's page (the versions, a tap selects one; `+N other
   files`; achievements; no screenshots or title screens, those are the top screen's), the keyboard on Search (its taps
-  type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page. Get and
+  type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page (where
+  the library puts its games, the folder the owner mapped it to if they did; nothing for the PS Vita). Get and
   Cancel there act after a 600 ms hold; a shorter touch says to keep holding.
 
 ### Retro Store music (in progress)

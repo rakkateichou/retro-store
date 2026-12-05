@@ -55,6 +55,8 @@ data class StoreConsole(
     /** "PSP". */
     val shortName: String,
     val gameCount: Int,
+    /** Milou r: where its games go, as the library maps it ("ROMs/psp"); null when its emulator installs them. */
+    val installsTo: String? = null,
 )
 
 enum class ShelfKind { FEATURED, CONSOLE, ACHIEVEMENTS, LIBRARY }

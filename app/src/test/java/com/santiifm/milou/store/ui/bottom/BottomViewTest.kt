@@ -6,6 +6,7 @@ import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Button
@@ -25,6 +26,8 @@ import org.junit.Test
 class BottomViewTest {
     private val ff7 = StoreFixtures.game(StoreFixtures.PSX, "Final Fantasy VII", size = CatalogFixtures.FF7_USA_SIZE)
     private val ff7Versions = VersionGrouper.group(CatalogFixtures.FF7.map { (n, s, src) -> CatalogFixtures.file(n, s, src) })
+
+    private val VITA = "sony_playstation_vita"
 
     private fun press(s: StoreState, vararg buttons: Button) = buttons.fold(s) { acc, b -> StoreReducer.reduce(acc, StoreInput.Press(b)).state }
 
@@ -89,6 +92,24 @@ class BottomViewTest {
         s = press(s, Button.X)
         assertEquals("ROMs/psx/Final Fantasy VIII (Japan)", panel(s).installsTo)
         assertEquals("ROMs/psx/FF8 JP.m3u", panel(s).installedIn)
+    }
+
+    @Test
+    fun `a console's page says where its games go, as the library maps it`() {
+        val consoles = listOf(
+            StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 12, installsTo = "Emulation/roms/my psp"),
+            StoreConsole(VITA, "PlayStation Vita", "VITA", 3, installsTo = null),
+        )
+        fun panel(consoleId: String, loaded: Boolean): ConsolePanelModel {
+            val s = StoreReducer.reduce(
+                StoreState(),
+                StoreInput.CatalogLoaded(emptyList(), emptyList(), if (loaded) consoles else emptyList(), emptyList(), emptyList()),
+            ).state.copy(stack = listOf(Page.ConsolePage(consoleId)))
+            return (BottomView.of(s) as BottomView.Console).console
+        }
+        assertEquals("Emulation/roms/my psp", panel(StoreFixtures.PSP, loaded = true).folder)
+        assertNull("its emulator installs them", panel(VITA, loaded = true).folder)
+        assertEquals("a guess until the consoles are loaded", "ROMs/psp", panel(StoreFixtures.PSP, loaded = false).folder)
     }
 
     @Test

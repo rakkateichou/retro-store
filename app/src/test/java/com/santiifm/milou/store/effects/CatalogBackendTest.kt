@@ -142,6 +142,23 @@ class CatalogBackendTest {
         }
     }
 
+    @Test
+    fun `each console says where its games go, as the library maps it`() = runBlocking {
+        kit.consoles(VITA, PACKS)
+        storeGames(PSP, "LocoRoco")
+        storeGames(SNES, "Chrono Trigger")
+        storeGames(VITA, "Gravity Rush")
+        storeGames(PACKS, "Pack")
+        kit.settings.setPlatformOverride(PSP, "my psp")
+        kit.locator.forget()
+        val folders = backend.consoles().associate { it.id to it.installsTo }
+        assertEquals(
+            "the owner's folder, the platform's, none for the emulator's own, the download folder without a platform",
+            mapOf(PSP to "ROMs/my psp", SNES to "ROMs/snes", VITA to null, PACKS to kit.locator.fallbackDir(PACKS).invariantSeparatorsPath),
+            folders,
+        )
+    }
+
     private fun key(consoleId: String, titleKey: String) = GameKey(consoleId, titleKey)
 
     private suspend fun storeGames(consoleId: String, vararg titles: String) {
@@ -167,5 +184,7 @@ class CatalogBackendTest {
         const val SNES = "nintendo_super_nintendo_entertainment_system"
         const val DS = "nintendo_nintendo_ds"
         const val PSX = "sony_playstation"
+        const val VITA = "sony_playstation_vita"
+        const val PACKS = "x_proper_romsets"
     }
 }

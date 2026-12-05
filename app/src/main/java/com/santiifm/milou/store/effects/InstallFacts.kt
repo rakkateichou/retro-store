@@ -4,6 +4,7 @@ import com.santiifm.milou.core.install.DiscLayout
 import com.santiifm.milou.core.install.DiskView
 import com.santiifm.milou.core.install.FileKind
 import com.santiifm.milou.core.install.InstallPlanner
+import com.santiifm.milou.core.platform.ArchivePolicy
 import com.santiifm.milou.data.library.DiskFileOps
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.local.dao.ConsoleDao
@@ -48,6 +49,18 @@ class InstallFacts internal constructor(
         return GameVersions(versions.versions.map { it.marked() }, versions.others.map { it.marked() })
     }
 
+    /**
+     * Where a console's games go, as the library maps it (the owner's folder for the console, if they chose one): its
+     * platform's folder, or for a console without one its download folder; null when its emulator installs them.
+     */
+    suspend fun consoleFolder(consoleId: String): String? {
+        val root = locator.root()
+        val base = root.parentFile ?: root
+        val platform = locator.platformFor(consoleId) ?: return relative(base, fallbackOf(consoleId))
+        if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return null
+        return relative(base, File(root, platform.id))
+    }
+
     /** Where each version installs, and where the library has the versions it has whole. */
     suspend fun of(consoleId: String, versions: GameVersions): GameFacts {
         val root = locator.root()
@@ -55,9 +68,7 @@ class InstallFacts internal constructor(
         val platform = locator.platformFor(consoleId)
         val layout = runCatching { DiscLayout.valueOf(settings.discLayout.first()) }.getOrDefault(DiscLayout.SUBFOLDER)
         // A console without a library folder: its files go to the download folder (rom packs and the like).
-        val unmapped = if (platform == null) {
-            relative(base, locator.fallbackDir(consoleDao.getConsoleById(consoleId)?.name ?: consoleId))
-        } else null
+        val unmapped = if (platform == null) relative(base, fallbackOf(consoleId)) else null
         fun installsTo(v: Version?): String? {
             platform ?: return unmapped
             val first = v?.discs?.firstOrNull() ?: return relative(base, File(root, platform.id))
@@ -70,6 +81,9 @@ class InstallFacts internal constructor(
             installsToOf = all.mapNotNull { v -> installsTo(v)?.let { v.key to it } }.toMap(),
         )
     }
+
+    private suspend fun fallbackOf(consoleId: String): File =
+        locator.fallbackDir(consoleDao.getConsoleById(consoleId)?.name ?: consoleId)
 
     /** What the library has of a game: where each version it has whole is, and the discs it has. */
     private class Owned(

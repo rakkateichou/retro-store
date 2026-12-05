@@ -216,7 +216,9 @@ data class ConsolePanelModel(
                 consoleId = page.consoleId,
                 name = console?.name ?: ObjectFormat.displayName(page.consoleId),
                 count = console?.gameCount ?: 0,
-                folder = ObjectFormat.folder(page.consoleId)?.let { "ROMs/$it" },
+                // The library's own folder for it once the consoles are loaded (the owner may have chosen another).
+                folder = if (console != null) console.installsTo
+                else ObjectFormat.folder(page.consoleId)?.let { "ROMs/$it" },
                 game = item?.let { DetailsModel.of(data, it) },
             )
         }

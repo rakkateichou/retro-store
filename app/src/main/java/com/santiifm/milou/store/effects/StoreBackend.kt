@@ -98,7 +98,9 @@ class CatalogBackend @Inject constructor(
 
     override suspend fun shelves(featured: List<GameKey>): List<Shelf> = catalog.shelves(featured)
 
-    override suspend fun consoles(): List<StoreConsole> = catalog.consoles()
+    /** The consoles, each with where its games go as the library maps it. */
+    override suspend fun consoles(): List<StoreConsole> =
+        catalog.consoles().map { it.copy(installsTo = installs.consoleFolder(it.id)) }
 
     override suspend fun library(): List<Game> = catalog.library()
 
