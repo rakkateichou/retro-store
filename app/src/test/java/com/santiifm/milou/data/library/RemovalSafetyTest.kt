@@ -298,6 +298,58 @@ class RemovalSafetyTest {
         assertFalse("library mode off: the download folder's file is the caller's", runBlocking { kit.remover.removeInstall(game) })
     }
 
+    @Test
+    fun `a save that came in the game's archive stays when the game goes`() {
+        kit.consoles(GBA)
+        val game = kit.catalog(GBA, "Game (USA).zip")
+        kit.install(game, kit.zip("Game (USA).zip", "Game (USA).gba" to 32, "Game (USA).sav" to 8))
+        val save = File(kit.roms, "gba/Game (USA)/Game (USA).sav")
+        save.writeBytes(ByteArray(128) { 9 }) // the owner's progress
+
+        val plan = kit.plan(kit.titleOf(game))
+
+        assertEquals(listOf("gba/Game (USA)/Game (USA).gba"), kit.rels(plan.delete.map { it.path }))
+        assertEquals(KeepReason.SAVE_OR_STATE, plan.keep.single { it.path == save.path }.why)
+        assertTrue(kit.remove(plan) is RemovalResult.Removed)
+        assertEquals(128L, save.length())
+        assertFalse(there("gba/Game (USA)/Game (USA).gba"))
+    }
+
+    @Test
+    fun `an install never writes over a save the owner has, though its archive has one of that name`() {
+        kit.consoles(GBA)
+        val game = kit.catalog(GBA, "Game (USA).zip")
+        val save = kit.file("gba/Game (USA)/Game (USA).sav", 128)
+
+        kit.install(game, kit.zip("Game (USA).zip", "Game (USA).gba" to 32, "Game (USA).sav" to 8))
+
+        assertEquals(128L, save.length())
+        assertTrue(save.readBytes().all { it == 7.toByte() })
+        assertTrue(there("gba/Game (USA)/Game (USA).gba"))
+    }
+
+    @Test
+    fun `a console in a folder without an extension list - only the catalog's kind of file goes, never its saves`() {
+        kit.consoles(LYNX)
+        runBlocking { kit.settings.setPlatformOverride(LYNX, "lynx") }
+        kit.locator.forget()
+        val game = kit.catalog(LYNX, "Game (USA).lnx")
+        kit.file("lynx/Game (USA).lnx", 64)
+        kit.file("lynx/Game (USA).eep", 8) // Handy's EEPROM save
+        kit.file("lynx/Game (USA).xyz", 8) // some emulator's file of a kind nobody listed
+        kit.scan(LYNX)
+
+        val plan = kit.plan(kit.titleOf(game))
+
+        assertEquals(listOf("lynx/Game (USA).lnx"), kit.rels(plan.delete.map { it.path }))
+        assertEquals(KeepReason.SAVE_OR_STATE, plan.keep.single { it.path.endsWith(".eep") }.why)
+        assertEquals(KeepReason.NOT_A_ROM, plan.keep.single { it.path.endsWith(".xyz") }.why)
+        assertTrue(kit.remove(plan) is RemovalResult.Removed)
+        assertTrue(there("lynx/Game (USA).eep"))
+        assertTrue(there("lynx/Game (USA).xyz"))
+        assertFalse(there("lynx/Game (USA).lnx"))
+    }
+
     private fun item(file: DownloadableFileEntity, status: DownloadStatus) = DownloadItemModel(
         file.name, file.fileName, downloadSpeed = 0f, progress = 0f, fileSize = file.fileSize, status = status,
         consoleId = file.consoleId, source = file.contentType,
@@ -306,5 +358,6 @@ class RemovalSafetyTest {
     private companion object {
         const val GBA = "nintendo_gameboy_advance"
         const val PSX = "sony_playstation"
+        const val LYNX = "atari_lynx"
     }
 }

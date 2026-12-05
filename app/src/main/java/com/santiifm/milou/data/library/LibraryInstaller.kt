@@ -6,6 +6,7 @@ import com.santiifm.milou.core.install.DiscSearch
 import com.santiifm.milou.core.install.FileKind
 import com.santiifm.milou.core.install.InstallPlan
 import com.santiifm.milou.core.install.InstallPlanner
+import com.santiifm.milou.core.library.RomExtensions
 import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.core.platform.ArchivePolicy
 import com.santiifm.milou.core.platform.Platform
@@ -185,10 +186,12 @@ class LibraryInstaller internal constructor(
         targets.forEach { existed[it.file.absolutePath] = fs.exists(it.file) }
         val gameFolder = gameFolderOf(targets.first().file, root, platform, plan)
         val folderCreated = gameFolder != null && !fs.exists(gameFolder)
-        // A BIOS file the library has at that size already stays as it is: it is likely the owner's own dump.
+        // A BIOS file the library has at that size already stays as it is: it is likely the owner's own dump. So does a
+        // save the owner has, though the archive brings one of that name: it holds their progress.
         val bios = File(root, InstallPlanner.BIOS_FOLDER)
         val (skipped, toWrite) = targets.partition {
-            it.file.parentFile == bios && existed.getValue(it.file.absolutePath) && fs.size(it.file) == it.size
+            existed.getValue(it.file.absolutePath) &&
+                (RomExtensions.isSaveOrState(it.file.name) || it.file.parentFile == bios && fs.size(it.file) == it.size)
         }
 
         val written = ArrayList<File>()
@@ -201,7 +204,7 @@ class LibraryInstaller internal constructor(
                 written += toWrite.single().file
             }
         }
-        if (skipped.isNotEmpty()) Log.i(TAG, "Already in the library at the same size: ${skipped.map { it.file.name }}")
+        if (skipped.isNotEmpty()) Log.i(TAG, "Already in the library, left as it is: ${skipped.map { it.file.name }}")
         val placed = (skipped + toWrite).map { it.file }.toMutableList()
 
         // Multi-disc games: (re)write the playlist that lists every disc installed so far.

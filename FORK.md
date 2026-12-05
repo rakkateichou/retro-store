@@ -81,7 +81,8 @@ applied by one line at the end of `app/build.gradle.kts`.
 - **Removing games** (Details > "Remove from library", `data/library/LibraryRemover.kt`, planned by
   `core/install/RemovalPlanner.kt`): the whole game, every version and disc in the library, including copies put in
   by hand, ROM files only (the platform's ROM extensions, directly in the platform folder or in one game folder; a
-  game folder named like the game also loses the files its .cue names and dump junk). Saves and states always stay.
+  game folder named like the game also loses the files its .cue names and dump junk). Saves and states always stay,
+  also one that came in a game's archive (and an install never writes over a save the owner has).
   The confirmation shows what goes and what stays before anything happens. Never touched: files that were there
   before an install, files another install claims, anything outside the platform folders (or the rom pack folder),
   `bios/` (only a BIOS item's own removal), folders unless empty, symbolic links, playlists no install wrote. The
@@ -97,7 +98,9 @@ applied by one line at the end of `app/build.gradle.kts`.
   files count: the platform's ROM extensions as ES-DE lists them for Android, plus `.m3u` (`core/library/RomExtensions.kt`),
   and a folder only when it holds one. Saves, save states, cheats and patches never count, so the emulators' files in
   the ROM folders (Azahar's `n3ds/nand`, PPSSPP's `psp/PSP`, a melonDS `.ml1` next to its game) no longer keep a game
-  "In library". A console mapped to a folder ES-DE doesn't know takes any file that isn't a save or plainly not a game.
+  "In library". A console mapped to a folder without a list (another of ES-DE's, `lynx`, or one of the owner's own)
+  takes any file that isn't a save or plainly not a game; removing a game there takes only the catalog's kinds of
+  file (and what its .cue, .gdi or .m3u names), never its other files.
 - The download queue is kept in the database: queued and interrupted downloads resume after a restart, in their
   order. A download waiting for its turn is queued, with its place in line, and the badge counts only the running
   ones; the "concurrent downloads" setting applies to waiting downloads too (`data/service/DownloadQueue.kt`).

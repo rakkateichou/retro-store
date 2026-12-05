@@ -39,6 +39,8 @@ class RomExtensionsTest {
             "Game.sav", "Game.SRM", "Game.ml1", "Game.ml9", "Game.ss0", "Game.ss9", "Game.state", "Game.state3",
             "Game.state.auto", "Game.dsv", "Game.dss", "Game.sps", "0004.01.cst", "ULUS10080_1.00_0.ppst", "Game.mcr",
             "Game.mcd", "Game.mc", "Game.gci", "Game.cht", "Game.ips", "Game.bps", "Game.ups", "Game.xdelta",
+            // Cartridge saves of the consoles beyond the list (N64, Lynx, GB, Sega CD, arcade...).
+            "Game.eep", "Game.sra", "Game.fla", "Game.mpk", "Game.rtc", "Game.nv", "Game.hi", "Game.brm", "Game.bkr",
         )) {
             assertTrue(name, RomExtensions.isSaveOrState(name))
             assertFalse(name, RomExtensions.isRom("my roms", name))

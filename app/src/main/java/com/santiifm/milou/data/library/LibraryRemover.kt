@@ -18,6 +18,7 @@ import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
+import com.santiifm.milou.data.local.entity.leafName
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus
 import com.santiifm.milou.data.service.DownloadKey
@@ -28,6 +29,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -286,6 +288,10 @@ class LibraryRemover internal constructor(
                 .map { QueuedDownload(it.consoleId, it.fileName, it.source) },
             installing = listed.any { it.status == DownloadStatus.UNZIPPING || it.status == DownloadStatus.COPYING },
             access = locator.hasAllFilesAccess(),
+            titleExtensions = when (scope) {
+                is RemovalScope.Local -> listOf(scope.path).filterNot { fs.isDirectory(File(it)) }
+                else -> catalog.map { it.leafName }
+            }.mapNotNullTo(HashSet()) { name -> name.substringAfterLast('.', "").lowercase(Locale.ROOT).takeIf { it.isNotEmpty() } },
         )
     }
 

@@ -12,9 +12,10 @@ import java.util.Locale
  * save state, cheat or patch never counts ([isSaveOrState] wins).
  *
  * The extensions are ES-DE's for Android (`resources/systems/android/es_systems.xml`, the ES-DE project), by ES-DE
- * platform folder, plus `.m3u` everywhere and the `.dpt` stubs Cocoon launches Vita3K games from. A folder ES-DE
- * doesn't know (a console mapped to a folder of the owner's own) takes any file that isn't a save or plainly not a game
- * ([NOT_GAMES]).
+ * platform folder, plus `.m3u` everywhere and the `.dpt` stubs Cocoon launches Vita3K games from. Only the app's own
+ * platforms are listed: a folder without a list (one of ES-DE's many others a console is mapped to, `lynx`, `3do`, or
+ * a folder of the owner's own) takes any file that isn't a save or plainly not a game ([NOT_GAMES]), so a removal
+ * there takes only the catalog's kinds of file (RemovalInput.titleExtensions).
  */
 object RomExtensions {
     /** ES-DE's extensions for Android, by platform folder, in lower case without the dot. */
@@ -54,16 +55,18 @@ object RomExtensions {
     /**
      * Saves, save states, memory cards, cheats and soft patches, as emulators name them after the game: `.sav .srm`,
      * melonDS `.ml1`-`.ml9`, mGBA `.ss0`-`.ss9`, RetroArch `.state`, `.state1`, `.state.auto`, DeSmuME `.dsv .dss`,
-     * `.sps`, Azahar `.cst`, PPSSPP `.ppst`, memory cards `.mcr .mcd .mc .gci`, `.cht`, `.ips .bps .ups .xdelta`.
+     * `.sps`, Azahar `.cst`, PPSSPP `.ppst`, memory cards `.mcr .mcd .mc .gci`, `.cht`, `.ips .bps .ups .xdelta`; and
+     * the cartridge saves of consoles beyond the lists: `.eep .sra .fla .mpk` (N64, Lynx), `.rtc` (Game Boy clocks),
+     * `.brm .bkr` (Sega CD, Genesis), MAME's `.nv .hi`.
      */
     private val SAVE_OR_STATE = Regex(
-        """\.(sav|srm|ml[1-9]|ss[0-9]|state\w*|state\.auto|dsv|dss|sps|cst|ppst|mcr|mcd|mc|gci|cht|ips|bps|ups|xdelta)$"""
+        """\.(sav|srm|ml[1-9]|ss[0-9]|state\w*|state\.auto|dsv|dss|sps|cst|ppst|mcr|mcd|mc|gci|cht|ips|bps|ups|xdelta|eep|sra|fla|mpk|rtc|brm|bkr|nv|hi)$"""
     )
 
-    /** In a folder ES-DE doesn't know: files that are plainly not games (what the scanner used to skip, but saves). */
+    /** In a folder without a list: files that are plainly not games (what the scanner used to skip, but saves). */
     private val NOT_GAMES = setOf("txt", "nfo", "xml", "png", "jpg", "jpeg", "webp", "cfg", "ini", "tmp", "log")
 
-    /** The ROM extensions of an ES-DE platform folder, or null when ES-DE has no such platform. */
+    /** The ROM extensions of an ES-DE platform folder, or null when it isn't one of the listed ones. */
     fun of(platformId: String): Set<String>? = BY_PLATFORM[platformId.lowercase(Locale.ROOT)]
 
     /** A save, save state, memory card, cheat or patch: never a game, and never deleted with one. */

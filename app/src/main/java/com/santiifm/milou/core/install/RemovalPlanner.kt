@@ -116,6 +116,13 @@ data class RemovalInput(
     val cancels: List<QueuedDownload> = emptyList(),
     val installing: Boolean = false,
     val access: Boolean = true,
+    /**
+     * The kinds of file (extensions, lower case) the scope's game comes as: its catalog files', or a game put in by
+     * hand's own. In a platform folder without an extension list ([RomExtensions.of]) a copy put in by hand counts as
+     * the game only in one of these kinds (or as what its .cue, .gdi or .m3u names): any other file there may be an
+     * emulator's save of a kind nobody listed.
+     */
+    val titleExtensions: Set<String> = emptySet(),
 )
 
 /**
@@ -164,9 +171,10 @@ data class RemovalPlan(
 
 /**
  * Milou r: plans a removal (pure Kotlin over [DiskView]). The rules (research `removal`, sections 3 and 7):
- * - An install's recorded files go, unless another install claims one, it was there before the install, or a guard
- *   refuses it: it must be a file (not a folder, not a symbolic link) inside a platform folder of the library root (now
- *   or at install time), `bios/` only for the BIOS item itself, a rom pack only in `Download/Milou/<console>/`.
+ * - An install's recorded files go, unless another install claims one, it was there before the install, it is a save
+ *   (one an archive brought along holds the owner's progress by now), or a guard refuses it: it must be a file (not a
+ *   folder, not a symbolic link) inside a platform folder of the library root (now or at install time), `bios/` only
+ *   for the BIOS item itself, a rom pack only in `Download/Milou/<console>/`.
  * - Copies put in by hand: ROM files of the platform only (its ES-DE extensions; saves and states never), directly in
  *   the platform folder or in one game folder; in a game folder named like the game, also the files its .cue/.gdi/.m3u
  *   name and dump junk (readme, .nfo, checksums). A game the catalog doesn't have: its ROM files only. A playlist only
@@ -178,6 +186,9 @@ data class RemovalPlan(
 object RemovalPlanner {
     /** Dump junk that goes with a game's folder put in by hand. */
     private val JUNK = setOf("txt", "nfo", "diz", "html", "htm", "url", "sfv", "md5", "sha1")
+
+    /** What names a game's files: what it names goes with it. */
+    private val DESCRIPTORS = setOf("cue", "gdi", "m3u")
 
     /** Where a multi-disc game's playlist is: `<platform>/<Game>.m3u`. */
     fun playlistOf(root: File, platform: Platform, discFileName: String): File =
@@ -205,6 +216,7 @@ object RemovalPlanner {
                     }
                     when {
                         f.preexisting -> keep(f.path, KeepReason.PREEXISTING)
+                        RomExtensions.isSaveOrState(File(f.path).name) -> keep(f.path, KeepReason.SAVE_OR_STATE)
                         key in input.claimedElsewhere -> keep(f.path, KeepReason.SHARED)
                         else -> {
                             val refused = guard.refuse(File(f.path), f.kind, install.root)
@@ -311,7 +323,13 @@ object RemovalPlanner {
             folders += dir.path
         }
 
-        fun isRom(name: String) = platformId != null && RomExtensions.isRom(platformId, name)
+        /** A ROM file of the platform: of its ES-DE kinds, or (a folder without a list) of the game's own kinds. */
+        fun isRom(name: String): Boolean {
+            val id = platformId ?: return false
+            if (!RomExtensions.isRom(id, name)) return false
+            if (RomExtensions.of(id) != null) return true
+            return name.substringAfterLast('.', "").lowercase(Locale.ROOT) in input.titleExtensions + DESCRIPTORS
+        }
 
         /** The file names a .cue, .gdi or .m3u names (same folder). */
         fun namedBy(file: File): List<String> {
