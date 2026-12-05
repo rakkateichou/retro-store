@@ -73,11 +73,12 @@ sealed interface RemovalResult {
  * 2. from here on it finishes even if its caller goes (a page closed mid-removal);
  * 3. journals: the installs become REMOVING with only the files that go (copies put in by hand are adopted as
  *    installs of their own);
- * 4. hides each file in place (`.<name>.rs-removing`): a failure renames them back and undoes the journal;
+ * 4. hides each file in place (`.<name>.rs-removing`): a failure renames them back and undoes the journal; once all
+ *    are hidden the journal is HIDDEN;
  * 5. commits: the library entries of the files and folders, and the downloads' saved queue rows, go, and the
  *    screens are told at once ([LibraryScanner.markChanged]), before any rescan;
  * 6. deletes the files, then the folders left empty, rewrites or deletes the playlists;
- * 7. closes the journal: an install goes once its files have; one with leftovers stays REMOVING for [recover].
+ * 7. closes the journal: an install goes once its files have; one with leftovers stays HIDDEN for [recover].
  * Then it tells the frontends, rescans the console and takes the title's downloads off the list.
  */
 @Singleton
@@ -151,27 +152,35 @@ class LibraryRemover internal constructor(
     }
 
     /**
-     * Finishes the removals a crash or a failed delete left (installs still REMOVING): the owner confirmed them, so
-     * their files go. At start, before the library scan.
+     * Finishes the removals a crash or a failed delete left (installs still REMOVING or HIDDEN): the owner confirmed
+     * them, so their files go: a file's hidden copy, or the file itself where hiding never got to it. Once a journal is
+     * HIDDEN a file at the old path is a new one (the owner copied the game back after a removal left something), and
+     * it stays. At start, before the library scan; only with all files access (without it the deletes fail and the
+     * files may look gone: the journals wait for a start that has it).
      */
     suspend fun recover() = withContext(Dispatchers.IO) {
+        if (!locator.hasAllFilesAccess()) {
+            Log.i(TAG, "No all files access: the unfinished removals wait")
+            return@withContext
+        }
         val finished = lock.withLock {
-            val journals = dao.installsIn(InstallEntity.REMOVING)
+            val journals = dao.installsIn(InstallEntity.REMOVING) + dao.installsIn(InstallEntity.HIDDEN)
             for (install in journals) {
+                val hiddenOnly = install.state == InstallEntity.HIDDEN
                 val scope = RemovalScope.Install(install.consoleId, install.fileName)
                 val plan = RemovalPlanner.plan(inputFor(scope, listOf(install), journal = true), fs)
                 dao.deleteEntries(entriesOf(plan.delete.map { it.path }, plan.folders))
                 for (d in plan.delete) {
                     val file = File(d.path)
                     try {
-                        fs.delete(hidden(file))
-                        fs.delete(file)
+                        val hidden = hidden(file)
+                        if (fs.exists(hidden)) fs.delete(hidden) else if (!hiddenOnly) fs.delete(file)
                     } catch (e: IOException) {
                         Log.w(TAG, "Still can't delete ${d.path}: ${e.message}")
                     }
                 }
                 finish(plan, plan.delete.map { it.path })
-                close(install, plan.delete.mapTo(HashSet()) { RemovalPlan.keyOf(it.path) })
+                close(install, plan.delete.mapTo(HashSet()) { RemovalPlan.keyOf(it.path) }, hiddenOnly)
             }
             journals.size
         }
@@ -226,9 +235,10 @@ class LibraryRemover internal constructor(
         }
         val handKeys = handCopied.map(RemovalPlan::keyOf)
 
-        // The playlist of one disc, found by name; and every playlist the installs recorded.
-        val byName = if (scope is RemovalScope.Install && !journal && platform != null && platform.discBased &&
-            RomName.parse(scope.fileName).disc > 0
+        // The playlist of one disc, found by name (a journal's too: a recovery rewrites it); and every playlist the
+        // installs recorded.
+        val byName = if (scope is RemovalScope.Install && !scope.fileName.startsWith(ADOPTED) && platform != null &&
+            platform.discBased && RomName.parse(scope.fileName).disc > 0
         ) RemovalPlanner.playlistOf(root, platform, scope.fileName) else null
         val playlistKeys = recorded.flatMap { r -> r.files.filter { it.kind == FileKind.PLAYLIST }.map { RemovalPlan.keyOf(it.path) } } +
             listOfNotNull(byName?.let { RemovalPlan.keyOf(it.path) })
@@ -239,7 +249,7 @@ class LibraryRemover internal constructor(
         val othersState = if (journal) elsewhere.map { it.consoleId to it.fileName }.distinct()
             .associateWith { (c, f) -> dao.install(c, f)?.state } else emptyMap()
         // A journal's files only stay for installs that keep them; another unfinished removal's claim doesn't count.
-        val claimedElsewhere = elsewhere.filter { !journal || othersState[it.consoleId to it.fileName] != InstallEntity.REMOVING }
+        val claimedElsewhere = elsewhere.filter { !journal || othersState[it.consoleId to it.fileName] !in JOURNALS }
             .mapTo(HashSet()) { it.pathKey }
         val recordedPlaylists = claims.filter { it.pathKey in playlistKeys }.groupBy { it.pathKey }
             .mapValues { (_, c) -> c.any { it.preexisting } }
@@ -322,6 +332,7 @@ class LibraryRemover internal constructor(
                 return RemovalResult.Failed("Couldn't remove ${file.name}: ${e.message ?: e.javaClass.simpleName}")
             }
         }
+        dao.setState(consoleId, journaled.map { it.fileName }, InstallEntity.HIDDEN)
 
         // 5. Commit: gone from the library for every console filed there; the screens show it at once.
         val playlistDeletes = plan.playlists.filterIsInstance<PlaylistChange.Delete>().map { it.path }
@@ -345,7 +356,7 @@ class LibraryRemover internal constructor(
 
         // 7. Close the journal.
         val deleteKeys = plan.delete.mapTo(HashSet()) { RemovalPlan.keyOf(it.path) }
-        journaled.forEach { close(it, deleteKeys) }
+        journaled.forEach { close(it, deleteKeys, hiddenOnly = true) }
         return if (left.isEmpty()) RemovalResult.Removed(plan.present.sumOf { it.size }, plan.present.size)
         else RemovalResult.Partial(left, "Couldn't delete ${left.size} files: $reason")
     }
@@ -405,12 +416,13 @@ class LibraryRemover internal constructor(
 
     /**
      * Ends a journal: the rows of files that are gone go, and so do those of files the removal keeps (not in
-     * [deleteKeys]); the install goes once it has none.
+     * [deleteKeys]); the install goes once it has none. [hiddenOnly]: every file was hidden, so a file is gone once its
+     * hidden copy is (one at the old path is new).
      */
-    private suspend fun close(install: InstallEntity, deleteKeys: Set<String>) {
+    private suspend fun close(install: InstallEntity, deleteKeys: Set<String>, hiddenOnly: Boolean) {
         for (row in dao.installFiles(install.consoleId, install.fileName)) {
             val file = File(row.path)
-            if (row.pathKey !in deleteKeys || (!fs.exists(file) && !fs.exists(hidden(file)))) {
+            if (row.pathKey !in deleteKeys || (!fs.exists(hidden(file)) && (hiddenOnly || !fs.exists(file)))) {
                 dao.deleteInstallFile(row.consoleId, row.fileName, row.pathKey)
             }
         }
@@ -435,6 +447,9 @@ class LibraryRemover internal constructor(
 
         /** The file name of a game put in by hand, adopted into the journal for its removal. */
         const val ADOPTED = "rs-adopted:"
+
+        /** The states of an unfinished removal. */
+        private val JOURNALS = setOf(InstallEntity.REMOVING, InstallEntity.HIDDEN)
 
         const val NO_ACCESS = "No access to all files"
         const val INSTALLING = "It's being installed: remove it once that's done"

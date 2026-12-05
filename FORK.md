@@ -88,8 +88,9 @@ applied by one line at the end of `app/build.gradle.kts`.
   title's queued downloads are cancelled once the removal goes ahead as confirmed (one that moved on to installing
   meanwhile blocks it), and its downloads leave the list. Files are hidden first (`.<name>.rs-removing`), the game
   leaves the library at once, then they are deleted; once started, a removal finishes even if its page closes. A
-  removal a crash or a failed delete left unfinished is finished at the next start, before the library scan.
-  Downloads' "delete file" removes
+  removal a crash or a failed delete left unfinished is finished at the next start with all files access, before the
+  library scan: only the hidden files go (a copy of the game put back meanwhile stays), and a disc's playlist is
+  rewritten. Getting the game again deletes such hidden leftovers at once. Downloads' "delete file" removes
   that one install the same way (a multi-disc game's playlist is rewritten for the discs left). While a download of
   the game installs, it can't be removed. With library mode off, "delete file" still deletes from the download folder.
 - The library is scanned at start and after installs, so games you already have show as "In library". Only game

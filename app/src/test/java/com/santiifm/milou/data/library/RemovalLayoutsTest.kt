@@ -339,7 +339,8 @@ class RemovalLayoutsTest {
         assertGone("nds/WarioWare - D.I.Y. (USA).nds")
         assertThere("nds/WarioWare - D.I.Y. (USA).sav", "nds/WarioWare - D.I.Y. (USA).ml1")
         assertEquals("the adopted journal is closed", emptyList<String>(), runBlocking {
-            kit.db.libraryDao().installsIn("REMOVING").map { it.fileName } + kit.db.libraryDao().allQueue().map { it.fileName }
+            val dao = kit.db.libraryDao()
+            (dao.installsIn("REMOVING") + dao.installsIn("HIDDEN")).map { it.fileName } + dao.allQueue().map { it.fileName }
         })
         assertEquals(emptyList<String>(), kit.entries(NDS))
     }

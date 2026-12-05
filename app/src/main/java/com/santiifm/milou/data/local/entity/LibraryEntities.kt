@@ -34,7 +34,11 @@ data class InstallEntity(
     /** Absolute paths of the files written, one per line. Kept as it was; since v7 [InstallFileEntity] is read. */
     val paths: String,
     val installedAt: Long,
-    /** [INSTALLED], or [REMOVING] while a removal deletes its files (the removal's journal). Since v7. */
+    /**
+     * [INSTALLED]; or a removal's journal while it deletes the files: [REMOVING], then [HIDDEN] once every file is
+     * hidden (from then on a file at its old path is a new one, a copy put back: only the hidden copies are the
+     * removal's). Since v7.
+     */
     @ColumnInfo(defaultValue = INSTALLED)
     val state: String = INSTALLED,
     /** The library root at install time (absolute); empty for installs from before v7. */
@@ -47,6 +51,7 @@ data class InstallEntity(
     companion object {
         const val INSTALLED = "INSTALLED"
         const val REMOVING = "REMOVING"
+        const val HIDDEN = "HIDDEN"
     }
 }
 

@@ -120,6 +120,10 @@ interface LibraryDao {
         if (files.isNotEmpty()) putInstallFiles(files)
     }
 
+    /** A journal's next state ([InstallEntity.HIDDEN] once its files are all hidden). */
+    @Query("UPDATE installs SET state = :state WHERE consoleId = :consoleId AND fileName IN (:fileNames)")
+    suspend fun setState(consoleId: String, fileNames: List<String>, state: String)
+
     /** Undoes [journal]: the installs and files as they were, and the adopted games' installs gone. */
     @Transaction
     suspend fun unjournal(installs: List<InstallEntity>, files: List<InstallFileEntity>, adopted: List<InstallEntity>) {

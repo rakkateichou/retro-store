@@ -230,7 +230,8 @@ class LibraryInstaller internal constructor(
      * Records [placed] as [file]'s install, replacing an earlier install of it. A file that was there before counts as
      * someone else's ([InstallFileEntity.preexisting]), unless an install recorded it: then it is what that install
      * said (this file's earlier install first). The earlier install's files this one didn't put in place are deleted,
-     * unless another install claims them or they were there before it.
+     * unless another install claims them or they were there before it. An earlier install a removal didn't finish (its
+     * journal: a file it couldn't delete) leaves only its hidden copies, and they go now.
      */
     private suspend fun record(
         file: DownloadableFileEntity, root: File, placed: List<File>, existedBefore: (File) -> Boolean, createdFolder: File?,
@@ -255,10 +256,23 @@ class LibraryInstaller internal constructor(
             InstallFileEntity(file.consoleId, file.fileName, f.absolutePath, key, fs.size(f), kind.name, preexisting)
         }.distinctBy { it.pathKey }
 
+        // The leftovers of a removal of it that didn't finish: its old paths are no longer its own (what is there is
+        // this install's, or a copy the owner put back), and the hidden copies would stay for good once the journal
+        // is replaced.
+        val unfinished = previous != null && previous.state != InstallEntity.INSTALLED
+        if (unfinished) for (old in previousFiles) {
+            val hidden = LibraryRemover.hidden(File(old.path))
+            try {
+                if (fs.exists(hidden)) fs.delete(hidden)
+            } catch (e: IOException) {
+                Log.w(TAG, "Could not delete $hidden, left by a removal: ${e.message}")
+            }
+        }
+
         // A reinstall in another layout: what the earlier install wrote and this one didn't goes.
         val now = rows.mapTo(HashSet()) { it.pathKey }
         for (old in previousFiles) {
-            if (old.pathKey in now || old.preexisting || claims.containsKey(old.pathKey)) continue
+            if (unfinished || old.pathKey in now || old.preexisting || claims.containsKey(old.pathKey)) continue
             val f = File(old.path)
             try {
                 if (!fs.isDirectory(f)) fs.delete(f)

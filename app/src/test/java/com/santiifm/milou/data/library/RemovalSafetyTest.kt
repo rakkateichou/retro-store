@@ -150,7 +150,7 @@ class RemovalSafetyTest {
         val result = kit.remove(kit.titleOf(game))
 
         assertTrue(result.toString(), result is RemovalResult.Partial)
-        assertEquals(InstallEntity.REMOVING, state(game))
+        assertEquals("journaled, and every file hidden", InstallEntity.HIDDEN, state(game))
         assertEquals(listOf("psx/Game (USA)/Game (USA) (Track 2).bin"), kit.recorded(game))
         assertTrue("hidden meanwhile", there("psx/Game (USA)/.Game (USA) (Track 2).bin.rs-removing"))
         assertEquals("gone from the library", emptyList<String>(), kit.entries(PSX))
