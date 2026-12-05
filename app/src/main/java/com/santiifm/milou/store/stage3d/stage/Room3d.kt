@@ -76,9 +76,6 @@ class Room3d(
     /** The room stepping back behind a game page (0: in place, 1: back); set by the page. */
     var stepBack: (Long) -> Float = { 0f }
 
-    /** How dark the room is under a game page's flat layer (FlatStage's dimmed world). */
-    private var pageDim = 0f
-
     private val queue = ArrayDeque<Obj3d>()
     private var draining = false
     private val drain = object : Runnable {
@@ -113,8 +110,6 @@ class Room3d(
     /** Shows [s]: plans it, switches worlds when its world changed, applies what changed. */
     fun show(s: StageScene, now: Long = System.nanoTime()) {
         if (destroyed) return
-        pageDim = if (s.page != null) PAGE_DIM else 0f
-        veil.opacity(pageDim)
         val cur = current
         if (cur != null && cur.key == s.worldKey) {
             cur.apply(planner.plan(s, cur.glideNow(now)), now, instant = false)
@@ -125,7 +120,7 @@ class Room3d(
             leaving?.takeIf { it !== target }?.show(false)
             leaving = null
             switch = null
-            veil.opacity(pageDim)
+            veil.opacity(0f)
             if (cur == null || !mode.fades) {
                 cur?.show(false)
                 target.show(true)
@@ -166,13 +161,13 @@ class Room3d(
             val shows = sw.incomingShows(now)
             cur.show(shows && !cur.covered)
             leaving?.show(!shows)
-            veil.opacity(maxOf(pageDim, sw.veil(now)))
+            veil.opacity(sw.veil(now))
             leaving?.place(sw.swingOut?.matrix(sw.outK(now)) ?: Mat4())
             if (sw.done(now)) {
                 switch = null
                 leaving?.show(false)
                 leaving = null
-                veil.opacity(pageDim)
+                veil.opacity(0f)
             } else moving = true
         }
         val inM = sw?.swingIn?.matrix(sw.inK(now)) ?: Mat4()
@@ -656,8 +651,5 @@ class Room3d(
 
         /** dir-d.css `.d-mo .d-row`: shelves gliding up when one above them goes. */
         const val ROW_MS = 320L
-
-        /** FlatStage's world under a page: at 0.18. */
-        const val PAGE_DIM = 0.82f
     }
 }

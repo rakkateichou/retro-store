@@ -16,6 +16,9 @@ interface Stage {
     @Composable
     fun Content(scene: StageScene, onTap: (TapTarget) -> Unit, modifier: Modifier)
 
+    /** Whether it draws the open game page's object itself: the page's Compose layer then leaves its own out. */
+    val drawsPage: Boolean get() = false
+
     /** Jump instead of gliding. */
     fun setReducedMotion(on: Boolean)
 

@@ -158,6 +158,7 @@ class Quad(
         w = bw / scale
         h = bh / scale
         mi.setParameter("baseColorMap", tex, kit.core.printSampler)
+        tint = PRINT_TINT
         ready = true
         apply()
         kit.prints.trim()
@@ -211,6 +212,9 @@ class Quad(
         kit.engine.destroyMaterialInstance(mi)
     }
 }
+
+/** What a flat print is multiplied by: shown as drawn ([Unfilm]). */
+private val PRINT_TINT = floatArrayOf(Unfilm.GAIN, Unfilm.GAIN, Unfilm.GAIN, 1f)
 
 /** dir-d.css `outline: 3px solid var(--focus); outline-offset: 3px`: four thin quads round a rectangle. */
 class FocusRing(kit: RoomKit, parent: Int, scene: Scene, private val x: Float, private val y: Float, private val w: Float, private val h: Float, z: Float = 0.5f) {

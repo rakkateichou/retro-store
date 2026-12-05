@@ -61,6 +61,15 @@ class PrintLoader(
         }
     }
 
+    /** Any picture (a screenshot) through the image loader, at most [maxPx] long; null when it can't be had. */
+    suspend fun image(url: String, maxPx: Int): Bitmap? = try {
+        PrintShop.loadArt(context, url, maxPx)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+
     fun load(obj: KitObject3d, item: StoreItem, keys: List<PrintKey>) {
         ObjectPrints.load(core, obj, keys) { missing, show ->
             scope.launch {

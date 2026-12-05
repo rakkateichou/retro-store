@@ -242,3 +242,40 @@ object PageMotion {
     /** When the room stops drawing behind the page. */
     fun coverMs(mode: MotionMode): Long = if (mode.fades) StageTimes.COVER_MS else 0L
 }
+
+/**
+ * A value fading between two levels (a CSS `transition` on opacity: the page's backdrop, the room stepping back): from
+ * where it is now to a new target over a duration after a delay, on [ease]; 0 ms jumps.
+ */
+class Fade(initial: Float = 0f) {
+    private var from = initial
+    private var to = initial
+    private var t0 = 0L
+    private var dur = 0L
+    private var delay = 0L
+    private var ease: CubicBezier = Ease.CSS_EASE
+
+    val target: Float get() = to
+
+    fun set(target: Float, nowNanos: Long, durMs: Long, delayMs: Long = 0, easing: CubicBezier = Ease.CSS_EASE) {
+        from = value(nowNanos)
+        to = target
+        t0 = nowNanos
+        dur = durMs * MS
+        delay = if (durMs == 0L) 0L else delayMs * MS
+        ease = easing
+    }
+
+    fun value(nowNanos: Long): Float {
+        val e = max(nowNanos, t0) - t0 - delay
+        if (dur == 0L || e >= dur) return to
+        if (e <= 0) return from
+        return from + (to - from) * ease.at(e.toFloat() / dur)
+    }
+
+    fun running(nowNanos: Long): Boolean = dur != 0L && max(nowNanos, t0) < t0 + delay + dur
+
+    private companion object {
+        const val MS = 1_000_000L
+    }
+}

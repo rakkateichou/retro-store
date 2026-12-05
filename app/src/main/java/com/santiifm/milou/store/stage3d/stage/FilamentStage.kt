@@ -58,6 +58,8 @@ class FilamentStage(
     private var reducedFlag by mutableStateOf(false)
 
 
+    override val drawsPage: Boolean get() = running && !failed
+
     override fun setReducedMotion(on: Boolean) {
         reducedFlag = on
         flat.setReducedMotion(on)
@@ -122,6 +124,7 @@ class FilamentStage(
         private val clock = FrameClock(ChoreographerScheduler())
         private var screen: ScreenRenderer? = null
         private var room: Room3d? = null
+        private var page: PageStage3d? = null
         private var last: Pair<StageScene, MotionMode>? = null
         private var released = false
 
@@ -132,6 +135,7 @@ class FilamentStage(
             val density = context.resources.displayMetrics.density
             val r = Room3d(s, loader, scope, density.coerceAtMost(3f))
             room = r
+            page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f))
             val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
@@ -154,17 +158,20 @@ class FilamentStage(
             val r = room ?: return
             val now = System.nanoTime()
             r.mode = mode
+            page?.mode = mode
             r.show(scene, now)
+            page?.update(scene.page, now)
         }
 
         fun destroy() {
             if (released) return
             released = true
             scope.cancel()
+            page?.destroy()
             room?.destroy()
             screen?.destroy()
             clock.stop()
-            room = null; screen = null
+            page = null; room = null; screen = null
             Store3dCore.release()
         }
 

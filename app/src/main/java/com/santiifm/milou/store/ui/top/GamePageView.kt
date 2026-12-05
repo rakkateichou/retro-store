@@ -56,22 +56,30 @@ private const val MAX_DESCRIPTION_LINES = 6
  * column go back.
  */
 @Composable
-fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit, onMedia: (MediaInput) -> Unit = {}) {
+fun GamePageView(
+    m: GamePageModel,
+    obj: SceneObject?,
+    onTap: (TapTarget) -> Unit,
+    onMedia: (MediaInput) -> Unit = {},
+    showObject: Boolean = true,
+) {
     Box(
         Modifier.fillMaxSize().testTag("page")
             .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) },
     ) {
-        // The game, standing in the page's light.
-        val (w, h) = remember(m.item.id) { SceneLayout.size(m.item.consoleId, SizeMode.PAGE) }
-        val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
-        CoverArt(m.item, Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp), corner = 4.dp)
-        obj?.progress?.let { p ->
-            Box(
-                Modifier.offset(x.dp, (420f - h).dp).size(w.dp, (h * (1f - p)).dp)
-                    .background(androidx.compose.ui.graphics.Color(0xA6000000)),
-            )
+        // The game, standing in the page's light (the 3D stage stands its own object there instead).
+        if (showObject) {
+            val (w, h) = remember(m.item.id) { SceneLayout.size(m.item.consoleId, SizeMode.PAGE) }
+            val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
+            CoverArt(m.item, Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp).testTag("page:object"), corner = 4.dp)
+            obj?.progress?.let { p ->
+                Box(
+                    Modifier.offset(x.dp, (420f - h).dp).size(w.dp, (h * (1f - p)).dp)
+                        .background(androidx.compose.ui.graphics.Color(0xA6000000)),
+                )
+            }
+            Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
         }
-        Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
         // Where B goes back to (the mockup's "B Store").
         Row(
             Modifier.offset(36.dp, 50.dp).height(24.dp).testTag("page:back")

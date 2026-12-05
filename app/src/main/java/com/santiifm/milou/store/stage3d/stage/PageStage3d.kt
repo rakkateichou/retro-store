@@ -1,0 +1,292 @@
+package com.santiifm.milou.store.stage3d.stage
+
+import android.os.Handler
+import android.os.Looper
+import com.google.android.filament.Camera
+import com.google.android.filament.ColorGrading
+import com.google.android.filament.EntityManager
+import com.google.android.filament.ToneMapper
+import com.google.android.filament.View
+import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage.ObjMark
+import com.santiifm.milou.store.stage.SceneLayout
+import com.santiifm.milou.store.stage.SceneObject
+import com.santiifm.milou.store.stage.SizeMode
+import com.santiifm.milou.store.stage3d.Animated
+import com.santiifm.milou.store.stage3d.CaseRig
+import com.santiifm.milou.store.stage3d.CssStage
+import com.santiifm.milou.store.stage3d.Ease
+import com.santiifm.milou.store.stage3d.KitObject3d
+import com.santiifm.milou.store.stage3d.Mat4
+import com.santiifm.milou.store.stage3d.ObjLook
+import com.santiifm.milou.store.stage3d.ObjState
+import com.santiifm.milou.store.stage3d.P2
+import com.santiifm.milou.store.stage3d.RigPose
+import com.santiifm.milou.store.stage3d.ScreenRenderer
+import com.santiifm.milou.store.stage3d.StageSet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.min
+
+/**
+ * A game's page on the 3D stage (dir-d.js `pageOpen` / `pageClose`): the game leaves its shelf for the page, where it
+ * opens (a case's lid swings and its medium lifts; a cartridge lifts and turns), over a backdrop (a screenshot from the
+ * media index, or the box art tinted, under the page's scrims) while the room steps back; B takes it home the same
+ * way, from wherever it is.
+ *
+ * The page has its own camera (dir-d.css `.d-pstage`: 30 dp right of and 70 dp above where the game stands), so it is
+ * a layer of its own over the room ([ScreenRenderer.addOverlay]) while a page is open. The game there is a copy built
+ * at the page's size with the page's prints, laid exactly over the shelf object at the start ([PageLayout.fit]: the
+ * two cameras' difference is an exact shear), which then flies to the page; the shelf object hides meanwhile and shows
+ * again when the copy lands. Reduced motion: no flight, the case opens at once (`Timing.ZERO`), the backdrop still
+ * fades; screenshot mode: the final state at once.
+ */
+class PageStage3d(
+    private val screen: ScreenRenderer,
+    private val room: Room3d,
+    private val loader: PrintLoader,
+    private val shots: ShotSource,
+    private val scope: CoroutineScope,
+    private val scale: Float,
+) : Animated {
+    private val core = screen.core
+    private val engine = core.engine
+    private val tm = engine.transformManager
+    private val kit = room.kit
+    val scene = engine.createScene()
+    private val view = engine.createView()
+    private val cameraEntity = EntityManager.get().create()
+    private val camera: Camera = engine.createCamera(cameraEntity)
+    private val grading = ColorGrading.Builder().toneMapper(ToneMapper.Filmic()).build(engine)
+    private val set = StageSet(screen, scene).light()
+    private val handler = Handler(Looper.getMainLooper())
+
+    var mode = MotionMode.FULL
+
+    private val backdrop = Quad(kit, room.front, room.scene, priority = 7, depthCulling = false)
+    private val bgFade = Fade(0f)
+    private val back = Fade(0f)
+    private var open: Open? = null
+    private var overlaid = false
+    private var destroyed = false
+    private val pose = RigPose()
+
+    /** One open page: the copy, the node it flies on, where it stands, its camera. */
+    private inner class Open(val item: StoreItem, val obj: KitObject3d, val fly: Int, val place: P2, var stage: CssStage) {
+        val id: String get() = item.id
+        val flight = PageFlight()
+        var source: Room3d.Obj3d? = null
+        var closing = false
+        var finishAt = Long.MAX_VALUE
+        var coverAt = Long.MAX_VALUE
+        var finishing = false
+        val placeM = PageLayout.placeMatrix(place)
+        val placeInv = placeM.inverted() ?: Mat4()
+    }
+
+    init {
+        view.scene = scene
+        view.camera = camera
+        view.multiSampleAntiAliasingOptions = View.MultiSampleAntiAliasingOptions().apply { enabled = true; sampleCount = 4 }
+        view.antiAliasing = View.AntiAliasing.NONE
+        view.colorGrading = grading
+        view.setShadowingEnabled(true)
+        screen.add(this)
+        room.stepBack = { now -> back.value(now) }
+    }
+
+    /** The scene's page: [page] open over the room, or none. Called with every scene, never inside a frame. */
+    fun update(page: SceneObject?, now: Long) {
+        if (destroyed) return
+        val o = open
+        when {
+            page == null -> if (o != null && !o.closing) close(o, now)
+            o == null -> start(page, now)
+            o.id != page.id -> { finish(o); start(page, now) }
+            o.closing -> reopen(o, page, now)
+            else -> o.obj.set(openLook(page), now, instant = !mode.motion)
+        }
+        screen.invalidate()
+        screen.requestFrame()
+    }
+
+    private fun openLook(page: SceneObject) =
+        ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED)
+
+    private fun start(page: SceneObject, now: Long) {
+        val item = page.item
+        val format = ObjectFormat.of(item.consoleId)
+        val px = SceneLayout.pxFor(item.consoleId, SizeMode.PAGE)
+        val obj = KitObject3d.make(screen, item.id, item.parts.full, format, px, loader.tonesOf(item))
+        obj.moveTo(scene)
+        val place = PageLayout.place(ShelfPlanner.isCart(item.consoleId), obj.w, obj.h)
+        val st = PageLayout.stage(screen.stage.widthDp, screen.stage.heightDp, place)
+        applyCamera(st)
+        val fly = kit.node(0)
+        tm.setParent(tm.getInstance(obj.root), tm.getInstance(fly))
+        // Its middle where the game stands.
+        obj.placeAt(place.x - obj.w / 2, place.y + obj.h / 2 + 1f, 0f)
+        obj.rig.reduced = PageMotion.rigReduced(mode)
+        loader.attach(obj, item, 1)
+        val o = Open(item, obj, fly, place, st)
+        open = o
+        val src = room.find(item.id)
+        o.source = src
+        val from = src?.obj
+        if (mode.motion && src != null && from != null && !src.hidden) {
+            // The copy starts as the shelf object is now, laid over it.
+            obj.set(src.look.copy(dim = false), now, instant = true)
+            fit(o, from, poseOf(obj, src.look, now), now)?.let {
+                o.flight.snap(it)
+                o.flight.set(Mat4(), now, PageMotion.openMs(mode))
+            }
+        }
+        src?.hide(true)
+        obj.set(openLook(page), now, instant = !mode.motion)
+        kit.setTransform(fly, o.placeM * o.flight.value(now) * o.placeInv)
+        if (!overlaid) { screen.addOverlay(view); overlaid = true }
+        bgFade.set(1f, now, PageMotion.backdropInMs(mode))
+        if (PageMotion.stepBack(mode)) back.set(1f, now, StageTimes.SWING_MS, easing = Ease.SWING) else back.set(0f, now, 0)
+        o.coverAt = now + PageMotion.coverMs(mode) * MS
+        backdrop(o)
+    }
+
+    private fun reopen(o: Open, page: SceneObject, now: Long) {
+        o.closing = false
+        o.finishAt = Long.MAX_VALUE
+        o.finishing = false
+        o.obj.set(openLook(page), now, instant = !mode.motion)
+        o.flight.set(Mat4(), now, PageMotion.openMs(mode))
+        bgFade.set(1f, now, PageMotion.backdropInMs(mode))
+        if (PageMotion.stepBack(mode)) back.set(1f, now, StageTimes.SWING_MS, easing = Ease.SWING)
+        o.coverAt = now + PageMotion.coverMs(mode) * MS
+    }
+
+    private fun close(o: Open, now: Long) {
+        o.closing = true
+        room.cover(false)
+        // Where it lands: the shelf object as it is now (it may have moved, or gone).
+        val src = room.find(o.id)?.takeIf { it.obj != null }
+        if (src !== o.source) { o.source?.hide(false); o.source = src; src?.hide(true) }
+        val land = src?.look?.copy(dim = false) ?: ObjLook(state = ObjState.FOCUS)
+        o.obj.set(land, now, instant = !mode.motion)
+        if (PageMotion.stepBack(mode)) back.set(0f, now, StageTimes.SWING_MS, easing = Ease.SWING) else back.set(0f, now, 0)
+        bgFade.set(0f, now, PageMotion.backdropOutMs(mode), if (mode.fades) StageTimes.PAGE_BG_CLOSE_DELAY_MS else 0)
+        val from = src?.obj
+        val target = if (mode.motion && src != null && from != null) fit(o, from, poseOf(o.obj, land, now), now) else null
+        if (target != null) {
+            o.flight.set(target, now, PageMotion.closeMs(mode), StageTimes.PAGE_BACK_DELAY_MS, PageFlight.CLOSE)
+            o.finishAt = now + PageMotion.finishMs(mode, landing = true) * MS
+        } else {
+            // Nothing to land on, or no motion: it stays and goes once the backdrop has faded.
+            o.finishAt = now + (if (mode.motion) StageTimes.PAGE_LOST_MS else PageMotion.finishMs(mode, landing = false)) * MS
+        }
+    }
+
+    /** The copy's pose (its body in its root's frame) once it has settled in [look]: a rig of its own size, at rest. */
+    private fun poseOf(obj: KitObject3d, look: ObjLook, now: Long): Mat4 {
+        val rig = CaseRig(obj.format, obj.px, obj.mz)
+        rig.set(look, now, instant = true)
+        rig.sample(now, pose)
+        return PageLayout.poseMatrix(pose)
+    }
+
+    /** The flight's end that lays [o]'s copy, posed as [copyPose], over [from] as the room shows it now. */
+    private fun fit(o: Open, from: KitObject3d, copyPose: Mat4, now: Long): Mat4? {
+        from.rig.sample(now, pose)
+        val shelf = room.worldOf(from.root) * PageLayout.poseMatrix(pose)
+        return PageLayout.fit(screen.stage, o.stage, o.place, shelf, from.w / o.obj.w, copyPose)
+    }
+
+    private fun finish(o: Open) {
+        if (open !== o) return
+        open = null
+        o.source?.hide(false)
+        o.obj.destroy()
+        kit.destroyNode(o.fly, null)
+        room.cover(false)
+        if (overlaid) { screen.removeOverlay(view); overlaid = false }
+        screen.invalidate()
+    }
+
+    private fun applyCamera(st: CssStage) {
+        val f = st.frustum()
+        camera.setProjection(Camera.Projection.PERSPECTIVE, f[0], f[1], f[2], f[3], f[4], f[5])
+        val e = st.eye(); val c = st.center(); val u = st.up()
+        camera.lookAt(e.x.toDouble(), e.y.toDouble(), e.z.toDouble(), c.x.toDouble(), c.y.toDouble(), c.z.toDouble(),
+            u.x.toDouble(), u.y.toDouble(), u.z.toDouble())
+        camera.setExposure(16f, 1f / 125f, 100f)
+    }
+
+    /** The backdrop: the game's first screenshot, or its box art tinted; black until it is drawn. */
+    private fun backdrop(o: Open) {
+        val w = screen.stage.widthDp
+        val h = screen.stage.heightDp
+        val k = min(scale, BACKDROP_SCALE)
+        val key = "bg|${o.id}|$w|$h"
+        backdrop.plain(Unfilm.factor(0xFF000000.toInt()))
+        backdrop.place(0f, 0f, -0.01f, w, h)
+        if (backdrop.has(key)) { backdrop.print(key, k) { error("pooled") }; backdrop.place(0f, 0f, -0.01f, w, h); return }
+        scope.launch {
+            val url = try { shots.shots(o.item).firstOrNull() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+            val shot = url?.let { loader.image(it, SHOT_PX) }
+            val art = if (shot == null) loader.art(o.item).await() else null
+            val bmp = withContext(Dispatchers.Default) { UiPrints.backdrop(shot, art, loader.tonesOf(o.item), w, h, k) }
+            if (open !== o || backdrop.has(key)) { bmp.recycle(); return@launch }
+            backdrop.print(key, k) { bmp }
+            backdrop.place(0f, 0f, -0.01f, w, h)
+            screen.invalidate()
+        }
+    }
+
+    override fun advance(frameTimeNanos: Long): Boolean {
+        val now = frameTimeNanos
+        val a = bgFade.value(now)
+        backdrop.opacity(a)
+        var moving = bgFade.running(now) || back.running(now)
+        val o = open ?: return moving
+        val st = screen.stage
+        if (st.widthDp != o.stage.widthDp || st.heightDp != o.stage.heightDp) {
+            // The surface got its size after the page opened (a page restored with the activity).
+            o.stage = PageLayout.stage(st.widthDp, st.heightDp, o.place)
+            applyCamera(o.stage)
+            backdrop.place(0f, 0f, -0.01f, st.widthDp, st.heightDp)
+        }
+        kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
+        if (o.flight.running(now)) moving = true
+        if (!o.closing) {
+            if (now >= o.coverAt && a >= 1f) room.cover(true) else moving = true
+        } else if (now >= o.finishAt) {
+            // Not inside a frame: the copy leaves the screen's list of moving things.
+            if (!o.finishing) { o.finishing = true; handler.post { finish(o) } }
+        } else moving = true
+        return moving
+    }
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        handler.removeCallbacksAndMessages(null)
+        open?.let { finish(it) }
+        screen.remove(this)
+        if (overlaid) screen.removeOverlay(view)
+        room.stepBack = { 0f }
+        backdrop.destroy()
+        set.destroy()
+        engine.destroyView(view)
+        engine.destroyScene(scene)
+        engine.destroyColorGrading(grading)
+        engine.destroyCameraComponent(cameraEntity)
+        EntityManager.get().destroy(cameraEntity)
+    }
+
+    private companion object {
+        const val MS = 1_000_000L
+        const val SHOT_PX = 1024
+        /** The backdrop is a blurred or busy picture under scrims: 1.5 px per dp is plenty. */
+        const val BACKDROP_SCALE = 1.5f
+    }
+}
