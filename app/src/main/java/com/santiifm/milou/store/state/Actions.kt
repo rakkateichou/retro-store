@@ -29,6 +29,6 @@ object Actions {
         val done = dl?.phase == DownloadPhase.DONE && (version == null || dl.name.startsWith(version.key))
         val installed = done || if (version != null) version.inLibrary else item.game?.owned == true
         if (installed) return ActionState.Installed
-        return ActionState.Get(version?.size ?: item.size)
+        return ActionState.Get(version?.sizeToGet ?: item.size)
     }
 }

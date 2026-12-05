@@ -27,10 +27,21 @@ data class Version(
     val size: Long,
     /** RetroAchievements has this version: it comes from the RetroAchievements source, or that source has a twin. */
     val hasAchievements: Boolean,
-    /** A file of the version (or its game folder or playlist) is in the ROM library. Set by the catalog. */
+    /**
+     * The library has the version. The catalog sets it when a file of it (or its game folder or playlist) is there;
+     * the store's backend when every disc is ([com.santiifm.milou.store.effects.InstallFacts]).
+     */
     val inLibrary: Boolean = false,
+    /** Milou r: the discs the library has already, by [CatalogFile.fileName] (the store's backend sets it). */
+    val present: Set<String> = emptySet(),
 ) {
     val discs: List<CatalogFile> get() = files.filterNot { it.isPlaylist }
+
+    /** The discs the library doesn't have: what Get downloads (every disc when it has them all, to get it again). */
+    val toGet: List<CatalogFile> get() = discs.filterNot { it.fileName in present }.ifEmpty { discs }
+
+    /** What Get downloads, summed: [size] unless some discs are in already. */
+    val sizeToGet: Long get() = if (present.isEmpty()) size else toGet.sumOf { it.fileSize }
 }
 
 /** The versions of one game. */

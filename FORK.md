@@ -247,8 +247,9 @@ launcher entry yet, and the old screens are unchanged.
 - A game's page (A on any game): the console's name over the title, the meta line (genre, year, developer, and the
   publisher when someone else, from the media index: the first of its genres), the Achievements chip, Get with the
   selected version's size (or Installed, the progress, the place in line), the description from the media index.
-  X selects the next version. Get downloads every disc of the version; the installer writes the game folder's
-  playlist itself, so a RetroAchievements .m3u is never started (it would queue the discs a second time).
+  X selects the next version. Get downloads every disc of the version the library doesn't have yet (with its size:
+  the last disc of three is one download), or all of them again; the installer writes the game folder's playlist
+  itself, so a RetroAchievements .m3u is never started (it would queue the discs a second time).
 - Installed (`store/effects/InstallFacts.kt`) goes by who put the files there: a version is installed when every
   disc of it is, a disc when its install's game files (`install_files`, not its playlist) are on disk or, for games
   put in by hand, when the library has a file or folder of the disc's name. One disc of three, the playlist of two

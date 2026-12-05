@@ -78,6 +78,8 @@ class InstallFactsTest {
         var (versions, facts) = store(PSX, "Final Fantasy VII")
         assertTrue("its game folder is named like the version", byName(PSX, "Final Fantasy VII"))
         assertFalse("one disc of three", versions.default!!.inLibrary)
+        assertEquals(setOf("Final Fantasy VII (USA) (Disc 1).zip"), versions.default!!.present)
+        assertEquals("Get gets the other two", listOf(2, 3), GetPlan.files(versions, null).map { it.disc })
         assertEquals(emptyMap<String, String>(), facts.installed)
         assertEquals("the rest go to the game's folder", "ROMs/psx/Final Fantasy VII (USA)", facts.installsTo)
 

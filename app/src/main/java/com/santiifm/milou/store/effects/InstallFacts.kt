@@ -38,10 +38,13 @@ class InstallFacts internal constructor(
     @Inject constructor(libraryDao: LibraryDao, consoleDao: ConsoleDao, locator: LibraryLocator, settings: SettingsRepository) :
         this(libraryDao, consoleDao, locator, settings, DiskFileOps)
 
-    /** [versions] with [Version.inLibrary] set when the library has the whole version. */
+    /** [versions] with [Version.inLibrary] set when the library has the whole version, and the discs it has. */
     suspend fun mark(consoleId: String, versions: GameVersions): GameVersions {
-        val whole = placesOf(consoleId, versions).keys
-        fun Version.marked() = copy(inLibrary = key in whole)
+        val owned = owned(consoleId, versions)
+        fun Version.marked() = copy(
+            inLibrary = key in owned.places,
+            present = discs.map { it.fileName }.filterTo(HashSet()) { it in owned.discs },
+        )
         return GameVersions(versions.versions.map { it.marked() }, versions.others.map { it.marked() })
     }
 
@@ -63,16 +66,23 @@ class InstallFacts internal constructor(
         val all = versions.versions + versions.others
         return GameFacts(
             installsTo = installsTo(versions.default),
-            installed = placesOf(consoleId, versions),
+            installed = owned(consoleId, versions).places,
             installsToOf = all.mapNotNull { v -> installsTo(v)?.let { v.key to it } }.toMap(),
         )
     }
 
-    /** Where the library has each version it has whole, by [Version.key]. */
-    private suspend fun placesOf(consoleId: String, versions: GameVersions): Map<String, String> {
+    /** What the library has of a game: where each version it has whole is, and the discs it has. */
+    private class Owned(
+        /** By [Version.key]. */
+        val places: Map<String, String>,
+        /** By [com.santiifm.milou.store.model.CatalogFile.fileName]. */
+        val discs: Set<String>,
+    )
+
+    private suspend fun owned(consoleId: String, versions: GameVersions): Owned {
         val all = versions.versions + versions.others
         val discs = all.flatMap { it.discs }
-        if (discs.isEmpty()) return emptyMap()
+        if (discs.isEmpty()) return Owned(emptyMap(), emptySet())
         val root = locator.root()
         val base = root.parentFile ?: root
 
@@ -94,10 +104,11 @@ class InstallFacts internal constructor(
             .filter { disk.exists(File(it.path)) }
             .groupBy { it.nameKey }
 
+        val present = discs.associate { d -> d.fileName to (gameFiles[d.fileName] ?: entries[d.nameKey]?.map { File(it.path) }) }
         val places = LinkedHashMap<String, String>()
         for (v in all) {
             if (v.discs.isEmpty()) continue
-            val files = v.discs.map { d -> gameFiles[d.fileName] ?: entries[d.nameKey]?.map { File(it.path) } }
+            val files = v.discs.map { present[it.fileName] }
             if (files.any { it.isNullOrEmpty() }) continue
             val tops = files.flatMap { it.orEmpty() }.map { placeOf(base, root, it) }.distinct()
             val playlist = v.discs.firstNotNullOfOrNull { playlists[it.fileName]?.firstOrNull() }
@@ -105,7 +116,7 @@ class InstallFacts internal constructor(
                     ?.let { File(it.path) }
             places[v.key] = tops.singleOrNull() ?: playlist?.let { placeOf(base, root, it) } ?: tops.first()
         }
-        return places
+        return Owned(places, present.filterValues { !it.isNullOrEmpty() }.keys)
     }
 
     companion object {

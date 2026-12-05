@@ -4,7 +4,10 @@ import com.santiifm.milou.store.catalog.CatalogFixtures
 import com.santiifm.milou.store.catalog.VersionGrouper
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.Actions
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
@@ -46,6 +49,21 @@ class GetEffectTest {
         assertEquals(3, backend.started.size)
         assertEquals(usa.map { it.id }, backend.started)
         assertEquals(CatalogFixtures.FF7_USA_SIZE, usa.sumOf { it.fileSize })
+    }
+
+    @Test
+    fun `Get gets the discs the library doesn't have, and says their size`() {
+        val usa = versions.default!!
+        val discs = usa.discs.sortedBy { it.disc }
+        val two = usa.copy(present = setOf(discs[0].fileName, discs[2].fileName))
+        val partly = GameVersions(listOf(two) + versions.versions.drop(1), versions.others)
+        assertEquals(listOf(discs[1]), GetPlan.files(partly, usa.key))
+        val page = StoreState().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ff7))))
+        val s = StoreReducer.reduce(page, StoreInput.VersionsLoaded(ff7.key, partly, null)).state
+        assertEquals(ActionState.Get(discs[1].fileSize), Actions.of(s.data, StoreItem.OfGame(ff7), two))
+
+        val all = usa.copy(present = discs.map { it.fileName }.toSet())
+        assertEquals("all in: Get gets it again", discs, GetPlan.files(GameVersions(listOf(all), emptyList()), usa.key))
     }
 
     @Test
