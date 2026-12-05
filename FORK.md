@@ -256,6 +256,27 @@ launcher entry yet, and the old screens are unchanged.
   type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page. Get and
   Cancel there act after a 600 ms hold; a shorter touch says to keep holding.
 
+### Retro Store music (in progress)
+
+`store/audio/` is the store's background music, for its activity only (the old UI stays silent). Five tracks in
+`assets/music/` (Ogg Opus, 64 kbit/s, -20 LUFS, 9.46 MB, 17:14; credits and licences in `assets/music/CREDITS.txt`)
+play through Media3 ExoPlayer 1.11.1 as game audio: shuffled (each round in a new order, no track back within two of
+its last play), repeated, with the audio focus handled (it ducks under notifications, pauses for a call, and stops
+for good when another app takes the focus), paused when headphones are unplugged, and no media session, notification
+or service. aapt stores the `.ogg` files uncompressed in the APK.
+
+- `StoreMusicHost.attach(activity)` in the activity's onCreate: the music fades in (1.5 s) when the activity starts,
+  unless something else is already playing (then it stays silent until the next start), and fades out (250 ms) and
+  stops when it stops, which gives the focus back. A recreation (moving between the screens) doesn't interrupt it:
+  the music lives in a ViewModel. The screen going off silences it at once. The volume buttons set the media volume.
+- `trailerSound()` (for trailers with sound): the music fades out (400 ms) and comes back 0.8 s after the last
+  trailer ends.
+- Settings in the `milou_r_store` preferences (`store/StorePrefs.kt`): on by default at volume 7 of 10 (the step
+  squared: about -6 dB). Switched off, the player is released.
+
+The release APK grows by 9.5 MB (the music); Media3 adds about 0.9 MB of dex once the store calls the host (R8
+removes it until then).
+
 ### PS Vita (catalog only)
 
 The `psvita` platform (`sony_playstation_vita`, shown as VITA) has its own archive policy, `EMULATOR_INSTALL`: its
