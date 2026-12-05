@@ -10,6 +10,12 @@
             android:configChanges="keyboard|keyboardHidden|navigation"
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+        <!-- The media index probe (store/meta): fetches and imports a console's index and logs what came of it (tag
+             MediaProbe). Started with adb shell am broadcast, extras console and title: see MediaProbeReceiver. -->
+        <receiver
+            android:name="com.santiifm.milou.store.meta.MediaProbeReceiver"
+            android:exported="true" />
     </application>
 
 </manifest>

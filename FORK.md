@@ -135,6 +135,24 @@ applied by one line at the end of `app/build.gradle.kts`.
   console's games after its start-up scrape, after every rescan or refresh in Sources, and at start for any console
   whose catalog changed since (`store_builds` keeps each console's file count, highest file id and grouping rules
   version). The Thor's catalog (60,740 files) makes about 28.5k games.
+- **Media index** (`core/media/`, `store/meta/`, for the Retro Store; no screen uses it yet). The store games' facts
+  and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres, year, developer,
+  publisher, players, overview, a YouTube video, up to six gameplay screenshots, the title screen and a box front.
+  `tools/media-index` (a standalone Gradle build that compiles `core/media/` and `PlatformCatalog.kt` from the app's
+  sources) turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library platform (`PlatformCatalog.LAUNCHBOX`
+  says which LaunchBox platforms each one takes: PSP and PSP Minis are `psp`); `.github/workflows/media-index.yml`
+  runs it every Monday and force-pushes the files and a `manifest.json` as one commit to the `media-data` branch,
+  unless no file changed. In the app, `MediaRepository.ensure(console)` fetches the console's file the first time the
+  store needs it (`files/media-index/`; asked again a week later with its ETag; a failed or wrong fetch keeps the last
+  file), matches its games to the console's store games and imports them into `game_meta`, again whenever the file
+  or the store games change. Titles match by `MediaKey`: the exact normalised name (accents, punctuation, "The" and
+  LaunchBox's "(1990)" don't count), then a loose one (Roman numerals are digits, "Version"/"Edition"/"Disney" and
+  small words don't count); `tools/media-index/overrides.json` pins a title to a LaunchBox id, or to 0 for no match.
+  Images load from LaunchBox's image server. `VideoCheck` asks YouTube's oEmbed endpoint whether a video still plays
+  embedded before it is offered, on a validated network only (`ACCESS_NETWORK_STATE`); dead videos are never offered
+  again. The dev build has a probe: `adb shell "am broadcast -n
+  com.santiifm.milou.dev/com.santiifm.milou.store.meta.MediaProbeReceiver --es console playstation_portable --es title
+  'Ridge Racer'"` fetches and imports the console's file and logs what came of it (tag `MediaProbe`).
 - Box art comes from [libretro-thumbnails](https://github.com/libretro-thumbnails) (no account or key), matched
   against each system's repo index, cached on the device. BIOS and firmware entries keep the plain console tile
   (libretro gives every SNES enhancement chip the same placeholder box).
@@ -201,14 +219,16 @@ turn the turntable.
 
 ### Database
 
-Room version 7. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
+Room version 8. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
 FTS index, so the original app's database carries over. 4→5 keys the download queue by console, file name and source
 (`DownloadQueueKey`): a saved entry gets the source of the catalog file it stands for, GAME when the file has twins.
 5→6 adds the store's tables (`store_games`, `store_game_keys`, `store_builds`) empty; the first start after it builds
 them (`Migration5To6Test`, through the whole chain from the owner's v4 database). 6→7 (`InstallFilesSchema`) splits
 each install's `paths` into `install_files` rows (kind guessed from the path, size read from the disk when needed) and
 gives `installs` the journal state a removal uses, the library root and the game folder the install created
-(`InstallFilesMigrationTest`). Bump `StoreGamesBuilder.RULES` when
+(`InstallFilesMigrationTest`). 7→8 (`store/meta/GameMetaSchema.kt`) adds the media index's tables (`game_meta`,
+`game_meta_imports`, `video_checks`) empty; `MediaRepository` fills a console's rows the first time the store needs
+them (`GameMetaMigrationTest`, also from the owner's v4 database). Bump `StoreGamesBuilder.RULES` when
 `VersionGrouper` changes, and every console is built again.
 
 Room exports each version's schema to `app/schemas/`. The migrations are listed in `data/local/ForkSchema.kt`.
