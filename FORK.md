@@ -217,9 +217,22 @@ with one of every other cartridge at the mixed shelf's sizes. The bottom screen 
 controls. Controller: D-pad left/right selects, A focuses and opens, B closes, X spine, Y steps a download, L1/R1
 turn the turntable.
 
+### PS Vita (catalog only)
+
+The `psvita` platform (`sony_playstation_vita`, shown as VITA) has its own archive policy, `EMULATOR_INSTALL`: its
+games are PKGs that only Vita3K can install, so nothing of it is ever copied or unpacked into `ROMs/psvita`. Until
+Vita3K installs exist, installing a Vita file fails with a message and leaves the library as it was.
+
+A console source whose link ends in `.tsv` is a NoPayStation list (`PSV_GAMES.tsv`). `NpsTsvScrapingService` reads it
+with `NoPayStationTsvParser` (columns by header name; rows without a PKG link or a licence, such as `MISSING` or
+`CART ONLY`, are left out; regions become No-Intro names; ™ and ® go and ": " becomes " - "), so each title is a
+catalog file "<name> (<region>).pkg" like the other consoles'. Each file's title id, content id and zRIF licence go into
+`psn_content`, which a console's rescan clears with its files. zRIFs are never logged and never put in a URL
+(`ZrifNotLoggedTest`). No console in `consoles_r.json` uses such a list yet.
+
 ### Database
 
-Room version 8. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
+Room version 9. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
 FTS index, so the original app's database carries over. 4→5 keys the download queue by console, file name and source
 (`DownloadQueueKey`): a saved entry gets the source of the catalog file it stands for, GAME when the file has twins.
 5→6 adds the store's tables (`store_games`, `store_game_keys`, `store_builds`) empty; the first start after it builds
@@ -228,8 +241,9 @@ each install's `paths` into `install_files` rows (kind guessed from the path, si
 gives `installs` the journal state a removal uses, the library root and the game folder the install created
 (`InstallFilesMigrationTest`). 7→8 (`store/meta/GameMetaSchema.kt`) adds the media index's tables (`game_meta`,
 `game_meta_imports`, `video_checks`) empty; `MediaRepository` fills a console's rows the first time the store needs
-them (`GameMetaMigrationTest`, also from the owner's v4 database). Bump `StoreGamesBuilder.RULES` when
-`VersionGrouper` changes, and every console is built again.
+them (`GameMetaMigrationTest`, also from the owner's v4 database). 8→9 adds `psn_content` (the PS Vita files'
+licences) empty; the next catalog scrape of a Vita console fills it (`PsnContentMigrationTest`). Bump
+`StoreGamesBuilder.RULES` when `VersionGrouper` changes, and every console is built again.
 
 Room exports each version's schema to `app/schemas/`. The migrations are listed in `data/local/ForkSchema.kt`.
 `MigrationHarnessTest` runs them on a database made from the exported v4 schema and on the schema of the Thor's real
