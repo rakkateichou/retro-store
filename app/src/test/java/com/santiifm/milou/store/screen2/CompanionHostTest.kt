@@ -76,7 +76,7 @@ class CompanionHostTest {
 
     private fun begin() {
         controller.create()
-        CompanionHost.install(controller.get(), source, factory)
+        CompanionHost.install(controller.get(), source, open = factory)
         controller.start()
         idle()
     }
@@ -115,6 +115,29 @@ class CompanionHostTest {
         idle()
         assertEquals("a fresh window", 2, opened.size)
         assertEquals(1, live().size)
+    }
+
+    @Test
+    fun `the activity moved to the bottom screen takes the window off it`() {
+        var own = Display.DEFAULT_DISPLAY
+        controller.create()
+        CompanionHost.install(controller.get(), source, ownDisplay = { own }, open = factory)
+        controller.start()
+        idle()
+        assertEquals(listOf(bottom), live().map { it.displayId })
+
+        // The store handles its own configuration changes: a move to the other screen is no relaunch.
+        own = bottom
+        controller.get().onConfigurationChanged(Configuration(controller.get().resources.configuration))
+        idle()
+
+        assertTrue("nothing covers the screen the activity is on now", live().none { it.displayId == bottom })
+        controller.stop()
+        idle()
+        own = Display.DEFAULT_DISPLAY
+        controller.get().onConfigurationChanged(Configuration(controller.get().resources.configuration))
+        idle()
+        assertTrue("stopped, it stays away", live().isEmpty())
     }
 
     @Test
@@ -203,7 +226,7 @@ class CompanionHostTest {
             if (config.orientation == Configuration.ORIENTATION_PORTRAIT) Configuration.ORIENTATION_LANDSCAPE
             else Configuration.ORIENTATION_PORTRAIT
         controller.configurationChange(config) // a new activity, as MainActivity would be
-        CompanionHost.install(controller.get(), source, factory)
+        CompanionHost.install(controller.get(), source, open = factory)
         idle()
         assertTrue(source.hidden.value)
         assertTrue(live().isEmpty())

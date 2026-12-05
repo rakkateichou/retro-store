@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.screen2
 
 import android.content.Context
+import android.content.res.Configuration
 import android.hardware.display.DisplayManager
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -41,6 +43,8 @@ fun hasCompanionDisplay(context: Context): Boolean {
  *   sleep): dismisses it, and Cocoon's bottom screen is back. Finishing (Back out of the app): dismissed at pause,
  *   before the exit animation.
  * - Displays added, removed or changed: re-checked, so the bottom screen turned off or on is followed.
+ * - The activity moved to another screen (an activity that handles its own configuration changes, like the store,
+ *   isn't relaunched for that): re-checked, so the window leaves the screen the activity is on now.
  * - The window is dismissed by the system (its display went away): shown again, a few times at most.
  *
  * [open] shows a window on a display, or returns null when it can't; its second argument is to be called when the
@@ -50,11 +54,16 @@ class CompanionHost internal constructor(
     private val activity: ComponentActivity,
     private val source: CompanionSource,
     private val open: (Display, onSelfDismissed: (CompanionWindow) -> Unit) -> CompanionWindow?,
+    /** The display the activity is on. */
+    private val ownDisplay: () -> Int = { ContextCompat.getDisplayOrDefault(activity).displayId },
 ) : DefaultLifecycleObserver, DisplayManager.DisplayListener {
 
     private val displays = activity.getSystemService(DisplayManager::class.java)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val switch = CompanionSwitch(open = ::openOn, now = SystemClock::uptimeMillis)
+
+    /** A move to another display comes as a configuration change (onMovedToDisplay, then this). */
+    private val onConfigurationChanged = Consumer<Configuration> { refresh() }
 
     /** The window on screen, if any. */
     val window: CompanionWindow? get() = switch.window
@@ -83,6 +92,7 @@ class CompanionHost internal constructor(
         switch.enabled = source.enabled.value
         switch.hidden = source.hidden.value
         displays.registerDisplayListener(this, mainHandler)
+        activity.addOnConfigurationChangedListener(onConfigurationChanged)
         switch.target = target()
         switch.start()
     }
@@ -94,6 +104,7 @@ class CompanionHost internal constructor(
     override fun onStop(owner: LifecycleOwner) {
         source.onBackground(activity.isChangingConfigurations)
         displays.unregisterDisplayListener(this)
+        activity.removeOnConfigurationChangedListener(onConfigurationChanged)
         mainHandler.removeCallbacksAndMessages(null)
         switch.stop()
     }
@@ -114,7 +125,7 @@ class CompanionHost internal constructor(
         switch.update()
     }
 
-    private fun target(): Int? = displays.companionDisplayId(ContextCompat.getDisplayOrDefault(activity).displayId)
+    private fun target(): Int? = displays.companionDisplayId(ownDisplay())
 
     companion object {
         /**
@@ -134,8 +145,9 @@ class CompanionHost internal constructor(
         internal fun install(
             activity: ComponentActivity,
             source: CompanionSource,
+            ownDisplay: () -> Int = { ContextCompat.getDisplayOrDefault(activity).displayId },
             open: (Display, (CompanionWindow) -> Unit) -> CompanionWindow?,
-        ): CompanionHost = CompanionHost(activity, source, open).also { activity.lifecycle.addObserver(it) }
+        ): CompanionHost = CompanionHost(activity, source, open, ownDisplay).also { activity.lifecycle.addObserver(it) }
     }
 }
 
