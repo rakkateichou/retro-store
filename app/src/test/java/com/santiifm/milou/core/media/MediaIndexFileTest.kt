@@ -14,7 +14,7 @@ class MediaIndexFileTest {
     private val loco = MediaRecord(
         id = 7094, name = "LocoRoco", year = 2006, genres = listOf("Platform", "Puzzle"), developer = "Japan Studio",
         publisher = "Sony Computer Entertainment", players = 1, videoId = "pFKpyScxv0k", titleShot = "t.png",
-        shots = listOf("a.png", "b.jpg"), box = "box.jpg", overview = "The blob-like LocoRoco are in trouble!",
+        shots = listOf("a.png", "b.jpg"), box = "box.jpg", overview = "The blob-like LocoRoco are in trouble!", ratings = 40,
     )
     private val bare = MediaRecord(id = 12, name = "Bare")
     private val index = MediaIndexFile(

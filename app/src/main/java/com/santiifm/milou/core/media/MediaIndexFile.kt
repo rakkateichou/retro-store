@@ -21,7 +21,8 @@ import java.util.zip.GZIPOutputStream
  * {"v":1,"platform":"psp","launchbox":["Sony PSP","Sony PSP Minis"],"img":"https://images.launchbox-app.com/",
  *  "keys":{"locoroco":7094},"overrides":{"punch-out!!":219076},
  *  "games":{"7094":{"name":"LocoRoco","y":2006,"g":["Platform"],"d":"Japan Studio","p":"Sony Computer Entertainment",
- *    "n":1,"v":"pFKpyScxv0k","t":"<title screen>.png","s":["<gameplay>.png"],"b":"<box front>.jpg","o":"The blob-like..."}}}
+ *    "n":1,"v":"pFKpyScxv0k","t":"<title screen>.png","s":["<gameplay>.png"],"b":"<box front>.jpg","o":"The blob-like...",
+ *    "r":40}}}
  * ```
  * Images are file names on [imageBase]. Written with sorted keys and games in id order, so the same data gives the
  * same bytes (and the same ETag on raw.githubusercontent.com, so devices get a 304).
@@ -66,6 +67,7 @@ data class MediaIndexFile(
             if (g.shots.isNotEmpty()) w.name("s").beginArray().also { g.shots.forEach { x -> w.value(x) } }.endArray()
             g.box?.let { w.name("b").value(it) }
             g.overview?.let { w.name("o").value(it) }
+            g.ratings?.let { w.name("r").value(it.toLong()) }
             w.endObject()
         }
         w.endObject()
@@ -153,6 +155,7 @@ data class MediaIndexFile(
             var shots = emptyList<String>()
             var box: String? = null
             var overview: String? = null
+            var ratings: Int? = null
             beginObject()
             while (hasNext()) {
                 val field = nextName()
@@ -169,11 +172,12 @@ data class MediaIndexFile(
                     "s" -> shots = strings()
                     "b" -> box = nextString()
                     "o" -> overview = nextString()
+                    "r" -> ratings = nextInt()
                     else -> skipValue()
                 }
             }
             endObject()
-            return MediaRecord(id, name, year, genres, developer, publisher, players, videoId, titleShot, shots, box, overview)
+            return MediaRecord(id, name, year, genres, developer, publisher, players, videoId, titleShot, shots, box, overview, ratings)
         }
     }
 }
@@ -199,4 +203,9 @@ data class MediaRecord(
     val box: String? = null,
     /** The overview, cut at a word near 700 characters. */
     val overview: String? = null,
+    /**
+     * How many LaunchBox users rated it (CommunityRatingCount): the store's popularity, which fills its Featured shelf.
+     * Never shown (the store has no ratings).
+     */
+    val ratings: Int? = null,
 )

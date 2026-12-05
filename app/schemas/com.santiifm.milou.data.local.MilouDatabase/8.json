@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "c0119a799af1802326d10412e31fa4c9",
+    "identityHash": "539bfb5d7b88cc469a8c7cba73c610a7",
     "entities": [
       {
         "tableName": "manufacturers",
@@ -841,7 +841,7 @@
       },
       {
         "tableName": "game_meta",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`consoleId` TEXT NOT NULL, `titleKey` TEXT NOT NULL, `lbId` INTEGER NOT NULL, `genres` TEXT NOT NULL, `year` INTEGER, `developer` TEXT, `publisher` TEXT, `players` INTEGER, `overview` TEXT, `videoId` TEXT, `shots` TEXT NOT NULL, `titleShot` TEXT, `box` TEXT, PRIMARY KEY(`consoleId`, `titleKey`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`consoleId` TEXT NOT NULL, `titleKey` TEXT NOT NULL, `lbId` INTEGER NOT NULL, `genres` TEXT NOT NULL, `year` INTEGER, `developer` TEXT, `publisher` TEXT, `players` INTEGER, `overview` TEXT, `videoId` TEXT, `shots` TEXT NOT NULL, `titleShot` TEXT, `box` TEXT, `ratings` INTEGER, PRIMARY KEY(`consoleId`, `titleKey`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "consoleId",
@@ -912,6 +912,11 @@
             "fieldPath": "box",
             "columnName": "box",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "ratings",
+            "columnName": "ratings",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -1035,7 +1040,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c0119a799af1802326d10412e31fa4c9')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '539bfb5d7b88cc469a8c7cba73c610a7')"
     ]
   }
 }

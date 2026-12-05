@@ -186,6 +186,25 @@ class MediaRepositoryTest {
     }
 
     @Test
+    fun `the games LaunchBox users rated most come first, only store games with ratings`() = runBlocking {
+        server.serve("psp.json.gz", gz(index(dante.copy(ratings = 12), loco.copy(ratings = 40))), "\"rated\"")
+        storeGames(builtAt = 1, "Dante's Inferno", "Unknown Homebrew", "LocoRoco")
+        media.ensure(PSP)
+        val dao = db.gameMetaDao()
+        assertEquals(listOf(GameKey(PSP, "locoroco"), GameKey(PSP, "dante's inferno")), dao.mostRated(10))
+        assertEquals(listOf(GameKey(PSP, "locoroco")), dao.mostRated(1))
+
+        // Built again without LocoRoco: its row stays until the next import, but the store no longer has the game.
+        storeGames(builtAt = 2, "Dante's Inferno")
+        assertEquals(listOf(GameKey(PSP, "dante's inferno")), dao.mostRated(10))
+
+        server.serve("psp.json.gz", gz(index(dante, loco)), "\"unrated\"")
+        now += MediaRepository.REFRESH_MS
+        media.ensure(PSP)
+        assertEquals("no ratings, no popularity", emptyList<GameKey>(), dao.mostRated(10))
+    }
+
+    @Test
     fun `a console whose platform has no index asks nothing`() = runBlocking {
         assertFalse(media.ensure(ROMPACKS))
         assertFalse(media.ensure("not_a_console"))

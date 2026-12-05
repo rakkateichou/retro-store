@@ -41,6 +41,8 @@ data class GameMetaEntity(
     val titleShot: String?,
     /** A box front: the cover for games libretro has none of (every PS Vita game but a few). */
     val box: String?,
+    /** How many LaunchBox users rated it: the Featured shelf's popularity ([GameMetaDao.mostRated]), never shown. */
+    val ratings: Int? = null,
 )
 
 /**

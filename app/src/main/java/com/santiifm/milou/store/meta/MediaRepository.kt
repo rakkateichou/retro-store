@@ -190,7 +190,7 @@ class MediaRepository internal constructor(
     private fun MediaRecord.toEntity(consoleId: String, titleKey: String) = GameMetaEntity(
         consoleId = consoleId, titleKey = titleKey, lbId = id, genres = joinBars(genres), year = year,
         developer = developer, publisher = publisher, players = players, overview = overview, videoId = videoId,
-        shots = joinBars(shots), titleShot = titleShot, box = box,
+        shots = joinBars(shots), titleShot = titleShot, box = box, ratings = ratings,
     )
 
     /** What is known of a platform's file: its ETag, its SHA-256 and when the server was last asked about it. */

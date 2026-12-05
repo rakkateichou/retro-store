@@ -137,7 +137,8 @@ applied by one line at the end of `app/build.gradle.kts`.
   version). The Thor's catalog (60,740 files) makes about 28.5k games.
 - **Media index** (`core/media/`, `store/meta/`, for the Retro Store; no screen uses it yet). The store games' facts
   and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres, year, developer,
-  publisher, players, overview, a YouTube video, up to six gameplay screenshots, the title screen and a box front.
+  publisher, players, overview, a YouTube video, up to six gameplay screenshots, the title screen, a box front, and
+  how many LaunchBox users rated the game (the store's popularity, never shown).
   `tools/media-index` (a standalone Gradle build that compiles `core/media/` and `PlatformCatalog.kt` from the app's
   sources) turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library platform (`PlatformCatalog.LAUNCHBOX`
   says which LaunchBox platforms each one takes: PSP and PSP Minis are `psp`); `.github/workflows/media-index.yml`

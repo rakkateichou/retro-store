@@ -124,6 +124,7 @@ object BuildMediaIndex {
             shots = ordered.filter { it.type == "Screenshot - Gameplay" }.map { it.fileName }.distinct().take(SHOTS),
             box = first("Box - Front"),
             overview = game.field("Overview")?.let(::cutOverview),
+            ratings = game.field("CommunityRatingCount")?.toIntOrNull()?.takeIf { it > 0 },
         )
     }
 

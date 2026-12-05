@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
  */
 object GameMetaSchema {
     val SQL = listOf(
-        "CREATE TABLE IF NOT EXISTS `game_meta` (`consoleId` TEXT NOT NULL, `titleKey` TEXT NOT NULL, `lbId` INTEGER NOT NULL, `genres` TEXT NOT NULL, `year` INTEGER, `developer` TEXT, `publisher` TEXT, `players` INTEGER, `overview` TEXT, `videoId` TEXT, `shots` TEXT NOT NULL, `titleShot` TEXT, `box` TEXT, PRIMARY KEY(`consoleId`, `titleKey`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `game_meta` (`consoleId` TEXT NOT NULL, `titleKey` TEXT NOT NULL, `lbId` INTEGER NOT NULL, `genres` TEXT NOT NULL, `year` INTEGER, `developer` TEXT, `publisher` TEXT, `players` INTEGER, `overview` TEXT, `videoId` TEXT, `shots` TEXT NOT NULL, `titleShot` TEXT, `box` TEXT, `ratings` INTEGER, PRIMARY KEY(`consoleId`, `titleKey`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "CREATE TABLE IF NOT EXISTS `game_meta_imports` (`consoleId` TEXT NOT NULL, `platformId` TEXT NOT NULL, `indexSha256` TEXT NOT NULL, `storeBuiltAt` INTEGER NOT NULL, `imageBase` TEXT NOT NULL, `matched` INTEGER NOT NULL, `importedAt` INTEGER NOT NULL, PRIMARY KEY(`consoleId`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "CREATE TABLE IF NOT EXISTS `video_checks` (`videoId` TEXT NOT NULL, `playable` INTEGER NOT NULL, `checkedAt` INTEGER NOT NULL, PRIMARY KEY(`videoId`))",
     )

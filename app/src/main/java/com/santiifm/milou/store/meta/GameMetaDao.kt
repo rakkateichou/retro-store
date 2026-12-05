@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import com.santiifm.milou.store.model.GameKey
 import kotlinx.coroutines.flow.Flow
 
 /** Milou r: the store games' LaunchBox facts and media ([GameMetaEntity]), and the video checks ([VideoCheck]). */
@@ -46,6 +47,13 @@ interface GameMetaDao {
     @Query("SELECT m.*, i.imageBase FROM game_meta m JOIN game_meta_imports i ON i.consoleId = m.consoleId $WHERE_GAME")
     fun observeMeta(consoleId: String, titleKey: String): Flow<GameMetaRow?>
 
+    /** The store games LaunchBox users rated most, most first (the Featured shelf; the count is never shown). */
+    @Query(
+        "SELECT m.consoleId, m.titleKey FROM game_meta m $JOIN_STORE_GAMES WHERE m.ratings > 0 " +
+            "ORDER BY m.ratings DESC, m.consoleId, m.titleKey LIMIT :limit"
+    )
+    suspend fun mostRated(limit: Int): List<GameKey>
+
     // Videos ([VideoCheck])
 
     @Query("SELECT * FROM video_checks WHERE videoId = :videoId")
@@ -56,5 +64,8 @@ interface GameMetaDao {
 
     companion object {
         const val WHERE_GAME = "WHERE m.consoleId = :consoleId AND m.titleKey = :titleKey"
+
+        /** Only games the store has now (a console's rows are matched again after its games are built again). */
+        const val JOIN_STORE_GAMES = "JOIN store_games g ON g.consoleId = m.consoleId AND g.titleKey = m.titleKey"
     }
 }
