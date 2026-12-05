@@ -133,9 +133,10 @@ class InstallOwnershipTest {
 
         val install = launch(Dispatchers.Default) { kit.installer.install(game, source) }
         delay(300)
-        install.cancel() // Downloads' Stop, or a removal under the lock cancelling the title's downloads
-        // A removal holding the lock waits up to 30 s for each download it cancels to end: a wait for the lock that the
-        // Stop didn't end would hold the removal (and the lock) for those 30 s.
+        install.cancel() // Downloads' Stop, of a download whose install waits behind another install
+        // A wait the Stop didn't end held the download's slot until the lock was free. A removal cancels a download that
+        // waits for its lock only if the download got there just after the removal's check under the lock (one that
+        // shows Copying or Unzipping blocks the removal); that one held the removal, and the lock, for up to 30 s.
         val ended = withTimeoutOrNull(5_000) { install.join() } != null
         release.complete(Unit)
         holder.join()
