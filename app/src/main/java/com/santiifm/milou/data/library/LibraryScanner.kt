@@ -1,6 +1,7 @@
 package com.santiifm.milou.data.library
 
 import android.util.Log
+import com.santiifm.milou.core.library.RomExtensions
 import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.LibraryDao
@@ -10,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -21,6 +23,10 @@ import javax.inject.Singleton
  * Lists what is already in the ROM library, so the catalog can show "in library" and avoid duplicates.
  * Files match catalog entries by name ("Game (USA).zip" and "Game (USA).gba" are the same game), including
  * games kept in a folder of their own (bin/cue sets, multi-disc folders).
+ *
+ * Milou r: only game files count ([RomExtensions]: the platform's ROM extensions, never a save or save state), and a
+ * folder only when it holds one. Emulators keep their data in the ROM folders on the Thor (Azahar's `n3ds/nand`,
+ * PPSSPP's `psp/PSP`, a melonDS `.ml1` next to the `.nds`), and those used to keep games "in library".
  */
 @Singleton
 class LibraryScanner @Inject constructor(
@@ -30,7 +36,10 @@ class LibraryScanner @Inject constructor(
 ) {
     private val mutex = Mutex()
     private val _changes = MutableStateFlow(0L)
-    /** Bumped after every scan, so screens can refresh "in library" badges. */
+    /**
+     * Bumped after every scan, so screens can refresh "in library" badges. Milou r: a counter (it was the time in
+     * milliseconds, so two bumps in one millisecond were one).
+     */
     val changes: StateFlow<Long> = _changes.asStateFlow()
 
     private val _scanning = MutableStateFlow(false)
@@ -49,7 +58,7 @@ class LibraryScanner @Inject constructor(
                 Log.e(TAG, "Library scan failed: ${e.message}", e)
             } finally {
                 _scanning.value = false
-                _changes.value = System.currentTimeMillis()
+                markChanged()
             }
         }
     }
@@ -62,7 +71,7 @@ class LibraryScanner @Inject constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "Library scan of $consoleId failed: ${e.message}", e)
             }
-            _changes.value = System.currentTimeMillis()
+            markChanged()
         }
     }
 
@@ -72,35 +81,44 @@ class LibraryScanner @Inject constructor(
             libraryDao.clearConsole(consoleId)
             return
         }
-        val entries = ArrayList<LibraryEntryEntity>()
-        collect(File(root, platform.id), consoleId, depth = 0, out = entries)
-        libraryDao.replaceConsole(consoleId, entries)
-    }
-
-    private fun collect(dir: File, consoleId: String, depth: Int, out: MutableList<LibraryEntryEntity>) {
-        val children = dir.listFiles() ?: return
-        for (f in children) {
-            val name = f.name
-            if (name.startsWith(".")) continue
-            if (f.isDirectory) {
-                if (depth >= 2) continue
-                // A game in a folder of its own counts under the folder's name too.
-                out += LibraryEntryEntity(consoleId, RomName.nameKey(name), f.absolutePath, 0L, f.lastModified())
-                collect(f, consoleId, depth + 1, out)
-            } else {
-                val ext = name.substringAfterLast('.', "").lowercase()
-                if (ext in IGNORED_EXTENSIONS || name.equals("systeminfo.txt", ignoreCase = true)) continue
-                out += LibraryEntryEntity(consoleId, RomName.parse(name).nameKey, f.absolutePath, f.length(), f.lastModified())
-            }
-        }
+        libraryDao.replaceConsole(consoleId, entriesIn(File(root, platform.id), platform.id, consoleId))
     }
 
     fun markChanged() {
-        _changes.value = System.currentTimeMillis()
+        _changes.update { it + 1 }
     }
 
     companion object {
         private const val TAG = "LibraryScanner"
-        private val IGNORED_EXTENSIONS = setOf("txt", "nfo", "xml", "png", "jpg", "jpeg", "webp", "srm", "sav", "state", "cfg", "ini", "tmp")
+
+        /**
+         * Milou r: the library entries of the platform folder [dir] ([platformId]'s) for [consoleId], three levels
+         * down: each game file ([RomExtensions.isRom]), and each folder that holds one (a game in a folder of its own
+         * also counts under the folder's name). Hidden files are skipped.
+         */
+        fun entriesIn(dir: File, platformId: String, consoleId: String): List<LibraryEntryEntity> =
+            ArrayList<LibraryEntryEntity>().also { collect(dir, platformId, consoleId, depth = 0, out = it) }
+
+        /** Adds what [dir] holds to [out]; returns whether that included a game file. */
+        private fun collect(dir: File, platformId: String, consoleId: String, depth: Int, out: MutableList<LibraryEntryEntity>): Boolean {
+            val children = dir.listFiles() ?: return false
+            var found = false
+            for (f in children) {
+                val name = f.name
+                if (name.startsWith(".")) continue
+                if (f.isDirectory) {
+                    if (depth >= 2) continue
+                    val at = out.size
+                    if (collect(f, platformId, consoleId, depth + 1, out)) {
+                        out.add(at, LibraryEntryEntity(consoleId, RomName.nameKey(name), f.absolutePath, 0L, f.lastModified()))
+                        found = true
+                    }
+                } else if (RomExtensions.isRom(platformId, name)) {
+                    out += LibraryEntryEntity(consoleId, RomName.parse(name).nameKey, f.absolutePath, f.length(), f.lastModified())
+                    found = true
+                }
+            }
+            return found
+        }
     }
 }

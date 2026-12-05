@@ -69,7 +69,11 @@ applied by one line at the end of `app/build.gradle.kts`.
   zips (setting), disc systems are extracted, multi-disc games get a game folder plus `<platform>/<Game>.m3u`, BIOS
   files (and SNES enhancement chip firmware, "(Enhancement Chip)") go to `ROMs/bios/`. Consoles without a library folder (rom packs) go to `Download/Milou/<console>/`. A console
   can be mapped to another folder in the settings.
-- The library is scanned at start and after installs, so games you already have show as "In library".
+- The library is scanned at start and after installs, so games you already have show as "In library". Only game
+  files count: the platform's ROM extensions as ES-DE lists them for Android, plus `.m3u` (`core/library/RomExtensions.kt`),
+  and a folder only when it holds one. Saves, save states, cheats and patches never count, so the emulators' files in
+  the ROM folders (Azahar's `n3ds/nand`, PPSSPP's `psp/PSP`, a melonDS `.ml1` next to its game) no longer keep a game
+  "In library". A console mapped to a folder ES-DE doesn't know takes any file that isn't a save or plainly not a game.
 - The download queue is kept in the database: queued and interrupted downloads resume after a restart, in their
   order. A download waiting for its turn is queued, with its place in line, and the badge counts only the running
   ones; the "concurrent downloads" setting applies to waiting downloads too (`data/service/DownloadQueue.kt`).

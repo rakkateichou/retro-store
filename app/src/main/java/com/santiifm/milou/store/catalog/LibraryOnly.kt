@@ -8,12 +8,12 @@ import java.util.Locale
  * Milou r: what the ROM library holds that isn't a store game (pure Kotlin): a homebrew like Apotris, a game the
  * catalog doesn't have, a version the owner renamed.
  *
- * The library scanner lists every file and folder two levels down, each folder also as an entry of its own. One item
- * here is a file or folder directly in the console's library folder, with everything under it. It is left out when
- * any of that belongs to a store game or is a system file the catalog knows (a BIOS) ([LibraryEntryMatch.matched]),
- * when it holds no bytes at all (an empty folder), and when it is an emulator's: a folder emulators keep in the ROM
- * folder (PPSSPP's `PSP`, Azahar's `states` and `sysdata`), or nothing but saves, save states and data files. A folder
- * two consoles install into is listed once, under the first.
+ * The library scanner lists the game files three levels down, and each folder that holds one as an entry of its own
+ * (`LibraryScanner.entriesIn`). One item here is a file or folder directly in the console's library folder, with
+ * everything under it. It is left out when any of that belongs to a store game or is a system file the catalog knows
+ * (a BIOS) ([LibraryEntryMatch.matched]), when it holds no bytes at all (an empty folder), and when it is an
+ * emulator's: a folder emulators keep in the ROM folder (PPSSPP's `PSP`, Azahar's `states` and `sysdata`), or nothing
+ * but saves, save states and data files. A folder two consoles install into is listed once, under the first.
  */
 object LibraryOnly {
     fun files(entries: List<LibraryEntryMatch>): List<LibraryFile> {
