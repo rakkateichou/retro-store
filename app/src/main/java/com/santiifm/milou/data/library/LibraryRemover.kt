@@ -39,6 +39,12 @@ interface RemovalDownloads {
     fun listed(): List<DownloadItemModel>
 
     /**
+     * Whether [key]'s run hasn't ended, whatever its entry shows: a torrent's shows COMPLETED from its last byte until
+     * its install starts (it waits for the disk to flush first).
+     */
+    fun running(key: DownloadKey): Boolean
+
+    /**
      * Stops [key]'s download if it is queued or running, takes it off the list and out of the saved queue, and
      * deletes its unfinished data; returns once its run has ended.
      */
@@ -49,6 +55,8 @@ interface RemovalDownloads {
 @Singleton
 class ServiceDownloads @Inject constructor(private val service: dagger.Lazy<DownloadService>) : RemovalDownloads {
     override fun listed(): List<DownloadItemModel> = service.get().getDownloads()
+
+    override fun running(key: DownloadKey): Boolean = service.get().isRunning(key)
 
     override suspend fun discard(key: DownloadKey) = service.get().discardDownload(key)
 }
@@ -284,8 +292,13 @@ class LibraryRemover internal constructor(
             recordedPlaylists = recordedPlaylists,
             handCopied = handCopied,
             downloads = listed.map { QueuedDownload(it.consoleId, it.fileName, it.source) },
-            cancels = listed.filter { it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING }
-                .map { QueuedDownload(it.consoleId, it.fileName, it.source) },
+            // A run that hasn't ended is cancelled too though its entry shows COMPLETED: a torrent's, from its last byte
+            // until its install sets COPYING. Left alone it went on to install once the removal let go of the lock,
+            // and the game was back in the library right after the owner removed it.
+            cancels = listed.filter {
+                it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.DOWNLOADING ||
+                    it.status == DownloadStatus.COMPLETED && downloads.running(DownloadKey(it.consoleId, it.fileName, it.source))
+            }.map { QueuedDownload(it.consoleId, it.fileName, it.source) },
             installing = listed.any { it.status == DownloadStatus.UNZIPPING || it.status == DownloadStatus.COPYING },
             access = locator.hasAllFilesAccess(),
             titleExtensions = when (scope) {

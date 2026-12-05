@@ -16,12 +16,14 @@ import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.repository.SettingsRepository
 import com.santiifm.milou.data.service.DownloadKey
 import com.santiifm.milou.data.service.key
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -171,16 +173,23 @@ class LibraryTestKit(
     fun close() = db.close()
 }
 
-/** The downloads list as a removal sees it: [listed] is what it shows, [discarded] what the removal took off it. */
+/**
+ * The downloads list as a removal sees it: [listed] is what it shows, [runs] the runs a test keeps going (its own jobs),
+ * [discarded] what the removal took off it. A discard stops the download's run and waits for it to end, as the queue's.
+ */
 class FakeRemovalDownloads : RemovalDownloads {
     val listed = mutableListOf<DownloadItemModel>()
+    val runs = ConcurrentHashMap<DownloadKey, Job>()
     val discarded = mutableListOf<DownloadKey>()
 
     override fun listed(): List<DownloadItemModel> = listed.toList()
 
+    override fun running(key: DownloadKey): Boolean = runs[key]?.isActive == true
+
     override suspend fun discard(key: DownloadKey) {
         discarded += key
         listed.removeAll { it.key == key }
+        runs.remove(key)?.let { it.cancel(); it.join() }
     }
 }
 

@@ -87,8 +87,9 @@ applied by one line at the end of `app/build.gradle.kts`.
   before an install, files another install claims, anything outside the platform folders (or the rom pack folder;
   never the storage's own folders like `Download/`, `DCIM/` or `Android/`, wherever the library root is),
   `bios/` (only a BIOS item's own removal), folders unless empty, symbolic links, playlists no install wrote. The
-  title's queued downloads are cancelled once the removal goes ahead as confirmed (one that moved on to installing
-  meanwhile blocks it), and its downloads leave the list. Files are hidden first (`.<name>.rs-removing`), the game
+  title's queued and running downloads are cancelled once the removal goes ahead as confirmed (a torrent whose last
+  byte is in but whose install hasn't started too; one that moved on to installing meanwhile blocks it), and its
+  downloads leave the list. Files are hidden first (`.<name>.rs-removing`), the game
   leaves the library at once, then they are deleted; once started, a removal finishes even if its page closes. A
   removal a crash or a failed delete left unfinished is finished at the next start with all files access, before the
   library scan: only the hidden files go (a copy of the game put back meanwhile stays), and a disc's playlist is

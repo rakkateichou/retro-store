@@ -210,6 +210,9 @@ class DownloadService @Inject constructor(
 
     fun getDownloads(): List<DownloadItemModel> = downloadProgressTracker.getDownloads()
 
+    /** Milou r: whether [key]'s run hasn't ended (queued or running), whatever its entry shows. */
+    fun isRunning(key: DownloadKey): Boolean = key in queue
+
     private suspend fun performTorrentDownload(file: DownloadableFileEntity) {
         Log.d(TAG, "Starting torrent download for ${file.fileName}")
         // Milou r: however the run ends, the torrent lets go of the file, unless the move or the start already did:

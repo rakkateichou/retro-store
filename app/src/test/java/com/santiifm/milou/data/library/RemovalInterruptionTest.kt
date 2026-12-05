@@ -8,8 +8,10 @@ import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus
+import com.santiifm.milou.data.service.DownloadKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -172,6 +174,38 @@ class RemovalInterruptionTest {
         assertTrue(result.toString(), result is RemovalResult.Changed)
         assertEquals("disc 2's download is still there", emptyList<Any>(), kit.queue.discarded)
         assertEquals(listOf(disc2.fileName), kit.queue.listed.map { it.fileName })
+    }
+
+    @Test
+    fun `a torrent with all its bytes in but its install not started is cancelled with the title, and doesn't install after it`() = runBlocking {
+        val (disc1, disc2) = discOneAndDownloadingTwo()
+        // Disc 2's torrent got its last byte: the progress bridge shows it COMPLETED while its run waits for the disk to
+        // flush (up to 15 s); only its install, next, sets COPYING.
+        val flushed = CompletableDeferred<Unit>()
+        val run = launch(Dispatchers.Default) { flushed.await(); kit.installer.install(disc2, kit.download(disc2.fileName)) }
+        kit.queue.runs[DownloadKey.of(disc2)] = run
+        kit.queue.listed.replaceAll { if (it.fileName == disc2.fileName) it.copy(status = DownloadStatus.COMPLETED) else it }
+        val plan = kit.plan(kit.titleOf(disc1))
+
+        disk.moves = 0
+        disk.blockMoveAt = 0
+        val removal = async(Dispatchers.Default) { kit.remover.remove(plan) }
+        disk.reached.await() // hiding the first file, under the lock
+        val stoppedFirst = run.isCompleted
+        flushed.complete(Unit) // a run still going installs next, as soon as the removal lets go of the lock
+        disk.proceed.complete(Unit)
+        val result = removal.await()
+        run.join()
+
+        // It was taken off the list only once the removal had let go of the lock: by then its install held the lock
+        // and had written, so the game was back in the library right after the owner removed it.
+        assertTrue(result.toString(), result is RemovalResult.Removed)
+        assertTrue("its run was stopped before the removal touched a file", stoppedFirst)
+        assertFalse(there("psx/Game (USA)/Game (USA) (Disc 1).chd"))
+        assertFalse("disc 2 didn't install after the removal", there("psx/Game (USA)/Game (USA) (Disc 2).chd"))
+        assertEquals(emptyList<String>(), kit.recorded(disc2))
+        assertEquals("the confirmation says it is cancelled", listOf(disc2.fileName), plan.cancels.map { it.fileName })
+        assertEquals(listOf(DownloadKey.of(disc2)), kit.queue.discarded)
     }
 
     @Test

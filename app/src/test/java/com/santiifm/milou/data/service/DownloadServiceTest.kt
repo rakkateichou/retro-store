@@ -3,6 +3,7 @@ package com.santiifm.milou.data.service
 import android.Manifest
 import android.os.Looper
 import androidx.room.Room
+import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryInstaller
 import com.santiifm.milou.data.library.LibraryLocator
@@ -68,6 +69,7 @@ class DownloadServiceTest {
     private val servers = mutableListOf<FileServer>()
     private var service: DownloadService? = null
     private var torrents: TorrentDownloadService? = null
+    private var remover: LibraryRemover? = null
 
     private val body = Random(26).nextBytes(100_000)
 
@@ -104,7 +106,7 @@ class DownloadServiceTest {
         val remover = LibraryRemover(
             LibraryLock(), db.libraryDao(), consoleDao, locator, scanner, FrontendNotifier(app),
             ServiceDownloads { service!! },
-        )
+        ).also { remover = it }
         return DownloadService(
             app, settings, ArchiveExtractorService(), DownloadSpeedController(settings), DownloadHttpClient(), tracker,
             fileManager, TorrentDownloadService(app, registry, TorrentProgressBridge(tracker), fileManager, tracker).also { torrents = it },
@@ -252,6 +254,25 @@ class DownloadServiceTest {
 
         assertFalse(part.exists())
         assertFalse("and its folder, now empty", part.parentFile!!.exists())
+    }
+
+    @Test
+    fun `a removal of the title cancels a download whose run goes on while its entry shows it finished`() {
+        val server = server().apply { stallAfter = 0 }
+        val game = httpFile("Flushing (USA).gba", server.url, body.size.toLong())
+        catalog(game)
+        val service = service()
+        service.startDownload(game)
+        assertTrue("the download never got to its read", server.stalled.tryAcquire(20, TimeUnit.SECONDS))
+        // What a torrent's progress bridge shows once the file's last byte is in, while its run waits for the disk to
+        // flush before it installs (no torrent session here: an HTTP run stands in for the torrent's).
+        tracker.updateDownloadStatus(DownloadKey.of(game), DownloadStatus.COMPLETED)
+
+        val plan = runBlocking { remover!!.plan(RemovalScope.Title(GBA, game.title)) }
+
+        assertEquals(listOf(game.fileName), plan.cancels.map { it.fileName })
+        service.cancelDownload(DownloadKey.of(game))
+        server.proceed.release()
     }
 
     @Test
