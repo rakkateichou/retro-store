@@ -265,18 +265,18 @@ its last play), repeated, with the audio focus handled (it ducks under notificat
 for good when another app takes the focus), paused when headphones are unplugged, and no media session, notification
 or service. aapt stores the `.ogg` files uncompressed in the APK.
 
-- `StoreMusicHost.attach(activity)` in the activity's onCreate: the music fades in (1.5 s) when the activity starts,
-  unless something else is already playing (then it stays silent until the next start), and fades out (250 ms) and
-  stops when it stops, which gives the focus back. A recreation (moving between the screens) doesn't interrupt it:
-  the music lives in a ViewModel. The screen going off silences it at once (back with the screen, after the unlock
-  when the lock screen shows). The volume buttons set the media volume.
+- `StoreActivity` attaches it in onCreate (`StoreMusicHost.attach`) and keeps the host for trailers; MainActivity never
+  does. The music fades in (1.5 s) when the activity starts, unless something else is already playing (then it stays
+  silent until the next start), and fades out (250 ms) and stops when it stops, which gives the focus back. A
+  recreation (moving between the screens) doesn't interrupt it: the music lives in a ViewModel. The screen going off
+  silences it at once (back with the screen, after the unlock when the lock screen shows). The volume buttons set the
+  media volume.
 - `trailerSound()` (for trailers with sound): the music fades out (400 ms) and comes back 0.8 s after the last
   trailer ends.
 - Settings in the `milou_r_store` preferences (`store/StorePrefs.kt`): on by default at volume 7 of 10 (the step
   squared: about -6 dB). Switched off, the player is released.
 
-The release APK grows by 9.5 MB (the music); Media3 adds about 0.9 MB of dex once the store calls the host (R8
-removes it until then).
+The release APK grows by about 10.4 MB: 9.5 MB of music and about 0.9 MB of Media3 dex.
 
 ### PS Vita (catalog only)
 

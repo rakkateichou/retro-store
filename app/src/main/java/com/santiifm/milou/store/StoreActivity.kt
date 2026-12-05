@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.santiifm.milou.data.library.CoverRepository
+import com.santiifm.milou.store.audio.StoreMusicHost
 import com.santiifm.milou.store.input.ControllerMapper
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.FlatStage
@@ -44,8 +45,13 @@ class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var screenPrefs: CompanionPrefs
 
+    /** The store's music, while this activity is in front (the daily app stays silent). Trailers take holds on it. */
+    internal lateinit var music: StoreMusicHost
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        music = StoreMusicHost.attach(this)
         StoreBars.attach(this)
         // The gesture Back (no key event) is B too.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
