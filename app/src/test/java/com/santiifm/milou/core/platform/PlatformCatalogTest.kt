@@ -1,6 +1,7 @@
 package com.santiifm.milou.core.platform
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -69,6 +70,10 @@ class PlatformCatalogTest {
         }
         assertEquals(listOf("Sony PSP", "Sony PSP Minis"), PlatformCatalog.launchBoxNames(PlatformCatalog.PSP))
         assertEquals(listOf("Sony Playstation Vita"), PlatformCatalog.LAUNCHBOX["psvita"])
+        val vita = PlatformCatalog.forConsole("sony_playstation_vita", "Playstation Vita")!!
+        assertEquals(listOf("Sony Playstation Vita"), PlatformCatalog.launchBoxNames(vita))
+        // The app fetches a console's index file by its platform's id: every file is a catalog platform's.
+        for (id in PlatformCatalog.LAUNCHBOX.keys) assertNotNull(id, PlatformCatalog.byId(id))
         assertEquals(emptyList<String>(), PlatformCatalog.launchBoxNames(PlatformCatalog.SWITCH))
         // One LaunchBox platform feeds one index file.
         val all = PlatformCatalog.LAUNCHBOX.values.flatten()
