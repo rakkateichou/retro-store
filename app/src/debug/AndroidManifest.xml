@@ -16,6 +16,15 @@
         <receiver
             android:name="com.santiifm.milou.store.meta.MediaProbeReceiver"
             android:exported="true" />
+
+        <!-- The WebView spike (store/media): plays two YouTube videos with the store's player settings and logs what
+             happens (tag VideoSpike). Started with
+             adb shell am start -n com.santiifm.milou.dev/com.santiifm.milou.store.media.VideoSpikeActivity -->
+        <activity
+            android:name="com.santiifm.milou.store.media.VideoSpikeActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar" />
     </application>
 
 </manifest>

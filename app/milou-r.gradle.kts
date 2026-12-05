@@ -64,4 +64,9 @@ dependencies {
     // Whether the app is in front (data/library/AppForeground.kt): the PS Vita installer starts Vita3K only then, as
     // Android blocks activity starts from the background. The version of lifecycle-runtime the app uses.
     "implementation"("androidx.lifecycle:lifecycle-process:2.10.0")
+
+    // Retro Store's game videos (store/media): YouTube's own IFrame player in the system WebView, the route YouTube's
+    // terms allow (MIT, 76 KB; its only dependency is lifecycle-runtime). Its views never take the focus: the store's
+    // reducer handles every key and drives the player through its API.
+    "implementation"("com.pierfrancescosoffritti.androidyoutubeplayer:core:13.1.0")
 }
