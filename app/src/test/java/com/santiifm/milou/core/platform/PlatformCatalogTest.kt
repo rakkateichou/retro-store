@@ -81,4 +81,30 @@ class PlatformCatalogTest {
         assertEquals("Sony - PlayStation", PlatformCatalog.PSX.libretroSystem)
         assertNull(PlatformCatalog.SWITCH.libretroSystem)
     }
+
+    @Test
+    fun `PS Vita is the psvita folder, and Vita3K installs its games`() {
+        // The console id DefaultSourcesLoader makes of consoles_r.json's sony > playstation_vita, with its name.
+        val vita = PlatformCatalog.forConsole("sony_playstation_vita", "Playstation Vita")
+        assertEquals(PlatformCatalog.PSVITA, vita)
+        assertEquals("psvita", vita?.id) // ES-DE's folder and Cocoon's platform id
+        assertEquals("PlayStation Vita", vita?.displayName)
+        assertEquals("VITA", vita?.shortName)
+        assertEquals("Sony - PlayStation Vita", vita?.libretroSystem)
+        assertEquals(ArchivePolicy.EMULATOR_INSTALL, vita?.archivePolicy)
+        assertEquals(false, vita?.discBased)
+        assertEquals(PlatformCatalog.PSVITA, PlatformCatalog.byId("psvita"))
+        assertEquals(PlatformCatalog.PSVITA, PlatformCatalog.forConsole("sega_genesis", override = "psvita"))
+    }
+
+    @Test
+    fun `a PS Vita console added by hand is matched by its usual names`() {
+        for (name in listOf("PS Vita", "Vita", "PSV", "psvita", "PlayStation Vita", "Sony PlayStation Vita", "Sony Vita")) {
+            assertEquals(name, "psvita", PlatformCatalog.forConsole("custom_1", name)?.id)
+        }
+        assertEquals("psvita", PlatformCatalog.forConsole("sony_vita")?.id)
+        // The other PlayStations keep their folders.
+        assertEquals("psx", PlatformCatalog.forConsole("custom_2", "PlayStation")?.id)
+        assertEquals("psp", PlatformCatalog.forConsole("custom_3", "PlayStation Portable")?.id)
+    }
 }

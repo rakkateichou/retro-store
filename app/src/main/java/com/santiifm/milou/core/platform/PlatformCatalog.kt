@@ -6,6 +6,11 @@ enum class ArchivePolicy {
     EXTRACT,
     /** Keep a .zip as it is when it holds a single ROM: RetroArch and most standalone emulators read zips. */
     KEEP_ZIP,
+    /**
+     * Nothing goes into the platform's folder: the emulator installs the download into its own storage (PS Vita:
+     * Vita3K installs a PKG with its licence), and the folder gets only a stub the frontend launches it by.
+     */
+    EMULATOR_INSTALL,
 }
 
 /**
@@ -54,10 +59,13 @@ object PlatformCatalog {
     val WONDERSWAN = Platform("wonderswan", "WonderSwan", "Bandai - WonderSwan", ArchivePolicy.KEEP_ZIP, shortName = "WS")
     val WONDERSWAN_COLOR = Platform("wonderswancolor", "WonderSwan Color", "Bandai - WonderSwan Color", ArchivePolicy.KEEP_ZIP, shortName = "WSC")
     val VIRTUAL_BOY = Platform("virtualboy", "Virtual Boy", "Nintendo - Virtual Boy", ArchivePolicy.KEEP_ZIP, shortName = "VB")
+    /** Games are PKGs installed into Vita3K, launched from a `.dpt` stub in `ROMs/psvita` (research/vita.md). */
+    val PSVITA = Platform("psvita", "PlayStation Vita", "Sony - PlayStation Vita", ArchivePolicy.EMULATOR_INSTALL, shortName = "VITA")
 
     val ALL = listOf(
         GB, GBC, GBA, NES, SNES, N64, NDS, N3DS, GC, WII, SWITCH, PSX, PS2, PSP, MASTER_SYSTEM, GENESIS, GAME_GEAR,
         SEGA_CD, SEGA_32X, SATURN, DREAMCAST, PC_ENGINE, ATARI_2600, NGP, NGPC, WONDERSWAN, WONDERSWAN_COLOR, VIRTUAL_BOY,
+        PSVITA,
     )
     private val BY_ID = ALL.associateBy { it.id }
 
@@ -79,6 +87,7 @@ object PlatformCatalog {
         "sega_genesis" to GENESIS,
         "sega_cd" to SEGA_CD,
         "sega_dreamcast" to DREAMCAST,
+        "sony_playstation_vita" to PSVITA,
     )
 
     /**
@@ -115,6 +124,7 @@ object PlatformCatalog {
         add(WONDERSWAN, "wonderswan", "ws")
         add(WONDERSWAN_COLOR, "wonderswancolor", "wsc")
         add(VIRTUAL_BOY, "virtualboy", "vb")
+        add(PSVITA, "psvita", "vita", "psv", "playstationvita", "sonyplaystationvita", "sonyvita")
     }
 
     fun byId(id: String): Platform? = BY_ID[id.lowercase()]

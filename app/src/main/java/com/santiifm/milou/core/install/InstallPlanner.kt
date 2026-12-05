@@ -42,6 +42,15 @@ sealed interface InstallPlan {
     data object Unmapped : InstallPlan {
         override val paths get() = emptyList<String>()
     }
+
+    /**
+     * The platform's emulator installs the download into its own storage ([ArchivePolicy.EMULATOR_INSTALL]: a PS Vita
+     * PKG goes into Vita3K). Nothing is copied or extracted into the library: Cocoon takes any file in `ROMs/psvita` for
+     * a game, so a `.pkg` there would be a game that doesn't start. [fileName] is the download's own name.
+     */
+    data class EmulatorInstall(val platformId: String, val fileName: String) : InstallPlan {
+        override val paths get() = emptyList<String>()
+    }
 }
 
 /** The .m3u to (re)write after a disc of a multi-disc game is installed. */
@@ -83,6 +92,8 @@ object InstallPlanner {
         discLayout: DiscLayout = DiscLayout.SUBFOLDER,
     ): InstallPlan {
         val name = safeName(fileName.substringAfterLast('/'))
+        // Before the BIOS and playlist rules too: whatever the file is, only the emulator may install it.
+        if (platform?.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return InstallPlan.EmulatorInstall(platform.id, name)
         val info = RomName.parse(name)
         val archive = info.extension in ARCHIVE_EXTENSIONS
         val useful = entries.filter { !it.path.endsWith("/") && it.path.substringAfterLast('.', "").lowercase() !in JUNK_EXTENSIONS }

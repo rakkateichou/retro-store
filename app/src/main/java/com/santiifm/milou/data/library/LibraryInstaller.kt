@@ -142,6 +142,10 @@ class LibraryInstaller internal constructor(
         val base: File
         val targets: List<Target>
         when (plan) {
+            // PS Vita: Vita3K installs the PKG into its own storage (psvita-install). Nothing goes into ROMs/psvita.
+            is InstallPlan.EmulatorInstall ->
+                return InstallOutcome.Failed("${platform?.displayName ?: plan.platformId} games install into Vita3K, which this version can't do yet")
+
             is InstallPlan.Unmapped -> {
                 val consoleName = consoleDao.getConsoleById(file.consoleId)?.name ?: file.consoleId
                 base = locator.fallbackDir(consoleName)
