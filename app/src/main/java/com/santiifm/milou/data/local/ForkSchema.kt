@@ -24,6 +24,7 @@ object ForkMigrations {
             DownloadQueueKey.MIGRATION_4_5,
             MIGRATION_5_6,
             InstallFilesSchema.MIGRATION,
+            com.santiifm.milou.store.meta.GameMetaSchema.MIGRATION,
         )
 
     /**
