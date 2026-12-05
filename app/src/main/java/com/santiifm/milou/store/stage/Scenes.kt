@@ -50,6 +50,7 @@ object Scenes {
                 objects = s.items.map { obj(data, it, mark = s.kind != ShelfKind.LIBRARY) },
                 col = Focus.col(f, s),
                 mode = if (s.kind == ShelfKind.CONSOLE) SizeMode.CON else SizeMode.MIX,
+                count = shelfCount(data, s),
             )
         }
         return StageScene(
@@ -57,6 +58,17 @@ object Scenes {
             row = if (hero == null) f.row.coerceAtLeast(0) else f.row,
             empty = if (data.loaded && rows.isEmpty() && hero == null) "No games yet" else null,
         )
+    }
+
+    /**
+     * A Store tab shelf's count: a console's games (the shelf shows the first few), everything in the library, the
+     * featured games; none for the achievements shelf, whose total isn't known.
+     */
+    private fun shelfCount(data: StoreData, s: ShelfRow): Int? = when (s.kind) {
+        ShelfKind.CONSOLE -> s.consoleId?.let { data.console(it)?.gameCount }
+        ShelfKind.LIBRARY -> data.libraryRows.sumOf { it.items.size }
+        ShelfKind.ACHIEVEMENTS -> null
+        ShelfKind.FEATURED -> s.items.size
     }
 
     private fun rows(

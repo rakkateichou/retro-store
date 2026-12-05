@@ -32,8 +32,11 @@ data class SceneRow(
     /** The row's own cursor, kept while the cursor is elsewhere: the track stays where it was left. */
     val col: Int,
     val mode: SizeMode,
-    /** How many the shelf has in all (its title's count), when more than it shows. */
-    val count: Int = objects.size,
+    /**
+     * How many the shelf has in all (its title's count): a console shelf's is the console's games, not the few it
+     * shows; null when that isn't known (no number then).
+     */
+    val count: Int? = objects.size,
     /** Label every object (Library, Downloads), not only the focused one. */
     val labels: Boolean = false,
 )

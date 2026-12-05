@@ -289,7 +289,7 @@ private fun Shelf(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(row.title, style = Retro.shelfTitle, maxLines = 1)
-        Text("${row.count}", style = Retro.small.copy(color = Retro.text3), maxLines = 1)
+        row.count?.let { Text("$it", style = Retro.small.copy(color = Retro.text3), maxLines = 1) }
     }
     // The plank, the objects standing on it.
     Box(

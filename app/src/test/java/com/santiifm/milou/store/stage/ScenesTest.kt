@@ -1,0 +1,57 @@
+package com.santiifm.milou.store.stage
+
+import com.santiifm.milou.store.model.ShelfKind
+import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.store.state.StoreFixtures
+import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.StoreReducer
+import com.santiifm.milou.store.state.StoreState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ScenesTest {
+    private val library = listOf("Patapon", "LocoRoco", "Daxter").map { StoreFixtures.game(StoreFixtures.PSP, it, owned = true) }
+
+    private fun store(): StageScene {
+        val shelves = StoreFixtures.shelves + listOf(
+            StoreFixtures.shelf(ShelfKind.LIBRARY, "In your library", null, "Patapon", "LocoRoco"),
+            StoreFixtures.shelf(ShelfKind.ACHIEVEMENTS, "With achievements", null, "Daxter", "Lumines"),
+            StoreFixtures.shelf(ShelfKind.CONSOLE, "Game Boy Advance", StoreFixtures.GBA, "Metroid Fusion"),
+        )
+        val s = StoreReducer.reduce(
+            StoreState(),
+            StoreInput.CatalogLoaded(
+                StoreFixtures.featured, shelves,
+                listOf(StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 1_843), StoreConsole(StoreFixtures.SNES, "Super Nintendo", "SNES", 3_512)),
+                library, listOf(StoreFixtures.apotris()),
+            ),
+        ).state
+        return Scenes.of(s)
+    }
+
+    private fun count(title: String) = store().rows.single { it.title == title }.count
+
+    @Test
+    fun `a console's shelf counts the console's games, not the few it shows`() {
+        assertEquals(12, store().rows.single { it.title == "PlayStation Portable" }.objects.size)
+        assertEquals(1_843, count("PlayStation Portable"))
+        assertEquals(3_512, count("Super Nintendo"))
+    }
+
+    @Test
+    fun `the library's shelf counts everything in the library`() {
+        assertEquals("three games and Apotris", 4, count("In your library"))
+    }
+
+    @Test
+    fun `a shelf whose total isn't known has no number`() {
+        assertNull(count("With achievements"))
+        assertNull("the consoles aren't loaded with it", count("Game Boy Advance"))
+    }
+
+    @Test
+    fun `the featured shelf counts its games`() {
+        assertEquals(5, count("Featured"))
+    }
+}
