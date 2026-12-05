@@ -216,5 +216,11 @@ case="workflows: pull requests and releases test the media index builder"
 if step milou-r.yml "Test and build" | grep -q '^ *\./gradlew -p tools/media-index test$'; then pass
 else fail "milou-r.yml's Test and build step doesn't run ./gradlew -p tools/media-index test"; fi
 
+# Every device fetches media-data: a run started by hand on another branch must not replace it.
+case="workflows: only the default branch publishes the media index"
+if step media-index.yml "Publish on media-data" |
+  grep -qF "if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"; then pass
+else fail "media-index.yml's Publish on media-data step isn't limited to the default branch"; fi
+
 echo
 if [ $failures = 0 ]; then echo "all passed"; else echo "$failures failed"; exit 1; fi
