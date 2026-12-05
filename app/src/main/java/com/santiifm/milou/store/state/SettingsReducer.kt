@@ -28,6 +28,8 @@ object SettingsReducer {
                 else -> if (page != null) Result(state) else null
             }
             is StoreInput.DataChanged -> null
+            // A removal's results, the media's loads and player events, a turn of the turntable: the store's own.
+            is RemoveInput, is MediaInput, is StoreInput.Turn -> null
         }
     }
 
