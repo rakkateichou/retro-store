@@ -20,4 +20,31 @@ object LibraryPaths {
         }
         return null
     }
+
+    /**
+     * The path of a storage provider document id, as the folder picker gives it: "primary:ROMs" is
+     * `/storage/emulated/0/ROMs`, "1234-ABCD:ROMs" an SD card's `/storage/1234-ABCD/ROMs`. Null for anything else
+     * (another provider's ids, like the Downloads provider's "msf:12", or a path that climbs out).
+     */
+    fun pathOfDocId(docId: String): String? {
+        val volume = docId.substringBefore(':', "")
+        if (volume != "primary" && !SD_CARD.matches(volume)) return null
+        val rest = docId.substringAfter(':').trim('/')
+        if (rest.split('/').any { it == ".." || it == "." }) return null
+        val base = if (volume == "primary") "/storage/emulated/0" else "/storage/$volume"
+        return if (rest.isEmpty()) base else "$base/$rest"
+    }
+
+    /**
+     * The folder [docId] names directly under the library's [rootDocId] ("primary:ROMs/lynx" under "primary:ROMs" is
+     * "lynx"), as a console folder override; null when it isn't one level under the library.
+     */
+    fun folderUnder(rootDocId: String?, docId: String): String? {
+        rootDocId ?: return null
+        val name = docId.removePrefix("$rootDocId/").takeIf { it != docId && it.isNotEmpty() && '/' !in it } ?: return null
+        return sanitizeFolder(name).takeIf { it == name }
+    }
+
+    /** A removable volume's id, as the storage provider names it (its FAT serial number). */
+    private val SD_CARD = Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}")
 }

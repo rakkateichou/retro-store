@@ -51,11 +51,12 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.viewModelScope
 import com.santiifm.milou.core.install.LibraryPaths
 import com.santiifm.milou.core.platform.PlatformCatalog
+import com.santiifm.milou.data.library.ConsoleFolder
 import com.santiifm.milou.data.library.FrontendNotifier
+import com.santiifm.milou.data.library.LibraryOptions
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.data.local.DEFAULT_LIBRARY_ROOT
-import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.repository.SettingsRepository
 import com.santiifm.milou.ui.companion.CompanionSettingsRow
@@ -70,9 +71,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import javax.inject.Inject
 
-/** A milou console and the library folder its games go to (null: none, they go to Download/Milou). */
-data class ConsoleFolder(val consoleId: String, val consoleName: String, val folder: String?, val overridden: Boolean)
-
 data class LibrarySettingsState(
     val libraryMode: Boolean = true,
     val root: String = DEFAULT_LIBRARY_ROOT,
@@ -85,14 +83,14 @@ data class LibrarySettingsState(
     val scanning: Boolean = false,
 )
 
-/** Milou r: settings of the ES-DE style ROM library. */
+/** Milou r: settings of the ES-DE style ROM library ([LibraryOptions] does what they change, as in the store's). */
 @HiltViewModel
 class LibrarySettingsViewModel @Inject constructor(
     private val settings: SettingsRepository,
     private val locator: LibraryLocator,
     private val scanner: LibraryScanner,
     private val libraryDao: LibraryDao,
-    consoleDao: ConsoleDao,
+    private val options: LibraryOptions,
 ) : ViewModel() {
     private val access = MutableStateFlow(locator.hasAllFilesAccess())
     private val entries = MutableStateFlow(0)
@@ -101,15 +99,8 @@ class LibrarySettingsViewModel @Inject constructor(
         settings.libraryMode, settings.libraryRoot, settings.keepZip, settings.discLayout, settings.romsTreeUri,
     ) { mode, root, zip, layout, uri -> LibrarySettingsState(mode, root, zip, layout, uri) }
 
-    private val folders = combine(consoleDao.getAllConsoles(), settings.platformOverrides) { consoles, overrides ->
-        consoles.sortedBy { it.name.lowercase() }.map { c ->
-            val o = overrides[c.id]
-            ConsoleFolder(c.id, c.name, PlatformCatalog.forConsole(c.id, c.name, o)?.id, o != null)
-        }
-    }
-
     val state: StateFlow<LibrarySettingsState> =
-        combine(basics, folders, access, entries, scanner.scanning) { b, f, a, e, s ->
+        combine(basics, options.folders, access, entries, scanner.scanning) { b, f, a, e, s ->
             b.copy(consoles = f, allFilesAccess = a, entries = e, scanning = s)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), LibrarySettingsState())
 
@@ -132,26 +123,17 @@ class LibrarySettingsViewModel @Inject constructor(
 
     /** Returns an error to show, or null when the folder was taken. */
     fun setRoot(path: String): String? {
-        val p = path.trim().trimEnd('/')
-        if (!p.startsWith("/")) return "Use a full path, like $DEFAULT_LIBRARY_ROOT"
-        viewModelScope.launch {
-            settings.setLibraryRoot(p)
-            scanner.scanAll()
-        }
+        options.rootError(path)?.let { return it }
+        viewModelScope.launch { options.setRoot(path) }
         return null
     }
 
     /** Maps a console to another library folder; blank goes back to the built-in one. */
     fun setFolder(consoleId: String, folder: String) {
-        val clean = LibraryPaths.sanitizeFolder(folder)
-        viewModelScope.launch {
-            settings.setPlatformOverride(consoleId, clean)
-            locator.forget()
-            scanner.scanConsole(consoleId)
-        }
+        viewModelScope.launch { options.setFolder(consoleId, folder) }
     }
 
-    fun rescan() = viewModelScope.launch { scanner.scanAll() }
+    fun rescan() = viewModelScope.launch { options.rescan() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

@@ -77,6 +77,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                 is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
                 is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
                 is BottomView.Console -> ConsolePanel(view.console, tap)
+                is BottomView.Settings -> SettingsPanel(view.settings, tap)
                 BottomView.Empty -> Unit
             }
         }

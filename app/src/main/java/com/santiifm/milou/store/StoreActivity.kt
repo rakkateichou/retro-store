@@ -73,6 +73,7 @@ class StoreActivity : ComponentActivity() {
             repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
         }
         StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, vm::dispatch)
+        SettingsAsks.attach(this, vm.settingsAsks, vm::dispatch) // Start's settings: the folder picker, all files access
     }
 
     override fun onStart() {

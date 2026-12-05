@@ -17,6 +17,7 @@ import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.ui.top.GamePageModel
+import com.santiifm.milou.store.ui.top.SettingsModel
 
 /**
  * What the bottom screen shows (pure): the install panel on a game's page, the keyboard on Search, a console's panel
@@ -29,10 +30,12 @@ sealed interface BottomView {
     data class Keyboard(val keyboard: KeyboardModel) : BottomView
     data class Downloads(val strip: DownloadsStripModel) : BottomView
     data class Console(val console: ConsolePanelModel) : BottomView
+    /** The settings page's row under the cursor. */
+    data class Settings(val settings: SettingsModel) : BottomView
     data object Empty : BottomView
 
     companion object {
-        fun of(state: StoreState): BottomView = when (val top = state.top) {
+        fun of(state: StoreState): BottomView = SettingsModel.of(state)?.let { Settings(it) } ?: when (val top = state.top) {
             is Page.GamePage -> Install(InstallPanelModel.of(state, top))
             is Page.SearchPage -> Keyboard(KeyboardModel.of(state, top))
             is Page.ConsolePage -> Console(ConsolePanelModel.of(state, top))

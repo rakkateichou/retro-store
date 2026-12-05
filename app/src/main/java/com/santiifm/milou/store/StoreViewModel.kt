@@ -2,9 +2,12 @@ package com.santiifm.milou.store
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.santiifm.milou.store.effects.SettingsBackend
+import com.santiifm.milou.store.effects.SettingsController
 import com.santiifm.milou.store.effects.StoreBackend
 import com.santiifm.milou.store.effects.StoreController
 import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
@@ -24,7 +27,7 @@ import javax.inject.Inject
  * on IO and comes back as more inputs.
  */
 @HiltViewModel
-class StoreViewModel @Inject constructor(backend: StoreBackend) : ViewModel() {
+class StoreViewModel @Inject constructor(backend: StoreBackend, settings: SettingsBackend) : ViewModel() {
     private val _state = MutableStateFlow(StoreState())
     val state: StateFlow<StoreState> = _state.asStateFlow()
 
@@ -32,6 +35,11 @@ class StoreViewModel @Inject constructor(backend: StoreBackend) : ViewModel() {
 
     /** B with nowhere to go back to: the activity finishes. */
     val leave = leaves.receiveAsFlow()
+
+    private val asks = Channel<SettingsEffect.Ask>(Channel.BUFFERED)
+
+    /** What the settings page asks of the activity: the folder picker, the system's all files access page. */
+    val settingsAsks = asks.receiveAsFlow()
 
     private val lock = Any()
 
@@ -42,8 +50,11 @@ class StoreViewModel @Inject constructor(backend: StoreBackend) : ViewModel() {
         dispatch = ::dispatch,
     )
 
+    private val settingsController = SettingsController(settings, viewModelScope + Dispatchers.IO, ::dispatch)
+
     init {
         controller.start()
+        settingsController.start()
     }
 
     fun dispatch(input: StoreInput) {
@@ -53,7 +64,12 @@ class StoreViewModel @Inject constructor(backend: StoreBackend) : ViewModel() {
             result.effects
         }
         for (effect in effects) {
-            if (effect == Effect.Leave) leaves.trySend(Unit) else controller.run(effect)
+            when (effect) {
+                Effect.Leave -> leaves.trySend(Unit)
+                is SettingsEffect.Ask -> asks.trySend(effect)
+                is SettingsEffect -> settingsController.run(effect)
+                else -> controller.run(effect)
+            }
         }
     }
 }

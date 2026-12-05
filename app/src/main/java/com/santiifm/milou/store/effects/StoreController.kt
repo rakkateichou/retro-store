@@ -8,6 +8,7 @@ import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
@@ -88,6 +89,7 @@ class StoreController(
             is Effect.Get -> scope.launch { get(effect.key, effect.versionKey) }
             is Effect.Cancel -> cancel(effect.key)
             Effect.Leave -> Unit // the activity's
+            is SettingsEffect -> Unit // the view model's settings controller (or the activity)
         }
     }
 

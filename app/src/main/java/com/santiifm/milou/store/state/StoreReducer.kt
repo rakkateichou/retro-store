@@ -39,12 +39,14 @@ object StoreReducer {
     )
 
     fun reduce(state: StoreState, input: StoreInput): Result {
+        SettingsReducer.reduce(state, input)?.let { return it } // Start, the settings page while open, its data
         val before = current(state)
         val result = when (input) {
             is StoreInput.Press -> press(state, input)
             is StoreInput.Typed -> typed(state, input.ch)
             is StoreInput.Tap -> tap(state, input.target)
             is StoreInput.DataChanged -> Result(settle(Focus.settle(state, data(state, input))))
+            is SettingsInput -> Result(state) // the settings reducer's, above
         }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
@@ -385,6 +387,7 @@ object StoreReducer {
             else find(state, t.id)?.let { get(state, it, null) } ?: Result(state)
         }
         is TapTarget.Cancel -> cancel(state, find(state, t.id))
+        is SettingsTap -> Result(state) // the settings reducer's
     }
 
     /** The cursor onto a Library or Downloads row's item; [opens]: and its page over it. */

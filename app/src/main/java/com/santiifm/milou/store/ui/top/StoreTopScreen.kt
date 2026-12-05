@@ -21,5 +21,6 @@ fun StoreTopScreen(state: StoreState, stage: Stage, dispatch: (StoreInput) -> Un
         stage.Content(scene, onTap, Modifier.fillMaxSize())
         state.gamePage?.let { page -> GamePageView(GamePageModel.of(state, page), scene.page, onTap) }
         Header(state, onTap) { SearchField(it.page, onTap, it.onTop) }
+        SettingsModel.of(state)?.let { SettingsView(it, onTap) }
     }
 }

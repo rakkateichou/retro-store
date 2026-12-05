@@ -91,6 +91,8 @@ data class StoreData(
     val meta: Map<GameKey, GameMeta> = emptyMap(),
     val consolePages: Map<String, ConsoleGames> = emptyMap(),
     val search: SearchResults? = null,
+    /** The store's settings, as the settings page shows them. */
+    val settings: SettingsValues = SettingsValues(),
 ) {
     private val downloadsByKey: Map<GameKey, GameDownload> by lazy { downloads.associateBy { it.key } }
 
@@ -121,6 +123,8 @@ data class StoreState(
     val lastMoveAt: Long = Long.MIN_VALUE / 2,
     /** Which way the last tab change went (-1 left, 1 right), for the swing. */
     val tabDir: Int = 0,
+    /** The settings page (Start), over everything while it is open. */
+    val settings: SettingsPage? = null,
 ) {
     val top: Page? get() = stack.lastOrNull()
 
@@ -130,5 +134,5 @@ data class StoreState(
     val gamePage: Page.GamePage? get() = top as? Page.GamePage
 
     /** Keys typed on a keyboard go into the search field (from the results too: typing goes back to the field). */
-    val acceptsTyping: Boolean get() = top is Page.SearchPage
+    val acceptsTyping: Boolean get() = top is Page.SearchPage && settings == null
 }
