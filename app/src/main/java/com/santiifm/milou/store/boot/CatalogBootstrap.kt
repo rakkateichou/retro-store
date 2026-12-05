@@ -24,6 +24,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -42,6 +45,10 @@ fun interface ConsoleScraper {
  *   console deletes its row first, and the catalog's foreign key (ON DELETE CASCADE) deletes every catalog file of it.
  * - [scrapeUnfinished] scrapes the consoles whose scrape hasn't finished, on IO, showing the rescan progress, and
  *   builds each console's store games ([StoreGamesBuilder]) once its scrape is done.
+ * - [refresh] is the store settings' Refresh catalog: one console or all, through the same ledger.
+ *
+ * A console's sources are scraped one at a time, and the ledger keeps the ones whose last scrape failed, so a refresh
+ * can get just those again.
  *
  * Which consoles it has added and how far their scrape got is kept in a small preferences file of its own (the
  * [ScrapeLedger]), so a console the owner deleted in Sources stays deleted. A bundled console it hasn't seen before
@@ -133,8 +140,8 @@ class CatalogBootstrap internal constructor(
      * - An unfinished console that has files by now was filled by a rescan or refresh in Sources: it is finished and
      *   left as it is.
      * - A scrape that fails leaves the console unfinished, for the next start, only when it got no files at all;
-     *   otherwise it is finished and the owner can refresh it in Sources. The error is shown the first time only, not
-     *   at every start the source is still failing (the app started without network).
+     *   otherwise it is finished, with its failed sources kept for [refresh]. The error is shown the first time only,
+     *   not at every start the source is still failing (the app started without network).
      */
     suspend fun scrapeUnfinished() = withContext(Dispatchers.IO) {
         mutex.withLock {
@@ -163,16 +170,14 @@ class CatalogBootstrap internal constructor(
                     // Before the files go: if the app dies from here on, the next start clears and scrapes it again.
                     ledger.set(console.id, State.SCRAPING)
                     fileDao.deleteFilesByConsoleId(console.id)
-                    var failed = false
-                    scraper.scrape(console) { message ->
-                        failed = true
+                    val failed = scrapeSources(console, sourcesOf(console)) { message ->
                         if (!failedBefore) rescan.setErrorMessage(message)
                     }
-                    currentCoroutineContext().ensureActive() // cancelled mid-scrape: still SCRAPING, not finished
                     val files = fileCount(console.id)
-                    ledger.set(console.id, if (!failed || files > 0) State.FINISHED else State.FAILED)
+                    ledger.setFailed(console.id, failed, catalogOf(console.id))
+                    ledger.set(console.id, if (failed.isEmpty() || files > 0) State.FINISHED else State.FAILED)
                     afterScrape(console.id) // its store games, as soon as its catalog is in
-                    Log.i(TAG, "Scraped ${console.id}: $files files${if (failed) ", with errors" else ""}")
+                    Log.i(TAG, "Scraped ${console.id}: $files files${if (failed.isNotEmpty()) ", ${failed.size} sources failed" else ""}")
                 }
             } finally {
                 rescan.setRescanning(false)
@@ -181,6 +186,116 @@ class CatalogBootstrap internal constructor(
             }
         }
     }
+
+    /**
+     * Refresh catalog (the store's settings): [consoleIds]' catalogs again, one console at a time, with the rescan
+     * progress, each console's store games built after it. Through here, not Sources' refresh, so the ledger and the
+     * store games follow (after the switch to the store there is no other way to repair a console whose start-up
+     * scrape failed partway: that console counts as finished and the start-up work leaves it).
+     *
+     * - A console with files whose last scrape here failed for some of its sources gets only those again: the other
+     *   sources' files stay, and none is added twice. Not when its catalog changed since (Sources refreshed it): the
+     *   record is stale then.
+     * - Any other console is cleared and all its sources scraped.
+     * - It ends finished when it has files, keeping the sources that failed this time for the next refresh. Without a
+     *   file it is [State.FAILED], so the start-up work tries it again at each start until it has some.
+     * - Cut short (the app died), it is still [State.SCRAPING]: the next start clears it and scrapes it again.
+     *
+     * Waits for the start-up scrape to end. Returns false, doing nothing, while a rescan in Sources runs.
+     */
+    suspend fun refresh(consoleIds: Collection<String>): Boolean = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            if (rescan.isRescanning.value) return@withLock false
+            val wanted = consoleIds.toSet()
+            val consoles = consoleDao.getAllConsoles().first().filter { it.id in wanted }
+            if (consoles.isEmpty()) return@withLock true
+            rescan.setRescanning(true)
+            try {
+                consoles.forEachIndexed { i, console ->
+                    rescan.setProgressMessage(
+                        if (consoles.size == 1) "Refreshing ${console.name}..."
+                        else "Refreshing console ${i + 1}/${consoles.size}: ${console.name}"
+                    )
+                    val sources = sourcesOf(console)
+                    val retry = retryable(console.id, sources)
+                    ledger.set(console.id, State.SCRAPING)
+                    if (retry.isEmpty()) fileDao.deleteFilesByConsoleId(console.id)
+                    val failed = scrapeSources(console, if (retry.isEmpty()) sources else retry) { rescan.setErrorMessage(it) }
+                    val files = fileCount(console.id)
+                    ledger.setFailed(console.id, failed, catalogOf(console.id))
+                    ledger.set(console.id, if (files > 0) State.FINISHED else State.FAILED)
+                    afterScrape(console.id)
+                    Log.i(
+                        TAG,
+                        "Refreshed ${console.id} (${if (retry.isEmpty()) "all ${sources.size}" else "${retry.size} failed"} sources): " +
+                            "$files files${if (failed.isNotEmpty()) ", ${failed.size} sources failed" else ""}",
+                    )
+                }
+            } finally {
+                rescan.setRescanning(false)
+                rescan.clearProgressMessage()
+                rescan.clearTorrentFetchProgress()
+            }
+            true
+        }
+    }
+
+    /**
+     * The consoles a refresh would repair: those whose last scrape here failed for some of their sources (as long as
+     * their catalog is as it left them), and those still waiting for their first files.
+     */
+    suspend fun needingRefresh(): Set<String> = withContext(Dispatchers.IO) {
+        val withFiles = consolesWithFiles()
+        consoleDao.getAllConsoles().first().filterTo(LinkedHashSet()) { console ->
+            when {
+                console.id !in withFiles -> ledger.state(console.id)?.let { it != State.FINISHED } == true
+                else -> retryable(console.id, sourcesOf(console)).isNotEmpty()
+            }
+        }.mapTo(LinkedHashSet()) { it.id }
+    }
+
+    /** The sources a refresh of [consoleId] gets again by themselves: the failed ones, while the record holds. */
+    private suspend fun retryable(consoleId: String, sources: List<Source>): List<Source> {
+        val record = ledger.failed(consoleId) ?: return emptyList()
+        if (record.catalog != catalogOf(consoleId) || fileCount(consoleId) == 0) return emptyList()
+        return sources.filter { it.url in record.urls }
+    }
+
+    /**
+     * Scrapes [sources] of [console] one at a time ([ConsoleScraper] gets the console with only that source), and
+     * returns the urls of those that failed. Cancelled meanwhile, it throws: a source swallows the cancellation (it
+     * reports it as a failure), so the scrape mustn't count as done.
+     */
+    private suspend fun scrapeSources(console: ConsoleEntity, sources: List<Source>, onError: (String) -> Unit): Set<String> {
+        val failed = LinkedHashSet<String>()
+        for (source in sources) {
+            scraper.scrape(console.copy(urls = source.json)) { message ->
+                failed += source.url
+                onError(message)
+            }
+            currentCoroutineContext().ensureActive()
+        }
+        return failed
+    }
+
+    /** One of a console's sources: its url, and the console's `urls` JSON with only it. */
+    private class Source(val url: String, val json: String)
+
+    private fun sourcesOf(console: ConsoleEntity): List<Source> = try {
+        val all = JSONArray(console.urls)
+        (0 until all.length()).map { i ->
+            val entry = all.getJSONObject(i)
+            Source(entry.optString("url"), JSONArray().put(entry).toString())
+        }
+    } catch (_: JSONException) {
+        emptyList()
+    }
+
+    /** What [consoleId]'s catalog is now, to tell later whether something else changed it: its count and last id. */
+    private suspend fun catalogOf(consoleId: String): String =
+        "${fileCount(consoleId)}:" + browseDao.count(
+            SimpleSQLiteQuery("SELECT COALESCE(MAX(id), 0) FROM downloadable_files WHERE consoleId = ?", arrayOf(consoleId))
+        )
 
     private suspend fun consolesWithFiles(): Set<String> =
         browseDao.consoleCounts(SimpleSQLiteQuery("SELECT consoleId, COUNT(*) AS count FROM downloadable_files GROUP BY consoleId"))
@@ -229,8 +344,34 @@ class ScrapeLedger(private val prefs: SharedPreferences) {
 
     fun clear() = prefs.edit(commit = true) { clear() }
 
+    /**
+     * The sources of a console whose last scrape failed ([urls]), with what that scrape left its catalog as
+     * ([catalog]): once the catalog is something else, the record no longer says what is missing.
+     */
+    data class Failed(val catalog: String, val urls: Set<String>)
+
+    fun failed(consoleId: String): Failed? {
+        val json = prefs.getString(FAILED + consoleId, null) ?: return null
+        return try {
+            val o = JSONObject(json)
+            val urls = o.getJSONArray("urls")
+            Failed(o.getString("catalog"), (0 until urls.length()).mapTo(LinkedHashSet()) { urls.getString(it) })
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    /** Keeps [urls] as [consoleId]'s failed sources (none: forgets them). */
+    fun setFailed(consoleId: String, urls: Set<String>, catalog: String) = prefs.edit(commit = true) {
+        if (urls.isEmpty()) remove(FAILED + consoleId)
+        else putString(FAILED + consoleId, JSONObject().put("catalog", catalog).put("urls", JSONArray(urls.toList())).toString())
+    }
+
     companion object {
         const val FILE = "milou_r_catalog"
+
+        /** Before a console id: its failed sources. No console id starts with it. */
+        private const val FAILED = "failed sources:"
     }
 }
 

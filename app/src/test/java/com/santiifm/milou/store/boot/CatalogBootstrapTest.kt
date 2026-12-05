@@ -92,6 +92,7 @@ class CatalogBootstrapTest {
     fun `an interrupted first run resumes only the console it didn't finish`() = runBlocking {
         // A new install: Game Boy is scraped, then the app dies while Game Boy Color is half done.
         val dying = ConsoleScraper { console, _ ->
+            if (!isFirstSource(console)) return@ConsoleScraper
             scraped += console.id
             addFiles(console.id, if (console.id == GBC.id) 1 else 3)
             if (console.id == GBC.id) throw IllegalStateException("the app died")
@@ -143,9 +144,9 @@ class CatalogBootstrapTest {
     fun `a scrape that failed without files is tried again at the next start`() = runBlocking {
         // Game Boy's only source fails; Game Boy Color gets its games but its RetroAchievements source fails.
         val failing = ConsoleScraper { console, onError ->
-            scraped += console.id
-            if (console.id == GBC.id) addFiles(console.id, 2)
-            onError("Failed to scrape ${console.name}: no peers")
+            val first = isFirstSource(console)
+            if (first) scraped += console.id
+            if (console.id == GBC.id && first) addFiles(console.id, 2) else onError("Failed to scrape ${console.name}: no peers")
         }
         runBootstrap(bootstrap(scraper = failing))
         assertEquals("Failed to scrape Gameboy Color: no peers", rescan.errorMessage.value)
@@ -161,7 +162,7 @@ class CatalogBootstrapTest {
     @Test
     fun `a console still failing at the next start is tried again without showing the error again`() = runBlocking {
         val offline = ConsoleScraper { console, onError ->
-            scraped += console.id
+            if (isFirstSource(console)) scraped += console.id
             onError("Failed to scrape ${console.name}: Unable to resolve host")
         }
         runBootstrap(bootstrap(scraper = offline))
@@ -188,8 +189,10 @@ class CatalogBootstrapTest {
         // The first start's scrape of Game Boy fails without a file (no network); the owner then refreshes it in
         // Sources, which knows nothing of the ledger.
         val offlineGameBoy = ConsoleScraper { console, onError ->
-            scraped += console.id
-            if (console.id == GB.id) onError("Failed to scrape ${console.name}: Unable to resolve host") else addFiles(console.id, 2)
+            val first = isFirstSource(console)
+            if (first) scraped += console.id
+            if (console.id == GB.id) onError("Failed to scrape ${console.name}: Unable to resolve host")
+            else if (first) addFiles(console.id, 2)
         }
         runBootstrap(bootstrap(scraper = offlineGameBoy))
         assertEquals(0, allFiles(GB.id).size)
@@ -225,7 +228,10 @@ class CatalogBootstrapTest {
         val filled = allFiles()
 
         // The next start is offline: had the consoles been cleared to be scraped again, their catalogs would be gone.
-        runBootstrap(bootstrap(scraper = ConsoleScraper { console, onError -> scraped += console.id; onError("offline") }))
+        runBootstrap(bootstrap(scraper = ConsoleScraper { console, onError ->
+            if (isFirstSource(console)) scraped += console.id
+            onError("offline")
+        }))
 
         assertEquals(emptyList<String>(), scraped)
         assertEquals(filled, allFiles())
@@ -237,6 +243,7 @@ class CatalogBootstrapTest {
         // as a failed source: the scrape then returns as if Game Boy Color were done, with half its files.
         lateinit var work: Job
         val cancelled = ConsoleScraper { console, onError ->
+            if (!isFirstSource(console)) return@ConsoleScraper
             scraped += console.id
             addFiles(console.id, if (console.id == GBC.id) 1 else 2)
             if (console.id == GBC.id) {
@@ -320,6 +327,7 @@ class CatalogBootstrapTest {
     fun `each console's store games are built as soon as its scrape is done`() = runBlocking {
         val gamesWhenScraped = LinkedHashMap<String, List<String>>()
         val scraper = ConsoleScraper { console, _ ->
+            if (!isFirstSource(console)) return@ConsoleScraper
             gamesWhenScraped[console.id] = storeGames()
             db.downloadableFileDao().insertAll(
                 listOf(entity(console.id, "Tetris (World).zip", 40_000), entity(console.id, "Tetris (Japan).zip", 40_000))
@@ -335,6 +343,151 @@ class CatalogBootstrapTest {
             gamesWhenScraped,
         )
         assertEquals(listOf("${GB.id}/tetris", "${GBC.id}/tetris"), storeGames())
+    }
+
+    @Test
+    fun `each source is scraped by itself, and the failed ones are kept`() = runBlocking {
+        val sources = mutableListOf<String>()
+        val raDown = ConsoleScraper { console, onError ->
+            sources += sourceOf(console)
+            if (sourceOf(console) == GBC_RA) onError("Failed to scrape ${console.name}: no peers") else addFiles(console.id, 2)
+        }
+
+        runBootstrap(bootstrap(scraper = raDown))
+
+        assertEquals(listOf(GB_GAMES, GBC_GAMES, GBC_RA), sources)
+        val ledger = ScrapeLedger(prefs())
+        assertEquals("a partial catalog is finished", State.FINISHED, ledger.state(GBC.id))
+        assertEquals(setOf(GBC_RA), ledger.failed(GBC.id)?.urls)
+        assertNull(ledger.failed(GB.id))
+        assertEquals(setOf(GBC.id), bootstrap().needingRefresh())
+    }
+
+    @Test
+    fun `a refresh clears and scrapes the console, marks it finished and builds its store games`() = runBlocking {
+        runBootstrap(bootstrap())
+        val gameBoyColor = allFiles(GBC.id)
+        val old = allFiles(GB.id)
+        val builder = StoreGamesBuilder(db.storeGamesDao())
+        val built = mutableListOf<String>()
+        val tetris = ConsoleScraper { console, _ ->
+            scraped += console.id
+            db.downloadableFileDao().insertAll(listOf(entity(console.id, "Tetris (World).zip", 40_000)))
+        }
+        ScrapeLedger(prefs()).set(GB.id, State.UNFINISHED) // whatever it was, the refresh ends it
+
+        scraped.clear()
+        assertTrue(bootstrap(scraper = tetris, afterScrape = { built += it; builder.rebuild(it) }).refresh(listOf(GB.id)))
+
+        assertEquals(listOf(GB.id), scraped)
+        assertEquals("the old files are gone", emptyList<Long>(), allFiles(GB.id).filter { it in old })
+        assertEquals(1, allFiles(GB.id).size)
+        assertEquals("other consoles are untouched", gameBoyColor, allFiles(GBC.id))
+        assertEquals(State.FINISHED, ScrapeLedger(prefs()).state(GB.id))
+        assertEquals(listOf(GB.id), built)
+        assertEquals(listOf("${GB.id}/tetris"), storeGames())
+        assertFalse(rescan.isRescanning.value)
+    }
+
+    @Test
+    fun `a refresh that gets no file leaves the console to the start-up retry`() = runBlocking {
+        runBootstrap(bootstrap())
+        val offline = ConsoleScraper { console, onError -> onError("Failed to scrape ${console.name}: Unable to resolve host") }
+
+        bootstrap(scraper = offline).refresh(listOf(GB.id))
+
+        assertEquals(0, allFiles(GB.id).size)
+        assertEquals(State.FAILED, ScrapeLedger(prefs()).state(GB.id))
+        assertEquals("the refresh shows its error", "Failed to scrape Gameboy: Unable to resolve host", rescan.errorMessage.value)
+        assertEquals(setOf(GB.id), bootstrap().needingRefresh())
+
+        scraped.clear()
+        runBootstrap(bootstrap())
+        assertEquals("the next start scrapes it again", listOf(GB.id), scraped)
+        assertEquals(2, allFiles(GB.id).size)
+        assertEquals(emptySet<String>(), bootstrap().needingRefresh())
+    }
+
+    @Test
+    fun `a refresh gets only the sources that failed, and keeps the other sources' files`() = runBlocking {
+        runBootstrap(bootstrap(scraper = ConsoleScraper { console, onError ->
+            if (sourceOf(console) == GBC_RA) onError("Failed to scrape ${console.name}: no peers") else addFiles(console.id, 2)
+        }))
+        val games = allFiles(GBC.id)
+        val sources = mutableListOf<String>()
+        val raBack = ConsoleScraper { console, _ ->
+            sources += sourceOf(console)
+            addFiles(console.id, 1)
+        }
+
+        bootstrap(scraper = raBack).refresh(listOf(GBC.id))
+
+        assertEquals(listOf(GBC_RA), sources)
+        assertEquals("the games source's files stay as they were", games, allFiles(GBC.id).take(2))
+        assertEquals(3, allFiles(GBC.id).size)
+        assertNull(ScrapeLedger(prefs()).failed(GBC.id))
+        assertEquals(State.FINISHED, ScrapeLedger(prefs()).state(GBC.id))
+        assertEquals(emptySet<String>(), bootstrap().needingRefresh())
+
+        sources.clear()
+        bootstrap(scraper = raBack).refresh(listOf(GBC.id))
+        assertEquals("nothing failed now: every source again", listOf(GBC_GAMES, GBC_RA), sources)
+        assertEquals(2, allFiles(GBC.id).size)
+    }
+
+    @Test
+    fun `a failed source's record no longer counts once Sources changed the catalog`() = runBlocking {
+        runBootstrap(bootstrap(scraper = ConsoleScraper { console, onError ->
+            if (sourceOf(console) == GBC_RA) onError("Failed to scrape ${console.name}: no peers") else addFiles(console.id, 2)
+        }))
+        // Sources > refresh Game Boy Color: cleared and scraped again, its RetroAchievements this time too.
+        db.downloadableFileDao().deleteFilesByConsoleId(GBC.id)
+        addFiles(GBC.id, 3)
+        assertEquals(emptySet<String>(), bootstrap().needingRefresh())
+
+        val sources = mutableListOf<String>()
+        bootstrap(scraper = ConsoleScraper { console, _ -> sources += sourceOf(console); addFiles(console.id, 1) })
+            .refresh(listOf(GBC.id))
+
+        assertEquals("all of it again, never the RetroAchievements a second time", listOf(GBC_GAMES, GBC_RA), sources)
+        assertEquals(2, allFiles(GBC.id).size)
+    }
+
+    @Test
+    fun `a refresh does nothing while a rescan in Sources runs`() = runBlocking {
+        runBootstrap(bootstrap())
+        val before = allFiles()
+        rescan.setRescanning(true)
+        scraped.clear()
+
+        assertFalse(bootstrap().refresh(listOf(GB.id, GBC.id)))
+
+        assertEquals(emptyList<String>(), scraped)
+        assertEquals(before, allFiles())
+        rescan.setRescanning(false)
+
+        assertTrue(bootstrap().refresh(listOf(GBC.id, GB.id)))
+        assertEquals("in the database's order", listOf(GB.id, GBC.id), scraped)
+    }
+
+    @Test
+    fun `a refresh cut short is finished at the next start`() = runBlocking {
+        runBootstrap(bootstrap())
+        val dying = ConsoleScraper { console, _ ->
+            addFiles(console.id, 1)
+            throw IllegalStateException("the app died")
+        }
+        try {
+            bootstrap(scraper = dying).refresh(listOf(GB.id))
+            fail("the refresh should have stopped")
+        } catch (_: IllegalStateException) {
+        }
+        assertEquals(State.SCRAPING, ScrapeLedger(prefs()).state(GB.id))
+
+        scraped.clear()
+        runBootstrap(bootstrap())
+        assertEquals(listOf(GB.id), scraped)
+        assertEquals("cleared first", 2, allFiles(GB.id).size)
     }
 
     private fun storeGames(): List<String> =
@@ -359,12 +512,24 @@ class CatalogBootstrapTest {
 
     /** Scrapes two files into every console it is given. */
     private fun recorder(during: () -> Unit = {}) = ConsoleScraper { console, _ ->
+        if (!isFirstSource(console)) return@ConsoleScraper
         during()
         scraped += console.id
         addFiles(console.id, 2)
     }
 
     private fun prefs() = context.getSharedPreferences(ScrapeLedger.FILE, Context.MODE_PRIVATE)
+
+    /**
+     * The bootstrap scrapes a console source by source, giving the scraper the console with only that source: the
+     * fakes do their work on its first one, as they did once per console.
+     */
+    private suspend fun isFirstSource(console: ConsoleEntity): Boolean {
+        val all = db.consoleDao().getConsoleById(console.id)?.urls ?: return true
+        return BundledConsoles.urlEntries(all).firstOrNull()?.url == sourceOf(console)
+    }
+
+    private fun sourceOf(console: ConsoleEntity): String = BundledConsoles.urlEntries(console.urls).single().url
 
     private suspend fun addFiles(consoleId: String, count: Int) {
         val start = allFiles(consoleId).size
@@ -389,6 +554,9 @@ class CatalogBootstrapTest {
                                        {"url": "magnet:?xt=urn:btih:gbc-ra", "contentType": "RETROACHIEVEMENTS"}]}
         }}"""
         const val VITA_LIST = """{"sony": {"playstation_vita": {"urls": [{"url": "https://example.invalid/PSV_GAMES.tsv"}]}}}"""
+        const val GB_GAMES = "magnet:?xt=urn:btih:gb"
+        const val GBC_GAMES = "magnet:?xt=urn:btih:gbc"
+        const val GBC_RA = "magnet:?xt=urn:btih:gbc-ra"
         const val VIRTUAL_BOY_LIST = """{"nintendo": {"virtual_boy": {"urls": [{"url": "magnet:?xt=urn:btih:vb"}]}}}"""
 
         val GB = ConsoleEntity(
