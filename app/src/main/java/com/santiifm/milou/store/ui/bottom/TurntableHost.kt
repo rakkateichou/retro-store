@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -84,6 +88,14 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
     val scale = animateFloatAsState(zoom.scale, spec, label = "turntable scale")
     val tx = animateFloatAsState(zoom.tx, spec, label = "turntable x")
     val ty = animateFloatAsState(zoom.ty, spec, label = "turntable y")
+    // One view per renderer: AndroidView makes its view once.
+    key(host) { TurntableView(host, scale, tx, ty, dispatch) }
+}
+
+@Composable
+private fun TurntableView(host: HostedTurntable, scale: State<Float>, tx: State<Float>, ty: State<Float>, dispatch: (StoreInput) -> Unit) {
+    val driver = host.driver
+    val send by rememberUpdatedState(dispatch)
     AndroidView(
         factory = { host.renderer.view },
         modifier = Modifier
@@ -112,17 +124,17 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
                                 done = true
-                                (if (change == null) driver.cancel() else driver.up())?.let(dispatch)
+                                (if (change == null) driver.cancel() else driver.up())?.let(send)
                                 change?.consume()
                             } else {
                                 val p = onScreen(change.position)
-                                driver.move(p.x, p.y, change.uptimeMillis)?.let(dispatch)
+                                driver.move(p.x, p.y, change.uptimeMillis)?.let(send)
                                 if (driver.turning) change.consume()
                             }
                         }
                     } finally {
                         // The gesture was cut short (the panel went away): a turn under way still settles.
-                        if (!done) driver.cancel()?.let(dispatch)
+                        if (!done) driver.cancel()?.let(send)
                     }
                 }
             }
