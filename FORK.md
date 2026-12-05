@@ -280,6 +280,15 @@ launcher entry yet, and the old screens are unchanged.
   a restart.
 - Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
   Downloads: Downloading, Up next (in line order), Didn't finish (when there are some), Finished; X cancels.
+- Remove (`store/state/RemoveFlow.kt`, through the library's `LibraryRemover`): on a game's page one press right of its
+  action when the library has some of the game (never where the cursor starts, nor while a download of it installs),
+  and X on the Library shelf; never on Store shelves, console pages or in search results. The confirmation is the
+  store's state, not a window: over everything on the top screen, a card in the bottom screen's panel. It shows the
+  remover's plan (what goes, "Saves stay." and what else stays and why, the downloads it also cancels, Cocoon's line
+  when Cocoon is installed), Keep (where the cursor starts; B) and Remove; on the bottom screen a hold removes. A
+  library that changed since the plan asks again with the new one, a failure says why and offers Retry, and a removal
+  that left files behind says so. Afterwards the page's cursor is on its action (Get), and a library file's page
+  closes.
 - Search (Y): the header's field takes Megingiard's or a hardware keyboard's typing, or the bottom screen's keys (A on
   the field, then the D-pad: A types, X deletes, Y is a space). Results are one per game: the name's prefix, then its
   words, then inside it, then the games of a console the query names, then the games whose genre, developer or
@@ -291,8 +300,8 @@ launcher entry yet, and the old screens are unchanged.
   languages, where it installs or is), the install panel on a game's page (the versions, a tap selects one; `+N other
   files`; achievements; no screenshots or title screens, those are the top screen's), the keyboard on Search (its taps
   type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page (where
-  the library puts its games, the folder the owner mapped it to if they did; nothing for the PS Vita). Get and
-  Cancel there act after a 600 ms hold; a shorter touch says to keep holding.
+  the library puts its games, the folder the owner mapped it to if they did; nothing for the PS Vita). Get, Cancel and
+  Remove there act after a 600 ms hold; a shorter touch says to keep holding.
 - Settings (Start, again or B to close; `store/state/SettingsReducer.kt`, `store/effects/SettingsBackend.kt`): a page
   over the top screen, its sections on L1/R1, the focused row's details and controls on the bottom screen (switches,
   the volume's notches, Previous/Next). Library: install into the ROM library, the library folder, keep .zip, the
