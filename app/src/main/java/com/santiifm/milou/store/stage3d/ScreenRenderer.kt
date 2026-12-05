@@ -58,6 +58,7 @@ class ScreenRenderer(
         releaseSurface = Surface::release,
     )
     private val animated = ArrayList<Animated>()
+    private val overlays = ArrayList<View>()
     private var destroyed = false
 
     /** The stage this screen shows (its size follows the surface, in dp). */
@@ -99,6 +100,7 @@ class ScreenRenderer(
 
             override fun onResized(width: Int, height: Int) {
                 view.viewport = Viewport(0, 0, width, height)
+                for (o in overlays) o.viewport = view.viewport
                 val density = target.resources.displayMetrics.density
                 stage = CssStage(width / density, height / density, perspective, originX, originY)
                 applyCamera()
@@ -133,6 +135,22 @@ class ScreenRenderer(
 
     fun add(a: Animated) { animated += a; clock.requestFrame() }
 
+    /**
+     * Draws [v] over this screen's view in every frame, in the order added: a layer with its own scene and camera (a
+     * game page over the room). Translucent; its owner makes and destroys it.
+     */
+    fun addOverlay(v: View) {
+        if (v in overlays) return
+        v.blendMode = View.BlendMode.TRANSLUCENT
+        v.viewport = view.viewport
+        overlays += v
+        invalidate()
+    }
+
+    fun removeOverlay(v: View) {
+        if (overlays.remove(v)) invalidate()
+    }
+
     fun remove(a: Animated) { animated -= a }
 
     /** Something on this screen changed: draw it in the next frame. */
@@ -153,6 +171,7 @@ class ScreenRenderer(
         // beginFrame() is false while the GPU is behind: skipped, and the clock tries again next vsync.
         if (!renderer.beginFrame(sc, frameTimeNanos)) return false
         renderer.render(view)
+        for (o in overlays) renderer.render(o)
         renderer.endFrame()
         frames++
         return true
@@ -163,6 +182,7 @@ class ScreenRenderer(
         destroyed = true
         clock.remove(this)
         animated.clear()
+        overlays.clear()
         uiHelper.detach()
         displayHelper.detach()
         swapChains.close()

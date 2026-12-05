@@ -4,6 +4,7 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.IndirectLight
 import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.santiifm.milou.store.stage3d.kit.RoomLight
 import java.nio.ByteBuffer
@@ -13,13 +14,12 @@ import java.nio.ByteOrder
  * The set the objects stand in: the light of the room, and the furniture (planks, the back of a bay, the bottom
  * screen's platter). Built from the same meshes and materials as the objects.
  */
-class StageSet(private val screen: ScreenRenderer) {
+class StageSet(private val screen: ScreenRenderer, private val scene: Scene = screen.scene) {
     private val core = screen.core
     private val engine = core.engine
     private val em = EntityManager.get()
     private val tm = engine.transformManager
     private val rm = engine.renderableManager
-    private val scene = screen.scene
     private val entities = ArrayList<Int>()
     private val lights = ArrayList<Int>()
     private val materials = ArrayList<MaterialInstance>()
@@ -78,26 +78,15 @@ class StageSet(private val screen: ScreenRenderer) {
      * front, the lip has a bright arris.
      */
     fun plank(x: Float, line: Float, width: Float, depth: Float = 64f, lip: Float = 14f): StageSet {
-        val top0 = linearRgba(0xFF5A3C27.toInt()); val top1 = linearRgba(0xFF24170F.toInt())
-        val lip0 = linearRgba(0xFF6A4A31.toInt()); val lip1 = linearRgba(0xFF180F0A.toInt())
-        val dark = linearRgba(0xFF120B07.toInt())
-        val hw = width / 2; val hd = depth / 2
-        val mesh = MeshData().apply {
-            // Top: back edge first (the quad's top edge), shading toward the lit front.
-            quad(0, V3(-hw, 0f, -hd), V3(hw, 0f, -hd), V3(hw, 0f, hd), V3(-hw, 0f, hd), color = top1, bottom = top0)
-            quad(0, V3(-hw, 0f, hd), V3(hw, 0f, hd), V3(hw, -lip, hd), V3(-hw, -lip, hd), color = lip0, bottom = lip1)
-            quad(0, V3(-hw, -lip, hd), V3(hw, -lip, hd), V3(hw, -lip, -hd), V3(-hw, -lip, -hd), color = dark)
-        }
+        val hw = width / 2
+        val mesh = plankMesh(width, depth, lip)
         add(mesh, core.material(Store3dCore.Finish.PLASTIC, null), Mat4().translate(x + hw, -line, 0f), shadows = true)
         return this
     }
 
     /** dir-d.css `.d-back`: the back of a bay, dark wood, a little light from the strip above; [top] and [bottom] CSS y. */
     fun back(x: Float, top: Float, bottom: Float, width: Float, z: Float = -32f): StageSet {
-        val mesh = MeshData().apply {
-            quad(0, V3(0f, 0f, 0f), V3(width, 0f, 0f), V3(width, -(bottom - top), 0f), V3(0f, -(bottom - top), 0f),
-                color = linearRgba(0xFF1A120C.toInt()), bottom = linearRgba(0xFF090604.toInt()))
-        }
+        val mesh = backMesh(width, bottom - top)
         add(mesh, core.material(Store3dCore.Finish.MATTE_PRINT, null), Mat4().translate(x, -top, z), shadows = false)
         return this
     }
@@ -144,5 +133,27 @@ class StageSet(private val screen: ScreenRenderer) {
         materials.clear()
         meshes.forEach { it.destroy(engine) }
         meshes.clear()
+    }
+
+    companion object {
+        /** d-kit.js `plank()`'s mesh: [width] x [depth] around its top's middle (x, z), the [lip] hanging down in front. */
+        fun plankMesh(width: Float, depth: Float = 64f, lip: Float = 14f): MeshData {
+            val top0 = linearRgba(0xFF5A3C27.toInt()); val top1 = linearRgba(0xFF24170F.toInt())
+            val lip0 = linearRgba(0xFF6A4A31.toInt()); val lip1 = linearRgba(0xFF180F0A.toInt())
+            val dark = linearRgba(0xFF120B07.toInt())
+            val hw = width / 2; val hd = depth / 2
+            return MeshData().apply {
+                // Top: back edge first (the quad's top edge), shading toward the lit front.
+                quad(0, V3(-hw, 0f, -hd), V3(hw, 0f, -hd), V3(hw, 0f, hd), V3(-hw, 0f, hd), color = top1, bottom = top0)
+                quad(0, V3(-hw, 0f, hd), V3(hw, 0f, hd), V3(hw, -lip, hd), V3(-hw, -lip, hd), color = lip0, bottom = lip1)
+                quad(0, V3(-hw, -lip, hd), V3(hw, -lip, hd), V3(hw, -lip, -hd), V3(-hw, -lip, -hd), color = dark)
+            }
+        }
+
+        /** dir-d.css `.d-back`'s mesh: [width] x [height] from its top left corner. */
+        fun backMesh(width: Float, height: Float): MeshData = MeshData().apply {
+            quad(0, V3(0f, 0f, 0f), V3(width, 0f, 0f), V3(width, -height, 0f), V3(0f, -height, 0f),
+                color = linearRgba(0xFF1A120C.toInt()), bottom = linearRgba(0xFF090604.toInt()))
+        }
     }
 }

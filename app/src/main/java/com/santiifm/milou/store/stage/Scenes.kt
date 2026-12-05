@@ -21,6 +21,9 @@ import com.santiifm.milou.store.state.Tab
 
 /** The stage's scene for a state (pure). */
 object Scenes {
+    /** How many of a console's games stand in its cubby on Search (dir-d.js `syncTiles`). */
+    const val TILE_GAMES = 3
+
     fun of(state: StoreState): StageScene {
         val page = state.gamePage?.let { obj(state.data, it.item) }
         val base = when (val b = state.base) {
@@ -91,7 +94,10 @@ object Scenes {
         val data = state.data
         val focus = if (page.zone == SearchZone.RESULTS) page.cursor else -1
         if (page.query.isBlank()) {
-            val tiles = data.consoles.map { SceneTile(it.id, it.name, it.gameCount) }
+            val shelfOf = data.shelves.filter { it.kind == ShelfKind.CONSOLE }.associateBy { it.consoleId }
+            val tiles = data.consoles.map { c ->
+                SceneTile(c.id, c.name, c.gameCount, shelfOf[c.id]?.items.orEmpty().take(TILE_GAMES).map { obj(data, it) })
+            }
             return StageScene(World.SEARCH, "search", tiles = SceneTiles(tiles, focus))
         }
         val came = data.search?.query == page.query

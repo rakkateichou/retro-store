@@ -80,4 +80,16 @@ class SceneLayoutTest {
         assertEquals(480f, SceneLayout.lagged(480f, 500f, 100f), 0f)
         assertEquals(600f, SceneLayout.lagged(900f, 500f, 100f), 0f)
     }
+
+    @Test
+    fun `the 3D grids are dir-d js syncGrid's, bays from G_TOP every G_P, cells every CELL_P, the camera a row behind`() {
+        // dir-d.js: top = G_TOP + r * G_P (58, 214); x = k * CELL_P + (CELL_W - w) / 2 (130, 112); camY = max(0, row - 1) * G_P.
+        assertEquals(58f, SceneLayout.gridBayTop(0), 0f)
+        assertEquals(58f + 3 * 214f, SceneLayout.gridBayTop(3), 0f)
+        assertEquals(0f + (112f - 80f) / 2, SceneLayout.cellX(0, 80f), 0f)
+        assertEquals(5 * 130f + (112f - 64f) / 2, SceneLayout.cellX(5, 64f), 0f)
+        assertEquals(0f, SceneLayout.gridCamY3d(0), 0f)
+        assertEquals(0f, SceneLayout.gridCamY3d(1), 0f)
+        assertEquals(2 * 214f, SceneLayout.gridCamY3d(3), 0f)
+    }
 }

@@ -1,0 +1,92 @@
+package com.santiifm.milou.store.stage3d.stage
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.util.Log
+import com.santiifm.milou.store.meta.CoverColors
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage3d.KitObject3d
+import com.santiifm.milou.store.stage3d.ObjectPrints
+import com.santiifm.milou.store.stage3d.PrintKey
+import com.santiifm.milou.store.stage3d.PrintShop
+import com.santiifm.milou.store.stage3d.Store3dCore
+import com.santiifm.milou.store.stage3d.Tones
+import com.santiifm.milou.store.stage3d.kit.BackFacts
+import com.santiifm.milou.store.ui.theme.CoverSource
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** In-game screenshots of a game, for its page's backdrop (the media index's; none when it has none). */
+fun interface ShotSource {
+    suspend fun shots(item: StoreItem): List<String>
+}
+
+/**
+ * The 3D stage's prints (main thread): box art through the app's cover repository and image loader, the cover's
+ * colours (kept for the session, so later objects of a game are built in them), and the kit's prints drawn off the
+ * main thread and put on the objects ([ObjectPrints.load]).
+ */
+class PrintLoader(
+    private val context: Context,
+    private val core: Store3dCore,
+    private val covers: CoverSource,
+    private val scope: CoroutineScope,
+) {
+    // A few arts in flight or just loaded: the drawn prints are pooled, the art itself is the image loader's to cache.
+    private val arts = object : LinkedHashMap<String, Deferred<Bitmap?>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Deferred<Bitmap?>>) = size > ARTS
+    }
+    private val colors = HashMap<String, CoverColors>()
+
+    fun tonesOf(item: StoreItem): Tones = colors[item.id].let { Tones.of(item.id, item.parts.title, it?.vivid, it?.average) }
+
+    /** The box art of [item], at most [maxPx] long (null: none to be had). */
+    fun art(item: StoreItem, maxPx: Int = 512): Deferred<Bitmap?> = arts.getOrPut("${item.id}@$maxPx") {
+        scope.async {
+            try {
+                val url = covers.url(item.consoleId, item.coverName) ?: return@async null
+                PrintShop.loadArt(context, url, maxPx)?.also { bmp ->
+                    if (item.id !in colors) withContext(Dispatchers.Default) { CoverColors.of(bmp) }?.let { colors[item.id] = it }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+        }
+    }
+
+    fun load(obj: KitObject3d, item: StoreItem, keys: List<PrintKey>) {
+        ObjectPrints.load(core, obj, keys) { missing, show ->
+            scope.launch {
+                val art = art(item).await()
+                val drawn = withContext(Dispatchers.Default) {
+                    ObjectPrints.draw(missing, art, item.parts.full, obj.format, tonesOf(item), obj.w, obj.h, obj.d, obj.px,
+                        obj.mz, BackFacts(item.parts.full))
+                }
+                if (obj.destroyed) drawn.values.forEach { it.recycle() }
+                else show(drawn).forEach { Log.w(TAG, "${item.id}: no print for ${it.kind} (tier ${it.tier})") }
+            }
+        }
+    }
+
+    /**
+     * Makes [obj] (a game on [tier]'s prints) load its front now, and its full set or grey copies when it first
+     * needs them.
+     */
+    fun attach(obj: KitObject3d, item: StoreItem, tier: Int) {
+        obj.onNeedFull = { load(obj, item, ObjectPrints.keys(item.id, obj.format, tier, full = true, grey = obj.wantsGrey)) }
+        obj.onNeedGrey = { load(obj, item, ObjectPrints.greyKeys(item.id, obj.format, tier, full = obj.full)) }
+        load(obj, item, ObjectPrints.keys(item.id, obj.format, tier, full = obj.full, grey = obj.wantsGrey))
+    }
+
+    private companion object {
+        const val TAG = "Store3d"
+        const val ARTS = 24
+    }
+}

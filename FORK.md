@@ -258,7 +258,11 @@ launcher entry yet, and the old screens are unchanged.
   views glide faster, never more than a step behind.
 - The top screen (`store/ui/top/`, `store/stage/`): the header (logo, Store/Library/Downloads on L1/R1 with the
   downloads ring, Search on Y, no rail) over a `Stage`. `FlatStage` draws box-art tiles at each object's front size on
-  shelves, as the mockup lays them out (`SceneLayout`); the 3D stage implements the same interface later.
+  shelves, as the mockup lays them out (`SceneLayout`). `store/stage3d/stage/FilamentStage` is the stage the store
+  uses: the mockup's Shelves 3D room in Filament (a world per tab with its camera glide and swing, shelves of the kit's
+  objects, the featured cards, Search's cubbies; `ShelfPlanner` plans it, taps pick objects on the CPU), no frames when
+  nothing moves; `FlatStage` stands in where Filament can't start. Screenshot mode: the boolean extra
+  `com.santiifm.milou.store.SCREENSHOTS` on `StoreActivity` shows every change at once.
 - The Store tab: the featured display and shelves (Featured, per console, With achievements, In your library).
   Featured is `assets/featured.json` (the mockup's sixteen, curated), then up to 24 with the games LaunchBox users
   rated most (`GameMetaDao.mostRated`, once the media index has them; the count is never shown), one of each title.

@@ -59,7 +59,14 @@ object SceneLayout {
     /** An object's front, in dp, as it stands in [mode] (the mockup's `pxFor`). */
     fun size(consoleId: String, mode: SizeMode): Pair<Float, Float> {
         val f = ObjectFormat.of(consoleId)
-        val px = when (mode) {
+        val px = pxFor(consoleId, mode)
+        return Pair((f.w * px).roundToInt().toFloat(), (f.h * px).roundToInt().toFloat())
+    }
+
+    /** dp per mm of an object standing in [mode] (the mockup's `pxFor`): the 3D stage builds it at this scale. */
+    fun pxFor(consoleId: String, mode: SizeMode): Float {
+        val f = ObjectFormat.of(consoleId)
+        return when (mode) {
             SizeMode.CON -> f.fit(OBJ_W, OBJ_H)
             SizeMode.MIX -> min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H))
             SizeMode.CELL -> min(f.mix(120f), f.fit(CELL_W, 124f))
@@ -69,7 +76,6 @@ object SceneLayout {
             SizeMode.TT -> f.fit(148f, 160f)
             SizeMode.PAGE -> if (f.kind == ObjectKind.CART) f.fit(250f, 232f) else f.fit(164f, 232f)
         }
-        return Pair((f.w * px).roundToInt().toFloat(), (f.h * px).roundToInt().toFloat())
     }
 
     /** A slot on a track: its left edge and its front's size. */
@@ -115,6 +121,18 @@ object SceneLayout {
     fun gridRowTop(r: Int): Float = G_TOP + 24f + r * G_P
 
     fun gridCamY(r: Int): Float = if (r <= 0) 0f else gridRowTop(r) - HEADER_H - 24f
+
+    /**
+     * The 3D stage's grids, as the mockup lays them out (dir-d.js `syncGrid`): row [r]'s bay starts at
+     * `G_TOP + r * G_P`, its plank at [G_LINE] below that; no title over the grid (the header names it).
+     */
+    fun gridBayTop(r: Int): Float = G_TOP + r * G_P
+
+    /** A grid cell [k]'s object, [w] wide, centred in its cell on the row's track (dir-d.js `syncGrid`). */
+    fun cellX(k: Int, w: Float): Float = k * CELL_P + (CELL_W - w) / 2
+
+    /** The 3D stage's camera over a grid whose focused row is [r]: the row above it stays in view (dir-d.js). */
+    fun gridCamY3d(r: Int): Float = max(0, r - 1) * G_P
 
     /** Search's console cubbies. */
     const val TILE_COLS = 4

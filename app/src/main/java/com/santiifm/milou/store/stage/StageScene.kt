@@ -60,8 +60,11 @@ data class HeroRow(val cards: List<HeroCard>, val index: Int, val pos: Int)
 /** A grid of objects (search results, a console's games), six to a row; [focus] -1 when the cursor is elsewhere. */
 data class SceneGrid(val key: String, val title: String, val objects: List<SceneObject>, val focus: Int, val mode: SizeMode)
 
-/** A console's cubby on Search (the empty query): its name and how many games the store has. */
-data class SceneTile(val consoleId: String, val name: String, val count: Int)
+/**
+ * A console's cubby on Search (the empty query): its name, how many games the store has, and a few of them standing
+ * in it ([objects], the first of its shelf; none when the Store tab has no shelf for it).
+ */
+data class SceneTile(val consoleId: String, val name: String, val count: Int, val objects: List<SceneObject> = emptyList())
 
 /** Search's console cubbies, four to a row. */
 data class SceneTiles(val tiles: List<SceneTile>, val focus: Int)

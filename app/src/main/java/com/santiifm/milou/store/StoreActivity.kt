@@ -17,8 +17,8 @@ import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
 import com.santiifm.milou.store.media.MusicDuck
 import com.santiifm.milou.store.screen2.CompanionPrefs
-import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
+import com.santiifm.milou.store.stage3d.stage.FilamentStage
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.ui.theme.CoverSource
@@ -39,7 +39,8 @@ import javax.inject.Inject
 class StoreActivity : ComponentActivity() {
     private val vm: StoreViewModel by viewModels()
     private val mapper = ControllerMapper()
-    private val stage: Stage = FlatStage()
+    /** The 3D stage (the flat one where Filament can't start); [EXTRA_SCREENSHOTS] shows every change at once. */
+    private val stage: Stage by lazy { FilamentStage(screenshots = intent?.getBooleanExtra(EXTRA_SCREENSHOTS, false) == true) }
 
     @Inject
     lateinit var covers: CoverRepository
@@ -113,5 +114,10 @@ class StoreActivity : ComponentActivity() {
     override fun onDestroy() {
         if (isFinishing) stage.release()
         super.onDestroy()
+    }
+
+    companion object {
+        /** A boolean extra: screenshot mode, every change of the stage at its final state at once (no motion, no fades). */
+        const val EXTRA_SCREENSHOTS = "com.santiifm.milou.store.SCREENSHOTS"
     }
 }

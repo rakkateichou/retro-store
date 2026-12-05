@@ -2,6 +2,7 @@ package com.santiifm.milou.store.stage3d
 
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
+import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import kotlin.math.max
 import kotlin.math.min
@@ -33,7 +34,9 @@ abstract class KitObject3d(
     private val em = EntityManager.get()
     protected val tm = engine.transformManager
     protected val rm = engine.renderableManager
-    protected val scene = screen.scene
+    /** The scene its entities are in: its screen's, unless it was [moveTo]'d another. */
+    protected var scene: Scene = screen.scene
+        private set
 
     val rig = CaseRig(format, px, mz)
     val w = rig.w
@@ -227,6 +230,17 @@ abstract class KitObject3d(
     protected fun printOn(mi: MaterialInstance, tex: Texture, factor: FloatArray = Store3dCore.WHITE) {
         mi.setParameter("baseColorMap", tex, core.printSampler)
         mi.setParameter("baseColorFactor", factor[0], factor[1], factor[2], factor[3])
+    }
+
+    /**
+     * Moves the object's entities to [to], another scene of its screen (a page's layer over the room, or one that is
+     * never drawn, to hide it); what it builds later goes there too.
+     */
+    fun moveTo(to: Scene) {
+        if (destroyed || to == scene) return
+        for (e in entities) if (scene.hasEntity(e)) { scene.removeEntity(e); to.addEntity(e) }
+        scene = to
+        screen.invalidate()
     }
 
     fun destroy() {

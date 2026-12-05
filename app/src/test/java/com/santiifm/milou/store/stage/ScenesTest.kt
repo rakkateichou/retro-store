@@ -13,7 +13,9 @@ import org.junit.Test
 class ScenesTest {
     private val library = listOf("Patapon", "LocoRoco", "Daxter").map { StoreFixtures.game(StoreFixtures.PSP, it, owned = true) }
 
-    private fun store(): StageScene {
+    private fun store(): StageScene = Scenes.of(state())
+
+    private fun state(): StoreState {
         val shelves = StoreFixtures.shelves + listOf(
             StoreFixtures.shelf(ShelfKind.LIBRARY, "In your library", null, "Patapon", "LocoRoco"),
             StoreFixtures.shelf(ShelfKind.ACHIEVEMENTS, "With achievements", null, "Daxter", "Lumines"),
@@ -23,11 +25,15 @@ class ScenesTest {
             StoreState(),
             StoreInput.CatalogLoaded(
                 StoreFixtures.featured, shelves,
-                listOf(StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 1_843), StoreConsole(StoreFixtures.SNES, "Super Nintendo", "SNES", 3_512)),
+                listOf(
+                    StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 1_843),
+                    StoreConsole(StoreFixtures.SNES, "Super Nintendo", "SNES", 3_512),
+                    StoreConsole(StoreFixtures.PSX, "PlayStation", "PS1", 4_000),
+                ),
                 library, listOf(StoreFixtures.apotris()),
             ),
         ).state
-        return Scenes.of(s)
+        return s
     }
 
     private fun count(title: String) = store().rows.single { it.title == title }.count
@@ -53,5 +59,14 @@ class ScenesTest {
     @Test
     fun `the featured shelf counts its games`() {
         assertEquals(5, count("Featured"))
+    }
+
+    @Test
+    fun `a console's cubby holds the first games of its shelf, none without one`() {
+        val search = StoreReducer.reduce(state(), StoreInput.Tap(com.santiifm.milou.store.state.TapTarget.Search)).state
+        val tiles = Scenes.of(search).tiles!!.tiles
+        assertEquals(listOf("PSP Game 1", "PSP Game 2", "PSP Game 3"), tiles.single { it.consoleId == StoreFixtures.PSP }.objects.map { it.item.parts.full })
+        assertEquals(3, tiles.single { it.consoleId == StoreFixtures.SNES }.objects.size)
+        assertEquals(emptyList<SceneObject>(), tiles.single { it.consoleId == StoreFixtures.PSX }.objects)
     }
 }
