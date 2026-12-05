@@ -89,6 +89,21 @@ class RemoveFlowTest {
     }
 
     @Test
+    fun `Down from Remove goes onto the media strip, which takes the ring from Remove, and Up goes back to Remove`() {
+        val media = GameMedia("pFKpyScxv0k", listOf("https://images.launchbox-app.com/shot1.png"), null)
+        var s = page(dante, installed = true).input(MediaInput.Loaded(dante.key, media)).state.go(Button.RIGHT)
+        assertTrue(GamePageModel.of(s, s.page).onRemove)
+        s = s.go(Button.DOWN)
+        assertEquals(0, s.page.media.tile)
+        val strip = GamePageModel.of(s, s.page)
+        assertFalse("the strip has the cursor, not Remove", strip.onRemove)
+        assertFalse("nor the action", strip.actionFocused)
+        assertEquals(0, strip.strip!!.focused)
+        s = s.go(Button.UP)
+        assertTrue("back on Remove", GamePageModel.of(s, s.page).onRemove)
+    }
+
+    @Test
     fun `A on Remove asks, with the plan on its way, Keep is where the cursor starts, and A on it keeps`() {
         val r = page(dante, installed = true).go(Button.RIGHT).press(Button.A)
         assertEquals(listOf<Effect>(RemoveEffect.Plan(danteScope)), r.effects)

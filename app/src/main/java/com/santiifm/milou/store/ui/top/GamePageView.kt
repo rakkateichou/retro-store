@@ -127,9 +127,7 @@ fun GamePageView(
                         .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
                 ) { ActionPill(m.action, ActionSize.PAGE, focused = m.actionFocused && !m.onRemove, glyph = m.actionFocused) }
                 if (m.removable) {
-                    RemoveButton(
-                        ActionSize.PAGE.height, m.actionFocused && m.onRemove, Modifier.testTag("page:remove"),
-                    ) { onTap(RemoveTap.Ask(m.item.id)) }
+                    RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
                 }
             }
             // The description takes the room left above the strip, in whole lines, 6 at most.

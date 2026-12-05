@@ -30,7 +30,7 @@ data class GamePageModel(
     val action: ActionState,
     /** Remove right of the action: the library has some of the game (#24). */
     val removable: Boolean,
-    /** The cursor is on Remove (else on the action). */
+    /** The cursor is on Remove (else on the action, or on the media strip: Up from there goes back to Remove). */
     val onRemove: Boolean,
     val description: String?,
     /** Where B goes back to, by the page under this one: "Search", the console's short name, or the tab's name. */
@@ -56,7 +56,7 @@ data class GamePageModel(
                 achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, version),
                 removable = removable,
-                onRemove = page.onRemove && removable,
+                onRemove = page.onRemove && removable && !page.media.onStrip,
                 description = data.metaOf(item.gameKey).description?.takeIf { it.isNotBlank() },
                 back = when (val below = state.stack.getOrNull(state.stack.size - 2)) {
                     is Page.SearchPage -> "Search"
