@@ -1,0 +1,37 @@
+Retro Store - background music
+==============================
+
+The five files in this folder are Ogg Opus, 48 kHz stereo, 64 kbit/s VBR, re-encoded from the originals named
+below and volume-normalised to -20 LUFS (EBU R128, linear gain only); leading/trailing silence trimmed.
+"8bit Bossa" is the original 59.6 s loop played twice with a 6 s fade-out at the end; "Comfort Games 5"
+has a 1.5 s fade-out added at the end. No other changes.
+
+retro-store-01-airport-lounge.ogg
+  "Airport Lounge" - Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0
+  http://creativecommons.org/licenses/by/4.0/
+  Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Airport%20Lounge.mp3 (ISRC USUAN1100806)
+
+retro-store-02-bossa-antigua.ogg
+  "Bossa Antigua" - Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0
+  http://creativecommons.org/licenses/by/4.0/
+  Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bossa%20Antigua.mp3 (ISRC USUAN1700069)
+
+retro-store-03-lobby-time.ogg
+  "Lobby Time" - Kevin MacLeod (incompetech.com)
+  Licensed under Creative Commons: By Attribution 4.0
+  http://creativecommons.org/licenses/by/4.0/
+  Source: https://incompetech.com/music/royalty-free/mp3-royaltyfree/Lobby%20Time.mp3 (ISRC USUAN1600054)
+
+retro-store-04-comfort-games-5.ogg
+  "Comfort Games 5" - HoliznaCC0, from the album "Retro Gamer Soundtrack!"
+  CC0 1.0 Universal (public domain dedication) - no attribution required, credited as a courtesy.
+  https://creativecommons.org/publicdomain/zero/1.0/
+  Source page: https://freemusicarchive.org/music/holiznacc0/retro-gamer-soundtrack/comfort-games-5/
+
+retro-store-05-8bit-bossa.ogg
+  "Bossa Nova" (file "8bit Bossa.mp3") - Joth
+  CC0 1.0 Universal (public domain dedication) - no attribution required, credited as a courtesy.
+  https://creativecommons.org/publicdomain/zero/1.0/
+  Source page: https://opengameart.org/content/bossa-nova
