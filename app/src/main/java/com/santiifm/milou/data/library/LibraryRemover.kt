@@ -24,6 +24,7 @@ import com.santiifm.milou.data.service.DownloadKey
 import com.santiifm.milou.data.service.DownloadService
 import com.santiifm.milou.store.catalog.VersionGrouper
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -66,8 +67,10 @@ sealed interface RemovalResult {
 /**
  * Milou r: removes games from the ROM library (research `removal`, section 7), the way [RemovalPlanner] plans it.
  * [remove] runs the plan the owner confirmed:
- * 1. cancels the title's queued and running downloads;
- * 2. takes [LibraryLock] and plans again: if anything differs from what the owner saw, nothing happens ([RemovalResult.Changed]);
+ * 1. takes [LibraryLock] and plans again: if anything differs from what the owner saw, nothing happens
+ *    ([RemovalResult.Changed]), and a download of the title that went on to install meanwhile blocks it; only then
+ *    are the title's queued and running downloads cancelled, and the plan made once more;
+ * 2. from here on it finishes even if its caller goes (a page closed mid-removal);
  * 3. journals: the installs become REMOVING with only the files that go (copies put in by hand are adopted as
  *    installs of their own);
  * 4. hides each file in place (`.<name>.rs-removing`): a failure renames them back and undoes the journal;
@@ -118,19 +121,18 @@ class LibraryRemover internal constructor(
     suspend fun remove(plan: RemovalPlan): RemovalResult = withContext(Dispatchers.IO) {
         if (!locator.hasAllFilesAccess()) return@withContext RemovalResult.Failed(NO_ACCESS)
         if (plan.blocked == Blocked.INSTALLING) return@withContext RemovalResult.Failed(INSTALLING)
-        for (d in plan.cancels) downloads.discard(DownloadKey(d.consoleId, d.fileName, d.source))
 
         val result = lock.withLock {
-            val now = planNow(plan.scope)
-            when {
-                now.blocked == Blocked.NO_ACCESS -> RemovalResult.Failed(NO_ACCESS)
-                now.blocked == Blocked.INSTALLING -> RemovalResult.Failed(INSTALLING)
-                !now.sameAs(plan) -> RemovalResult.Changed(now)
-                // The downloads cancelled before the lock are no longer listed: their queue rows go too.
-                else -> execute(now, plan.downloads.map { it.fileName })
+            // Nothing is touched, the title's downloads included, unless what the owner confirmed still holds.
+            refusal(plan, planNow(plan.scope)) ?: run {
+                // Now they stop (one waiting for this lock to install gives up), and the plan is made once more.
+                for (d in plan.cancels) downloads.discard(DownloadKey(d.consoleId, d.fileName, d.source))
+                val now = planNow(plan.scope)
+                // The downloads cancelled are no longer listed: their queue rows go too.
+                refusal(plan, now) ?: withContext(NonCancellable) { execute(now, plan.downloads.map { it.fileName }) }
             }
         }
-        if (result is RemovalResult.Removed || result is RemovalResult.Partial) {
+        if (result is RemovalResult.Removed || result is RemovalResult.Partial) withContext(NonCancellable) {
             val platform = locator.platformFor(plan.scope.consoleId)
             if (platform != null) notifier.libraryChanged(locator.root(), listOf(platform.id), emptyList())
             scanner.scanConsole(plan.scope.consoleId)
@@ -138,6 +140,14 @@ class LibraryRemover internal constructor(
             for (d in plan.downloads - plan.cancels.toSet()) downloads.discard(DownloadKey(d.consoleId, d.fileName, d.source))
         }
         result
+    }
+
+    /** Why [now] (planned under the lock) can't go ahead as the owner confirmed [plan]; null when it can. */
+    private fun refusal(plan: RemovalPlan, now: RemovalPlan): RemovalResult? = when {
+        now.blocked == Blocked.NO_ACCESS -> RemovalResult.Failed(NO_ACCESS)
+        now.blocked == Blocked.INSTALLING -> RemovalResult.Failed(INSTALLING)
+        !now.sameAs(plan) -> RemovalResult.Changed(now)
+        else -> null
     }
 
     /**

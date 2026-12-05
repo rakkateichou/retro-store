@@ -98,7 +98,9 @@ class LibraryInstaller internal constructor(
         val caller = currentCoroutineContext()[Job]
         // The wait for the lock is the caller's: a Stop ends it at once. Then NonCancellable on the caller's own
         // dispatcher, and only then IO: coming back to a dispatcher other than the block's is cancellable, and would
-        // drop what the install returned once the caller was stopped.
+        // drop what the install returned once the caller was stopped. Once it writes, it finishes, the record included,
+        // even if its download is stopped meanwhile (the files are written by blocking calls anyway): files in place
+        // without a record would be taken for the owner's own, and an install's .m3u for one of theirs.
         return lock.withLock {
             withContext(NonCancellable) {
                 withContext(Dispatchers.IO) {

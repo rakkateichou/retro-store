@@ -74,8 +74,10 @@ applied by one line at the end of `app/build.gradle.kts`.
   that was there before is never Milou r's to remove. A BIOS file the library has at the same size isn't written
   again. Downloading a game again in another layout (the keep-zip setting changed) deletes what the earlier install
   wrote and the new one didn't, unless another install also claims it. Installs (and removals) take turns
-  (`LibraryLock`). The flat disc layout's bin/cue discs, each in a folder of its own, now get their `.m3u` too, and a
-  playlist only goes when an install wrote it.
+  (`LibraryLock`). A Stop counts until an install starts writing (also while it waits its turn); from there the
+  install finishes, records what it wrote and its download ends installed, even if it is stopped meanwhile (the
+  companion's Cancel, Downloads' Stop). The flat disc layout's bin/cue discs, each in a folder of its
+  own, now get their `.m3u` too, and a playlist only goes when an install wrote it.
 - **Removing games** (Details > "Remove from library", `data/library/LibraryRemover.kt`, planned by
   `core/install/RemovalPlanner.kt`): the whole game, every version and disc in the library, including copies put in
   by hand, ROM files only (the platform's ROM extensions, directly in the platform folder or in one game folder; a
@@ -83,9 +85,11 @@ applied by one line at the end of `app/build.gradle.kts`.
   The confirmation shows what goes and what stays before anything happens. Never touched: files that were there
   before an install, files another install claims, anything outside the platform folders (or the rom pack folder),
   `bios/` (only a BIOS item's own removal), folders unless empty, symbolic links, playlists no install wrote. The
-  title's queued downloads are cancelled first, and its downloads leave the list. Files are hidden first
-  (`.<name>.rs-removing`), the game leaves the library at once, then they are deleted; a removal a crash or a failed
-  delete left unfinished is finished at the next start, before the library scan. Downloads' "delete file" removes
+  title's queued downloads are cancelled once the removal goes ahead as confirmed (one that moved on to installing
+  meanwhile blocks it), and its downloads leave the list. Files are hidden first (`.<name>.rs-removing`), the game
+  leaves the library at once, then they are deleted; once started, a removal finishes even if its page closes. A
+  removal a crash or a failed delete left unfinished is finished at the next start, before the library scan.
+  Downloads' "delete file" removes
   that one install the same way (a multi-disc game's playlist is rewritten for the discs left). While a download of
   the game installs, it can't be removed. With library mode off, "delete file" still deletes from the download folder.
 - The library is scanned at start and after installs, so games you already have show as "In library". Only game
