@@ -15,7 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Milou r: whether a game's video (a YouTube id from the media index, [com.santiifm.milou.store.model.GameMeta.videoId])
+ * Milou r: whether a game's video (a YouTube id from the media index, [com.santiifm.milou.store.model.MediaMeta.videoId])
  * can be offered. About 6 to 9 % of LaunchBox's videos are deleted, private or not embeddable, and the IFrame player
  * only says so once it is open (research/media.md §5.2), so the store asks YouTube's oEmbed endpoint first: one small
  * request when a game page opens.

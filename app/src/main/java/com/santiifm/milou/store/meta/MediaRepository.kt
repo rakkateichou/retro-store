@@ -8,7 +8,7 @@ import com.santiifm.milou.core.platform.PlatformCatalog
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.entity.joinBars
 import com.santiifm.milou.store.model.GameKey
-import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.MediaMeta
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -77,10 +77,10 @@ class MediaRepository internal constructor(
     }
 
     /** A game's facts and media, or null when the index has no game for it (or [ensure] hasn't imported it yet). */
-    suspend fun meta(key: GameKey): GameMeta? = dao.meta(key.consoleId, key.titleKey)?.toMeta()
+    suspend fun meta(key: GameKey): MediaMeta? = dao.meta(key.consoleId, key.titleKey)?.toMeta()
 
     /** [meta], and again whenever an import changes it. */
-    fun observe(key: GameKey): Flow<GameMeta?> = dao.observeMeta(key.consoleId, key.titleKey).map { it?.toMeta() }
+    fun observe(key: GameKey): Flow<MediaMeta?> = dao.observeMeta(key.consoleId, key.titleKey).map { it?.toMeta() }
 
     /** The library platform whose index a console's games are in, or null when it has none. */
     internal suspend fun platformOf(consoleId: String): String? {

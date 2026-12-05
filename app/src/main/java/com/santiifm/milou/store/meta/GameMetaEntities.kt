@@ -7,7 +7,7 @@ import androidx.room.PrimaryKey
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.splitBars
 import com.santiifm.milou.store.model.GameKey
-import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.MediaMeta
 
 /**
  * Milou r: a store game's facts and media from the LaunchBox Games Database, one row per store game that the media
@@ -83,9 +83,9 @@ data class GameMetaRow(
     @Embedded val meta: GameMetaEntity,
     val imageBase: String,
 ) {
-    fun toMeta(): GameMeta {
+    fun toMeta(): MediaMeta {
         fun url(name: String?) = name?.let { imageBase + it }
-        return GameMeta(
+        return MediaMeta(
             key = GameKey(meta.consoleId, meta.titleKey),
             launchBoxId = meta.lbId,
             genres = splitBars(meta.genres),

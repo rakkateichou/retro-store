@@ -6,7 +6,7 @@ import android.content.Intent
 import android.util.Log
 import com.santiifm.milou.store.catalog.VersionGrouper
 import com.santiifm.milou.store.model.GameKey
-import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.MediaMeta
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -77,7 +77,7 @@ internal object MediaProbe {
         ensure: suspend (String) -> Boolean,
         games: suspend (String) -> Int,
         imported: suspend (String) -> GameMetaImportEntity?,
-        meta: suspend (GameKey) -> GameMeta?,
+        meta: suspend (GameKey) -> MediaMeta?,
         playable: suspend (String) -> Boolean,
     ): List<String> = buildList {
         val ok = ensure(console)

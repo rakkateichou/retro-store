@@ -4,7 +4,7 @@ package com.santiifm.milou.store.model
  * A store game's facts and media, from the LaunchBox Games Database through the media index
  * ([com.santiifm.milou.store.meta.MediaRepository]). Images are full URLs.
  */
-data class GameMeta(
+data class MediaMeta(
     val key: GameKey,
     val launchBoxId: Long,
     val genres: List<String>,

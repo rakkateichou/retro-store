@@ -2,7 +2,7 @@ package com.santiifm.milou.store.meta
 
 import android.content.ComponentName
 import com.santiifm.milou.store.model.GameKey
-import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.MediaMeta
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -24,13 +24,13 @@ class MediaProbeTest {
     private var import: GameMetaImportEntity? = GameMetaImportEntity(
         "playstation_portable", "psp", "0123456789abcdef".repeat(4), 7L, "https://images.launchbox-app.com/", 2, 9L,
     )
-    private val ridgeRacer = GameMeta(
+    private val ridgeRacer = MediaMeta(
         GameKey("playstation_portable", "ridge racer"), 1001, listOf("Racing", "Sports"), 2004, "Namco", "Namco", 2,
         "Drift.", "Abcdefghijk", listOf("https://images.launchbox-app.com/a.jpg", "https://images.launchbox-app.com/b.jpg"),
         "https://images.launchbox-app.com/t.png", null,
     )
 
-    private fun probe(title: String?, ensure: Boolean = true, meta: GameMeta? = ridgeRacer) = runBlocking {
+    private fun probe(title: String?, ensure: Boolean = true, meta: MediaMeta? = ridgeRacer) = runBlocking {
         MediaProbe.run(
             "playstation_portable", title,
             ensure = { ensured += it; ensure },
