@@ -132,9 +132,13 @@ applied by one line at the end of `app/build.gradle.kts`.
   finished. Only a console whose start-up scrape was cut short is cleared and scraped again. One whose scrape failed
   without a single file is tried again at each start (its error is shown the first time only), until it has files:
   once a rescan or refresh in Sources has filled it, it counts as finished and the start-up work leaves it alone. A
-  scrape that failed partway is finished as it is; Sources can refresh it. The start-up work (add consoles, library
-  scan, download queue, store games, scrape) runs once per process (`store/boot/StartupWork.kt`), whichever activity
-  starts first: the daily app, or the store opened by itself.
+  scrape that failed partway is finished as it is. A console's sources (its catalog JSON files) are scraped one by one,
+  and the ones that failed are kept with it (`failed sources:<console>`, with the catalog's size when they failed); the
+  store's Settings > Catalog refreshes a console or all of them through the same work (never Sources' view model), and
+  gets only a console's failed sources again while its catalog is as it was then, or clears and scrapes it all again
+  (a refresh cut short is finished at the next start, one that got no file is retried there). Sources can refresh it
+  too. The start-up work (add consoles, library scan, download queue, store games, scrape) runs once per process
+  (`store/boot/StartupWork.kt`), whichever activity starts first: the daily app, or the store opened by itself.
   - Upstream's list counts too: a console upstream adds to `consoles.json` is in the next release (the release CI
     rebases onto upstream), and the start after that adds and scrapes it, with the rescan progress. A console upstream
     drops stays, and one deleted in Sources stays deleted.
@@ -289,6 +293,20 @@ launcher entry yet, and the old screens are unchanged.
   type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page (where
   the library puts its games, the folder the owner mapped it to if they did; nothing for the PS Vita). Get and
   Cancel there act after a 600 ms hold; a shorter touch says to keep holding.
+- Settings (Start, again or B to close; `store/state/SettingsReducer.kt`, `store/effects/SettingsBackend.kt`): a page
+  over the top screen, its sections on L1/R1, the focused row's details and controls on the bottom screen (switches,
+  the volume's notches, Previous/Next). Library: install into the ROM library, the library folder, keep .zip, the
+  multi-disc layout, each console's folder (Left/Right step through ES-DE's folders, A picks one of the owner's in the
+  library folder; written once the choice rests 600 ms), the same settings as the old screen's
+  (`data/library/LibraryOptions.kt`, shared with `LibrarySettingsViewModel`). Access: all files access (A opens the
+  system's page; read again when the store is back in front) and the folder Cocoon is told about. Android's folder
+  picker opens from the store's activity and comes back to the page; only the storage's own folders count (not the
+  Downloads provider's or a cloud's). Music and screens: music on/off and its volume (0 to 10, into `StorePrefs` at
+  once, so the music hears it before the next press) and the bottom screen on/off. Catalog: Refresh every console or
+  one (see Consoles reach existing installs above). System files: the BIOS files the store installed, each removed
+  with `LibraryRemover` after showing what goes and what stays (A twice, or a hold on the bottom screen). About:
+  LaunchBox Games Database, YouTube, libretro-thumbnails, Milou, and each track as `assets/music/CREDITS.txt` credits
+  it.
 
 ### Retro Store music (in progress)
 
@@ -307,8 +325,8 @@ or service. aapt stores the `.ogg` files uncompressed in the APK.
   media volume.
 - `trailerSound()` (for trailers with sound): the music fades out (400 ms) and comes back 0.8 s after the last
   trailer ends.
-- Settings in the `milou_r_store` preferences (`store/StorePrefs.kt`): on by default at volume 7 of 10 (the step
-  squared: about -6 dB). Switched off, the player is released.
+- Settings in the `milou_r_store` preferences (`store/StorePrefs.kt`, set from the store's Settings): on by default at
+  volume 7 of 10 (the step squared: about -6 dB). Switched off, the player is released.
 
 The release APK grows by about 10.4 MB: 9.5 MB of music and about 0.9 MB of Media3 dex.
 
