@@ -27,12 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedOutputStream
@@ -83,14 +81,16 @@ class DownloadService @Inject constructor(
     private val httpPartials by lazy { HttpPartials(File(context.cacheDir, "http_data")) }
     private val rangeDownload = RangeDownload(downloadHttpClient::createConnection)
 
-    // Milou r: the speed limit setting as it is now (null until read). A running HTTP download keeps to a change at
-    // once, as the torrents do; each used to keep the limit it started with to its end.
-    private val speedLimitNow = settingsRepository.limitSpeed.map<Float, Float?> { it }
-        .stateIn(serviceScope, SharingStarted.Eagerly, null)
+    // Milou r: the speed limit setting is one budget the running HTTP downloads share (each used to take the whole
+    // limit), and a change applies to them at once, as libtorrent's session limit does for the torrents.
+    private val speedBudget = HttpSpeedBudget()
 
     init {
         serviceScope.launch {
             settingsRepository.concurrentDownloads.collect { max -> queue.setLimit(max) }
+        }
+        serviceScope.launch {
+            settingsRepository.limitSpeed.collect { speedBudget.setLimit(SpeedLimit.httpBytesPerSecond(it)) }
         }
     }
 
@@ -357,15 +357,9 @@ class DownloadService @Inject constructor(
      * when a Stop came before the install wrote anything.
      */
     private suspend fun performHttpDownloadToLibrary(file: DownloadableFileEntity) {
-        var speedLimit = settingsRepository.limitSpeed.first()
-        val speedLimitJob = downloadSpeedController.createSpeedLimiter { speedLimit = it }
-        val part = try {
-            val expected = RangeDownload.Expected(file.fileSize) // the catalog has no hashes yet
-            rangeDownload.fetch(file.downloadUrl, httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
-                streamWithProgress(input, output, file, speedLimit, total, offset)
-            }
-        } finally {
-            speedLimitJob.cancel()
+        val expected = RangeDownload.Expected(file.fileSize) // the catalog has no hashes yet
+        val part = rangeDownload.fetch(file.downloadUrl, httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
+            streamWithProgress(input, output, file, total, offset)
         }
         if (queue.isStopped()) return
         installIntoLibrary(file, part)
@@ -376,9 +370,6 @@ class DownloadService @Inject constructor(
         val downloadDirUri = downloadFileManager.getDownloadDirectoryUri(file)
         if (downloadDirUri == android.net.Uri.EMPTY)
             throw Exception("Download directory not configured or no longer accessible.")
-
-        var speedLimit = settingsRepository.limitSpeed.first()
-        val speedLimitJob = downloadSpeedController.createSpeedLimiter { speedLimit = it }
 
         var inputStream: InputStream? = null
         var outputStream: OutputStream? = null
@@ -395,7 +386,7 @@ class DownloadService @Inject constructor(
             outputStream = downloadFileManager.getOutputStream(documentFile)
                 ?: throw Exception("Failed to open output stream for ${documentFile.uri}")
 
-            streamWithProgress(inputStream, outputStream, file, speedLimit, contentLength)
+            streamWithProgress(inputStream, outputStream, file, contentLength)
             handlePostDownload(file, documentFile, subPath)
 
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -407,7 +398,6 @@ class DownloadService @Inject constructor(
             updateStatus(file, DownloadStatus.FAILED)
             throw e
         } finally {
-            speedLimitJob.cancel()
             inputStream?.close()
             outputStream?.close()
         }
@@ -417,33 +407,23 @@ class DownloadService @Inject constructor(
         input: InputStream,
         output: OutputStream,
         file: DownloadableFileEntity,
-        initialSpeedLimit: Float,
         contentLength: Long,
         offset: Long = 0L // Milou r: the bytes a resumed download already had
     ) {
         val buffer = ByteArray(Constants.BUFFER_SIZE)
         var downloaded = 0L
-        var bytesSinceCheck = 0L
         val startTime = System.currentTimeMillis()
         var lastUpdateTime = startTime
         var lastDownloaded = 0L
-        var lastSpeedCheckTime = startTime
 
         // Milou r: a stopped download ends in an exception (the queue marks it STOPPED), not a normal return, or the
         // half file would be taken for the whole one.
         copyUntilStopped(input, output, buffer, isStopped = { queue.isStopped() }) { bytesRead ->
             downloaded += bytesRead
-            bytesSinceCheck += bytesRead
+            // Milou r: the speed limit's budget, shared with the other HTTP downloads (it was this download's own).
+            speedBudget.take(bytesRead)
 
             val now = System.currentTimeMillis()
-            val timeSinceCheck = (now - lastSpeedCheckTime) / 1000f
-            if (timeSinceCheck >= Constants.SPEED_CHECK_INTERVAL_MS / 1000f) {
-                val spd = downloadSpeedController.calculateSpeed(bytesSinceCheck, timeSinceCheck)
-                // Milou r: the setting is in KB/s, the speed in MB/s; and the setting as it is now.
-                downloadSpeedController.applySpeedThrottling(spd, SpeedLimit.httpMbPerSecond(speedLimitNow.value ?: initialSpeedLimit), bytesSinceCheck, timeSinceCheck)
-                lastSpeedCheckTime = now
-                bytesSinceCheck = 0L
-            }
 
             val progress = if (contentLength > 0)
                 ArchiveExtractionUtils.calculateProgress(offset + downloaded, contentLength) else 0f

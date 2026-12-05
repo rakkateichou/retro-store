@@ -24,11 +24,12 @@ class SpeedLimitTest {
     }
 
     @Test
-    fun `the HTTP throttle gets the setting in MB per second, as it measures the speed`() {
-        assertEquals(0.265625f, SpeedLimit.httpMbPerSecond(272f), 0f)
-        assertEquals(1000f / 1024f, SpeedLimit.httpMbPerSecond(1000f), 0f)
-        assertEquals(Float.POSITIVE_INFINITY, SpeedLimit.httpMbPerSecond(Float.POSITIVE_INFINITY), 0f)
-        assertEquals(Float.POSITIVE_INFINITY, SpeedLimit.httpMbPerSecond(0f), 0f)
-        assertEquals(Float.POSITIVE_INFINITY, SpeedLimit.httpMbPerSecond(Float.NaN), 0f)
+    fun `the HTTP downloads' budget gets the setting in bytes per second, as libtorrent does`() {
+        assertEquals(278_528L, SpeedLimit.httpBytesPerSecond(272f))
+        assertEquals(1_024_000L, SpeedLimit.httpBytesPerSecond(1000f))
+        assertEquals("never 0, which is no limit", 1L, SpeedLimit.httpBytesPerSecond(0.0001f))
+        assertEquals(0L, SpeedLimit.httpBytesPerSecond(Float.POSITIVE_INFINITY))
+        assertEquals(0L, SpeedLimit.httpBytesPerSecond(0f))
+        assertEquals(0L, SpeedLimit.httpBytesPerSecond(Float.NaN))
     }
 }

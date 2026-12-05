@@ -303,7 +303,7 @@ class DownloadServiceTest {
     @Test
     fun `an HTTP download keeps to the speed limit, which Settings gives in KB per second`() {
         val body = Random(27).nextBytes(300_000)
-        val server = server(body).apply { stallAfter = 250_000 }
+        val server = server(body).apply { stallAfter = 1_000 }
         val game = httpFile("Slow (USA).gba", server.url, body.size.toLong())
         catalog(game)
         settings.limitSpeed.value = 100f // "100 KB/s"
@@ -311,16 +311,13 @@ class DownloadServiceTest {
 
         service.startDownload(game)
         assertTrue("the download never got to its read", server.stalled.tryAcquire(20, TimeUnit.SECONDS))
-        // The first 250,000 bytes come at once; the download reads them and waits for more. The throttle looks at
-        // the speed every 100 ms of reading, so with the rest it sees 250,000 bytes in a little over 150 ms.
-        Thread.sleep(150)
         val released = System.nanoTime()
         server.proceed.release()
         waitFor("the install", timeoutMs = 30_000) { statusOf(game) == DownloadStatus.COMPLETED }
         val seconds = (System.nanoTime() - released) / 1e9
 
-        // At 100 KB/s, 250,000 bytes take 2.4 s: the throttle holds the download about 2.2 s more. The setting taken
-        // for MB/s, it only held back downloads faster than 100 MB/s, and this one ended at once.
+        // At 100 KB/s, the other 299,000 bytes take 2.9 s. The setting taken for MB/s, it only held back downloads
+        // faster than 100 MB/s, and this one ended at once.
         assertTrue("took ${"%.2f".format(seconds)} s after the stall", seconds >= 1.0)
         assertArrayEquals(body, File(roms, "gba/Slow (USA).gba").readBytes())
     }
@@ -328,7 +325,7 @@ class DownloadServiceTest {
     @Test
     fun `a speed limit set during an HTTP download slows the rest of it`() {
         val body = Random(28).nextBytes(300_000)
-        val server = server(body).apply { stallAfter = 250_000 }
+        val server = server(body).apply { stallAfter = 1_000 }
         val game = httpFile("Limited (USA).gba", server.url, body.size.toLong())
         catalog(game)
         val service = service() // no limit when it starts
@@ -336,16 +333,38 @@ class DownloadServiceTest {
         service.startDownload(game)
         assertTrue("the download never got to its read", server.stalled.tryAcquire(20, TimeUnit.SECONDS))
         settings.limitSpeed.value = 100f // "100 KB/s", set while the download waits for the rest
-        Thread.sleep(150)
+        Thread.sleep(150) // for the setting to reach the download service
         val released = System.nanoTime()
         server.proceed.release()
         waitFor("the install", timeoutMs = 30_000) { statusOf(game) == DownloadStatus.COMPLETED }
         val seconds = (System.nanoTime() - released) / 1e9
 
-        // As in the test above, at 100 KB/s the throttle holds the download about 2.2 s more. With the limit it started
-        // with (none), it ended at once.
+        // As in the test above, the rest takes 2.9 s at 100 KB/s. With the limit it started with (none), it ended at
+        // once.
         assertTrue("took ${"%.2f".format(seconds)} s after the stall", seconds >= 1.0)
         assertArrayEquals(body, File(roms, "gba/Limited (USA).gba").readBytes())
+    }
+
+    @Test
+    fun `two HTTP downloads at once share the speed limit`() {
+        val body = Random(29).nextBytes(200_000)
+        val servers = listOf(server(body), server(body)).onEach { it.stallAfter = 1_000 }
+        val games = servers.mapIndexed { i, s -> httpFile("Shared $i (USA).gba", s.url, body.size.toLong()) }
+        catalog(*games.toTypedArray())
+        settings.concurrentDownloads.value = 2
+        settings.limitSpeed.value = 100f // "100 KB/s"
+        val service = service()
+
+        games.forEach(service::startDownload)
+        servers.forEach { assertTrue("a download never got to its read", it.stalled.tryAcquire(20, TimeUnit.SECONDS)) }
+        val released = System.nanoTime()
+        servers.forEach { it.proceed.release() }
+        waitFor("both installs", timeoutMs = 30_000) { games.all { statusOf(it) == DownloadStatus.COMPLETED } }
+        val seconds = (System.nanoTime() - released) / 1e9
+
+        // Together 398,000 bytes at 100 KB/s: 3.9 s. Each held to the whole limit, both ended after 1.9 s.
+        assertTrue("took ${"%.2f".format(seconds)} s after the stall", seconds >= 3.2)
+        games.forEach { assertArrayEquals(body, File(roms, "gba/${it.fileName}").readBytes()) }
     }
 
     @Test
