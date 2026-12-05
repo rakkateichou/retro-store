@@ -10,7 +10,6 @@ import com.santiifm.milou.store.stage.Scenes
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
-import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.ui.theme.Retro
 
 /** The top screen: the stage, the page over it, the header. Drawn from [state] alone; taps go to [dispatch]. */
@@ -21,6 +20,6 @@ fun StoreTopScreen(state: StoreState, stage: Stage, dispatch: (StoreInput) -> Un
     Box(Modifier.fillMaxSize().background(Retro.bg)) {
         stage.Content(scene, onTap, Modifier.fillMaxSize())
         state.gamePage?.let { page -> GamePageView(GamePageModel.of(state, page), scene.page, onTap) }
-        Header(state, onTap) { (state.top as? Page.SearchPage)?.let { SearchField(it, onTap) } }
+        Header(state, onTap) { SearchField(it.page, onTap, it.onTop) }
     }
 }

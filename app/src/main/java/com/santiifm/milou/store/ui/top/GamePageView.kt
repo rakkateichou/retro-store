@@ -36,6 +36,7 @@ import com.santiifm.milou.store.ui.parts.ActionPill
 import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.Icon
+import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 
@@ -64,6 +65,16 @@ fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit
             )
         }
         Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
+        // Where B goes back to (the mockup's "B Store").
+        Row(
+            Modifier.offset(36.dp, 50.dp).height(24.dp).testTag("page:back")
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            KeyGlyph("B")
+            Text(m.back, color = Retro.text2, fontSize = 13.sp, maxLines = 1)
+        }
 
         Column(
             Modifier.offset(COL_X.dp, COL_TOP.dp).width((SceneLayout.W - COL_X - SceneLayout.PX).dp).fillMaxHeight()

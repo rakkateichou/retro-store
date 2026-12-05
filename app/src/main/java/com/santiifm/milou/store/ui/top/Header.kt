@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
@@ -42,12 +44,35 @@ import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 
 /**
- * The top screen's header: the logo, the tabs (L1/R1) with the downloads ring on Downloads, and Search (Y). No rail.
- * While Search is open, its field takes the tabs' place ([searchField]).
+ * What the header shows in the tabs' place, by the page under the game pages (the mockup's base()): Search's field
+ * while Search is open, also under a game opened from it; a console's chip, its game count and Back on its page (and
+ * under its games); the tabs otherwise.
+ */
+sealed interface HeaderMode {
+    data object Tabs : HeaderMode
+    /** [onTop]: no game page over it (the field's focus shows only then). */
+    data class Search(val page: Page.SearchPage, val onTop: Boolean) : HeaderMode
+    /** [count]: the console's games, 0 until the consoles are loaded. */
+    data class Console(val name: String, val count: Int) : HeaderMode
+
+    companion object {
+        fun of(state: StoreState): HeaderMode = when (val base = state.base) {
+            is Page.SearchPage -> Search(base, state.top === base)
+            is Page.ConsolePage -> state.data.console(base.consoleId).let { c ->
+                Console(c?.name ?: ObjectFormat.displayName(base.consoleId), c?.gameCount ?: 0)
+            }
+            else -> Tabs
+        }
+    }
+}
+
+/**
+ * The top screen's header: the logo, then by [HeaderMode] the tabs (L1/R1) with the downloads ring on Downloads and
+ * Search (Y), Search's field ([searchField]), or a console's chip. No rail.
  */
 @Composable
-fun Header(state: StoreState, onTap: (TapTarget) -> Unit, searchField: @Composable () -> Unit = {}) {
-    val searching = state.top is Page.SearchPage
+fun Header(state: StoreState, onTap: (TapTarget) -> Unit, searchField: @Composable (HeaderMode.Search) -> Unit = {}) {
+    val mode = HeaderMode.of(state)
     Box(Modifier.fillMaxWidth().height(52.dp)) {
         Box(Modifier.fillMaxWidth().height(8.dp).offset(y = 44.dp).background(Brush.verticalGradient(listOf(Color.Black, Color.Transparent))))
         Box(Modifier.fillMaxWidth().height(44.dp).background(Color.Black).padding(start = 18.dp, end = 14.dp)) {
@@ -66,11 +91,13 @@ fun Header(state: StoreState, onTap: (TapTarget) -> Unit, searchField: @Composab
                     fontSize = 16.sp,
                 )
             }
-            if (searching) {
-                Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { searchField() }
-            } else {
-                Tabs(state, onTap, Modifier.align(Alignment.Center))
-                SearchButton(Modifier.align(Alignment.CenterEnd)) { onTap(TapTarget.Search) }
+            when (mode) {
+                is HeaderMode.Search -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { searchField(mode) }
+                is HeaderMode.Console -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { ConsoleField(mode, onTap) }
+                HeaderMode.Tabs -> {
+                    Tabs(state, onTap, Modifier.align(Alignment.Center))
+                    SearchButton(Modifier.align(Alignment.CenterEnd)) { onTap(TapTarget.Search) }
+                }
             }
         }
     }
@@ -104,6 +131,34 @@ private fun Tabs(state: StoreState, onTap: (TapTarget) -> Unit, modifier: Modifi
             }
         }
         KeyGlyph("R1", Modifier.padding(horizontal = 8.dp))
+    }
+}
+
+/** A console's page in the field's place: the console as a chip, how many games it has, and Back. */
+@Composable
+private fun ConsoleField(mode: HeaderMode.Console, onTap: (TapTarget) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp)).background(Retro.s2).testTag("header:console")
+            .padding(start = 13.dp, end = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(RetroIcons.search, Retro.text2, 17.dp)
+        Box(Modifier.height(24.dp).clip(RoundedCornerShape(12.dp)).background(Retro.text).padding(horizontal = 11.dp)) {
+            Text(mode.name, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.align(Alignment.Center))
+        }
+        Spacer(Modifier.weight(1f))
+        if (mode.count > 0) Text(if (mode.count == 1) "1 game" else "${mode.count} games", color = Retro.text2, fontSize = 13.sp)
+        Row(
+            Modifier.clip(RoundedCornerShape(12.dp))
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) }
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Back", color = Retro.text2, fontSize = 13.sp)
+            KeyGlyph("B")
+        }
     }
 }
 

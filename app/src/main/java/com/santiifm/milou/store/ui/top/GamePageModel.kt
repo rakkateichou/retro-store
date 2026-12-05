@@ -13,7 +13,7 @@ import com.santiifm.milou.store.state.StoreState
 
 /**
  * A game page's top screen, the owner's slim layout (pure): the console's name over the title and subtitle, the meta
- * line, the Achievements chip, the action, the description, and a slot for the media strip. Regions, languages and the
+ * line, the Achievements chip, the action, the description, and a slot for the media strip; "B <where>" over the game. Regions, languages and the
  * versions are the bottom screen's (its install panel); they have no place here.
  */
 data class GamePageModel(
@@ -28,6 +28,8 @@ data class GamePageModel(
     /** Get with the selected version's size, Installed, the download's progress or place in line. */
     val action: ActionState,
     val description: String?,
+    /** Where B goes back to, by the page under this one: "Search", the console's short name, or the tab's name. */
+    val back: String,
 ) {
     companion object {
         fun of(state: StoreState, page: Page.GamePage): GamePageModel {
@@ -43,6 +45,11 @@ data class GamePageModel(
                 achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, version),
                 description = data.metaOf(item.gameKey).description?.takeIf { it.isNotBlank() },
+                back = when (val below = state.stack.getOrNull(state.stack.size - 2)) {
+                    is Page.SearchPage -> "Search"
+                    is Page.ConsolePage -> data.console(below.consoleId)?.shortName ?: ObjectFormat.shortName(below.consoleId)
+                    else -> state.tab.title
+                },
             )
         }
 

@@ -32,16 +32,19 @@ import com.santiifm.milou.store.ui.theme.RetroIcons
 
 /**
  * Search's field in the header, typed from a keyboard (Megingiard, a hardware one) or the bottom screen's keys. Not a
- * text field: the text is the store's state, so the controller never has to get out of one.
+ * text field: the text is the store's state, so the controller never has to get out of one. [onTop]: false under a
+ * game opened from Search (the field stays, without its focus or caret).
  */
 @Composable
-fun SearchField(page: Page.SearchPage, onTap: (TapTarget) -> Unit) {
+fun SearchField(page: Page.SearchPage, onTap: (TapTarget) -> Unit, onTop: Boolean = true) {
     val shape = RoundedCornerShape(16.dp)
-    val focus = when (page.zone) {
-        SearchZone.FIELD -> Modifier.border(2.dp, Retro.focus, shape)
-        SearchZone.KEYS -> Modifier.border(1.dp, Retro.accent, shape)
-        SearchZone.RESULTS -> Modifier
+    val focus = when {
+        !onTop -> Modifier
+        page.zone == SearchZone.FIELD -> Modifier.border(2.dp, Retro.focus, shape)
+        page.zone == SearchZone.KEYS -> Modifier.border(1.dp, Retro.accent, shape)
+        else -> Modifier
     }
+    val typing = onTop && page.zone != SearchZone.RESULTS
     Row(
         Modifier.fillMaxWidth().height(32.dp).clip(shape).background(Retro.s2).then(focus).testTag("search:field")
             .padding(start = 13.dp, end = 6.dp),
@@ -51,11 +54,11 @@ fun SearchField(page: Page.SearchPage, onTap: (TapTarget) -> Unit) {
         Icon(RetroIcons.search, Retro.text2, 17.dp)
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (page.query.isEmpty()) {
-                if (page.zone != SearchZone.RESULTS) Caret()
+                if (typing) Caret()
                 Text("Games, consoles, genres", color = Retro.text3, fontSize = 16.sp, maxLines = 1)
             } else {
                 Text(page.query, color = Retro.text, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.StartEllipsis)
-                if (page.zone != SearchZone.RESULTS) Caret()
+                if (typing) Caret()
             }
         }
         Row(
