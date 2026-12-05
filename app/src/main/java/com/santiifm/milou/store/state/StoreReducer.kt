@@ -53,7 +53,9 @@ object StoreReducer {
             is SettingsInput -> Result(state) // the settings reducer's, above
             is RemoveInput -> RemoveFlow.reduce(state, input)
             is MediaInput -> MediaReducer.reduce(state, input)
-        }.let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
+            is StoreInput.Turn -> Result(Turntable.turn(state, input))
+        }.let { it.copy(state = Turntable.follow(state, it.state)) }
+            .let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
     }
@@ -104,6 +106,7 @@ object StoreReducer {
                 return Result(state.copy(tab = state.tab.step(by), stack = emptyList(), tabDir = by))
             }
             Button.Y -> if (top !is Page.SearchPage) return Result(state.copy(stack = state.stack + Page.SearchPage()))
+            Button.SELECT -> Turntable.select(state)?.let { return Result(it) }
             else -> Unit
         }
         return when (top) {

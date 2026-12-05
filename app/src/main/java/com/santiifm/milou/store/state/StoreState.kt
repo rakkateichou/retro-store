@@ -137,6 +137,8 @@ data class StoreState(
     val settings: SettingsPage? = null,
     /** A removal's confirmation, over everything on both screens (#24). */
     val remove: RemoveAsk? = null,
+    /** The bottom screen's turntable: how far round the game on it is ([Turntable]). */
+    val turn: TurnState = TurnState(),
 ) {
     val top: Page? get() = stack.lastOrNull()
 

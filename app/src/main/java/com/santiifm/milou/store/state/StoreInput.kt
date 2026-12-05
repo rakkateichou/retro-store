@@ -27,6 +27,12 @@ sealed interface StoreInput {
 
     data class Tap(val target: TapTarget) : StoreInput
 
+    /**
+     * A finger on the bottom screen's turntable, which shows the game [id]: it started turning it ([dragging]), or let
+     * go and it settles [degrees] round ([Turntable]). The turn while the finger moves stays on the turntable.
+     */
+    data class Turn(val id: String, val degrees: Float, val dragging: Boolean = false) : StoreInput
+
     /** New data from the catalog, the library, the downloads. Never waited for: the store shows what it has. */
     sealed interface DataChanged : StoreInput
 
