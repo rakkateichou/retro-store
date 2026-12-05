@@ -56,4 +56,8 @@ dependencies {
     // 2.4. Filament is native: JVM tests never load it (the kit's geometry, motion and camera maths are plain Kotlin).
     "implementation"("com.google.android.filament:filament-android:1.75.1")
     "implementation"("com.google.android.filament:gltfio-android:1.75.1")
+
+    // Retro Store's background music (store/audio): ExoPlayer plays the bundled Ogg Opus tracks with a shuffled,
+    // repeating playlist and handles audio focus and headphones being unplugged. No MediaSession or service.
+    "implementation"("androidx.media3:media3-exoplayer:1.11.1")
 }

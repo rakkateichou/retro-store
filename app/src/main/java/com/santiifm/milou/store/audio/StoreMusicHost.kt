@@ -1,0 +1,115 @@
+package com.santiifm.milou.store.audio
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.media.AudioManager
+import android.os.PowerManager
+import android.os.SystemClock
+import androidx.activity.ComponentActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.santiifm.milou.store.StorePrefs
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.plus
+
+/**
+ * Retro Store: plays the store's music while its activity is in front, and never otherwise (the download service
+ * never touches it). Glue between the activity's lifecycle, the screen and [StoreMusic]:
+ *
+ * - Start: the music fades in, unless another app is playing already (it stays silent until the next start).
+ * - Stop (Home, Cocoon, another app, sleep): it fades out and stops, so the focus goes back at once. A recreation
+ *   (moving between the screens, a configuration change) doesn't stop it: the music lives in a ViewModel.
+ * - Screen off while still started: silent at once, back when the screen comes on.
+ * - The volume buttons set the media volume while the store is in front, even when the music is silent.
+ *
+ * One call in the store activity's onCreate: `StoreMusicHost.attach(this)`.
+ */
+class StoreMusicHost internal constructor(
+    private val activity: ComponentActivity,
+    val music: StoreMusic,
+    private val otherAppPlaying: () -> Boolean,
+    private val screenInteractive: () -> Boolean,
+) : DefaultLifecycleObserver {
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> music.onScreen(false)
+                Intent.ACTION_SCREEN_ON -> music.onScreen(true)
+            }
+        }
+    }
+    private var receiving = false
+
+    override fun onStart(owner: LifecycleOwner) {
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        ContextCompat.registerReceiver(activity, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        receiving = true
+        // Our own player may still be fading out from the last stop: then the music playing is ours.
+        music.onStart(otherAppPlaying = !music.playerActive && otherAppPlaying(), screenOn = screenInteractive())
+    }
+
+    override fun onStop(owner: LifecycleOwner) {
+        if (receiving) activity.unregisterReceiver(screenReceiver)
+        receiving = false
+        music.onStop(activity.isChangingConfigurations)
+    }
+
+    override fun onDestroy(owner: LifecycleOwner) {
+        activity.lifecycle.removeObserver(this)
+    }
+
+    /** See [StoreMusic.trailerSound]. */
+    fun trailerSound(): TrailerHold = music.trailerSound()
+
+    companion object {
+        /** Plays the store's music for [activity]'s lifetime. Call in onCreate. */
+        fun attach(activity: ComponentActivity): StoreMusicHost =
+            attach(activity, SystemClock::uptimeMillis) { context, gaveWay -> ExoMusicPlayer(context, gaveWay) }
+
+        internal fun attach(
+            activity: ComponentActivity,
+            now: () -> Long,
+            newPlayer: (Context, gaveWay: () -> Unit) -> MusicPlayer,
+        ): StoreMusicHost {
+            activity.volumeControlStream = AudioManager.STREAM_MUSIC
+            val app = activity.applicationContext
+            val keeper = ViewModelProvider(activity, viewModelFactory {
+                initializer {
+                    MusicKeeper { scope ->
+                        val prefs = StorePrefs(app)
+                        StoreMusic(prefs.musicOn, prefs.musicVolume, scope, now) { gaveWay -> newPlayer(app, gaveWay) }
+                    }
+                }
+            })[MusicKeeper::class.java]
+            val audio = app.getSystemService(AudioManager::class.java)
+            val power = app.getSystemService(PowerManager::class.java)
+            return StoreMusicHost(activity, keeper.music, { audio.isMusicActive }, { power.isInteractive })
+                .also { activity.lifecycle.addObserver(it) }
+        }
+    }
+}
+
+/** Keeps the music across the store activity's recreations; it goes when the activity finishes. */
+internal class MusicKeeper(make: (CoroutineScope) -> StoreMusic) : ViewModel() {
+    private val scope = MainScope() + Dispatchers.Main.immediate
+    val music: StoreMusic = make(scope)
+
+    override fun onCleared() {
+        music.release()
+        scope.cancel()
+    }
+}
