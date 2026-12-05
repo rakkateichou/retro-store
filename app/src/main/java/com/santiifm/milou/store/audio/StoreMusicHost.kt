@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.audio
 
+import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -29,23 +30,27 @@ import kotlinx.coroutines.plus
  * - Start: the music fades in, unless another app is playing already (it stays silent until the next start).
  * - Stop (Home, Cocoon, another app, sleep): it fades out and stops, so the focus goes back at once. A recreation
  *   (moving between the screens, a configuration change) doesn't stop it: the music lives in a ViewModel.
- * - Screen off while still started: silent at once, back when the screen comes on.
+ * - Screen off while still started: silent at once, back when the screen comes on (once unlocked, if the lock
+ *   screen shows).
  * - The volume buttons set the media volume while the store is in front, even when the music is silent.
  *
  * One call in the store activity's onCreate: `StoreMusicHost.attach(this)`.
  */
 class StoreMusicHost internal constructor(
     private val activity: ComponentActivity,
-    val music: StoreMusic,
+    internal val music: StoreMusic,
     private val otherAppPlaying: () -> Boolean,
     private val screenInteractive: () -> Boolean,
+    private val keyguardLocked: () -> Boolean,
 ) : DefaultLifecycleObserver {
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> music.onScreen(false)
-                Intent.ACTION_SCREEN_ON -> music.onScreen(true)
+                // Not over the lock screen: then it waits for the unlock.
+                Intent.ACTION_SCREEN_ON -> if (!keyguardLocked()) music.onScreen(true)
+                Intent.ACTION_USER_PRESENT -> music.onScreen(true)
             }
         }
     }
@@ -55,6 +60,7 @@ class StoreMusicHost internal constructor(
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
         }
         ContextCompat.registerReceiver(activity, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiving = true
@@ -97,8 +103,14 @@ class StoreMusicHost internal constructor(
             })[MusicKeeper::class.java]
             val audio = app.getSystemService(AudioManager::class.java)
             val power = app.getSystemService(PowerManager::class.java)
-            return StoreMusicHost(activity, keeper.music, { audio.isMusicActive }, { power.isInteractive })
-                .also { activity.lifecycle.addObserver(it) }
+            val keyguard = app.getSystemService(KeyguardManager::class.java)
+            return StoreMusicHost(
+                activity,
+                keeper.music,
+                otherAppPlaying = { audio.isMusicActive },
+                screenInteractive = { power.isInteractive },
+                keyguardLocked = { keyguard.isKeyguardLocked },
+            ).also { activity.lifecycle.addObserver(it) }
         }
     }
 }

@@ -23,7 +23,7 @@ class StoreMusic(
     private val now: () -> Long,
     private val newPlayer: (onGaveWay: () -> Unit) -> MusicPlayer,
 ) {
-    val policy = MusicPolicy().apply {
+    private val policy = MusicPolicy().apply {
         enabled = musicOn.value
         volume = musicVolume.value
     }

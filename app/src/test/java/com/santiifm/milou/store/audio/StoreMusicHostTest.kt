@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.audio
 
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
@@ -145,6 +146,22 @@ class StoreMusicHostTest {
         assertFalse(player.playing)
 
         app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(player.playing)
+    }
+
+    @Test
+    fun `when the screen comes on with the lock screen, it waits for the unlock`() {
+        open()
+        idleFor(StoreMusic.FADE_IN_MS)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("not over the lock screen", player.playing)
+
+        shadowOf(app.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(false)
+        app.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(player.playing)
     }
