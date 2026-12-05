@@ -42,6 +42,7 @@ import com.santiifm.milou.store.model.StoreSize
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
 import com.santiifm.milou.store.ui.parts.ActionSize
@@ -54,6 +55,7 @@ import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
 import com.santiifm.milou.ui.companion.holdFill
 import com.santiifm.milou.ui.companion.holdToConfirm
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 /*
  * The store's bottom screen. It runs in a Presentation on the second display, whose context is not the activity: the
@@ -65,15 +67,48 @@ import kotlinx.coroutines.delay
 @Composable
 fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     val view = remember(state) { BottomView.of(state) }
+    val strip = remember(state, view) { BottomView.miniStrip(state, view) }
     val tap = remember(dispatch) { { t: TapTarget -> dispatch(StoreInput.Tap(t)) } }
-    Box(Modifier.fillMaxSize().background(Retro.bg).padding(16.dp)) {
-        when (view) {
-            is BottomView.Details -> DetailsPanel(view.details, tap)
-            is BottomView.Install -> InstallPanel(view.panel, tap)
-            is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
-            is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-            is BottomView.Console -> ConsolePanel(view.console, tap)
-            BottomView.Empty -> Unit
+    Column(Modifier.fillMaxSize().background(Retro.bg).padding(16.dp)) {
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (view) {
+                is BottomView.Details -> DetailsPanel(view.details, tap)
+                is BottomView.Install -> InstallPanel(view.panel, tap)
+                is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
+                is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
+                is BottomView.Console -> ConsolePanel(view.console, tap)
+                BottomView.Empty -> Unit
+            }
+        }
+        strip?.let {
+            Spacer(Modifier.height(8.dp))
+            MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
+        }
+    }
+}
+
+/** The download under way, along the bottom: its game, how far it is, how many more; a tap goes to Downloads. */
+@Composable
+private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).clip(RoundedCornerShape(12.dp)).background(Retro.s1).testTag("bottom:ministrip")
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
+            .padding(start = 14.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(11.dp),
+    ) {
+        Icon(RetroIcons.down, Retro.accent, 18.dp)
+        CoverArt(m.item, Modifier.size(26.dp, 34.dp))
+        Text(m.title, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Box(Modifier.width(108.dp).height(5.dp).clip(RoundedCornerShape(3.dp)).background(Color(0x1FFFFFFF))) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(m.progress).background(Retro.accent))
+        }
+        Text(m.percent, color = Retro.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.width(38.dp))
+        if (m.more > 0) {
+            Text(
+                "+${m.more}", color = Retro.text2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(Color(0x14FFFFFF)).padding(horizontal = 8.dp, vertical = 2.dp),
+            )
         }
     }
 }
@@ -94,9 +129,14 @@ private fun DetailsPanel(d: DetailsModel, tap: (TapTarget) -> Unit) {
             d.subtitle?.let { Text(it, color = Retro.text2, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis) }
             Spacer(Modifier.height(10.dp))
             Text(d.facts.joinToString(" · "), style = Retro.small, maxLines = 1)
+            d.meta?.let { Text(it, style = Retro.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
+            // The description takes the room the rest leaves (its last line that fits ends it); the action keeps its place.
+            Box(Modifier.fillMaxWidth().weight(1f).testTag("bottom:description")) {
+                d.description?.let { Text(it, style = Retro.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
+            }
             if (d.languages.isNotEmpty()) FactRow(RetroIcons.lang, d.languages.joinToString(", "))
             (d.installedIn?.let { "Installed in $it" } ?: d.installsTo?.let { "Installs to $it" })?.let { FactRow(RetroIcons.folder, it) }
-            Spacer(Modifier.weight(1f))
+            Spacer(Modifier.height(10.dp))
             HoldAction(d.item.id, d.action, tap)
         }
     }
@@ -169,36 +209,72 @@ private fun VersionTileView(v: VersionTile, modifier: Modifier, onTap: () -> Uni
 @Composable
 private fun KeyboardPanel(k: KeyboardModel, tap: (TapTarget) -> Unit) {
     Column(Modifier.fillMaxSize().testTag("bottom:keyboard")) {
-        // The best result, to open without going through the list.
-        Box(Modifier.fillMaxWidth().height(64.dp)) {
-            k.topResult?.let { top ->
-                Row(
-                    Modifier.fillMaxSize().clip(RoundedCornerShape(12.dp)).background(Retro.s1)
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { tap(TapTarget.OpenGame(top.id)) }
-                        .padding(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    CoverArt(top, Modifier.size(36.dp, 48.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(top.parts.full, color = Retro.text, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(if (k.resultCount > 1) "${k.resultCount} games" else "1 game", style = Retro.small)
-                    }
-                }
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.CenterStart) {
+            when (val head = k.head) {
+                is KeyboardHead.Prompt -> KeyboardHint(
+                    if (head.games > 0) "Search ${"%,d".format(Locale.US, head.games)} games" else "Search games",
+                    "by title, console or genre",
+                )
+                KeyboardHead.NoMatches -> KeyboardHint("No matches yet", "Keep typing or delete a letter")
+                is KeyboardHead.Top -> TopResult(head) { tap(TapTarget.OpenGame(head.item.id)) }
+                KeyboardHead.Waiting -> Unit
             }
         }
-        Spacer(Modifier.weight(1f))
+        // What the pad does here.
+        Row(
+            Modifier.fillMaxWidth().height(34.dp).testTag("bottom:hints"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            for ((i, hint) in k.hints.withIndex()) {
+                KeyGlyph(hint.first, Modifier.padding(start = if (i == 0) 0.dp else 14.dp, end = 6.dp), round = hint.first != "▼")
+                Text(hint.second, style = Retro.small.copy(color = Retro.text3, fontSize = 13.sp), maxLines = 1)
+            }
+        }
+        // Ten keys of 46 dp with 4 dp between them: 496 of the 506 dp there are.
         for ((r, row) in k.keys.withIndex()) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                 for ((c, key) in row.withIndex()) {
                     val focused = k.focus == r to c
                     val wide = key == "sp" || key == "go"
-                    KeyView(key, focused, if (wide) Modifier.width(if (key == "sp") 300.dp else 120.dp) else Modifier.width(46.6.dp)) {
+                    KeyView(key, focused, if (wide) Modifier.width(if (key == "sp") 300.dp else 120.dp) else Modifier.width(46.dp)) {
                         tap(TapTarget.Key(key))
                     }
                 }
             }
         }
+    }
+}
+
+/** The keyboard's head with no result to show: what Search finds, or that nothing matches. */
+@Composable
+private fun KeyboardHint(title: String, line: String) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Icon(RetroIcons.search, Retro.accent, 34.dp)
+        Column {
+            Text(title, color = Retro.text, fontSize = 20.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(line, color = Retro.text3, fontSize = 14.sp, maxLines = 1)
+        }
+    }
+}
+
+/** The best result, to open without going through the list. */
+@Composable
+private fun TopResult(top: KeyboardHead.Top, onTap: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).testTag("bottom:top-result")
+            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
+            .padding(6.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        CoverArt(top.item, Modifier.size(78.dp, 104.dp), corner = 4.dp)
+        Column(Modifier.weight(1f).padding(bottom = 4.dp)) {
+            Text("TOP RESULT", style = Retro.eyebrow, maxLines = 1)
+            Text(top.item.parts.full, color = Retro.text, fontSize = 21.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+            Text(top.line, color = Retro.text3, fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        }
+        if (top.more > 0) Text("+${top.more} more", color = Retro.text3, fontSize = 13.sp, modifier = Modifier.padding(bottom = 6.dp))
     }
 }
 

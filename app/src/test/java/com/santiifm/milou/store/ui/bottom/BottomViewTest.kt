@@ -6,8 +6,10 @@ import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
 import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.Page
@@ -190,6 +192,76 @@ class BottomViewTest {
         assertEquals(2 until 7, DownloadsStripModel.shown(8, 4, rows = 5))
         assertEquals(3 until 8, DownloadsStripModel.shown(8, 7, rows = 5))
         assertEquals("no cursor: the first rows", 0 until 6, DownloadsStripModel.shown(8, -1, rows = 6))
+    }
+
+    private val desc = "A rolling, singing planet of LocoRoco wakes up to an attack from the Moja troop."
+
+    @Test
+    fun `the details have the game's meta line and description`() {
+        var s = StoreFixtures.loaded()
+        val item = StoreReducer.current(s)!!
+        s = StoreReducer.reduce(
+            s, StoreInput.MetaLoaded(mapOf(item.gameKey!! to GameMeta("Platformer", "2006", "Japan Studio", "Sony", desc))),
+        ).state
+        val d = (BottomView.of(s) as BottomView.Details).details
+        assertEquals("Platformer · 2006 · Japan Studio / Sony", d.meta)
+        assertEquals(desc, d.description)
+        val none = (BottomView.of(StoreFixtures.loaded()) as BottomView.Details).details
+        assertNull(none.meta)
+        assertNull(none.description)
+    }
+
+    @Test
+    fun `the keyboard's head says what Search finds, the top result, or that nothing matches, and its hints follow the pad`() {
+        val consoles = listOf(StoreConsole(StoreFixtures.PSP, "PlayStation Portable", "PSP", 1_843), StoreConsole(StoreFixtures.SNES, "Super Nintendo", "SNES", 3_512))
+        var s = StoreReducer.reduce(StoreState(), StoreInput.CatalogLoaded(StoreFixtures.featured, StoreFixtures.shelves, consoles, emptyList(), emptyList())).state
+        s = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.Search)).state
+        fun k() = (BottomView.of(s) as BottomView.Keyboard).keyboard
+        assertEquals(KeyboardHead.Prompt(1_843 + 3_512), k().head)
+        assertEquals(listOf("A" to "Use the keys", "▼" to "Consoles", "B" to "Close"), k().hints)
+
+        for (ch in "chrono") s = StoreReducer.reduce(s, StoreInput.Typed(ch)).state
+        assertEquals("the first results are on their way", KeyboardHead.Waiting, k().head)
+        val trigger = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger"))
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("chrono", listOf(trigger, StoreItem.OfGame(StoreFixtures.game(StoreFixtures.SNES, "Chrono Cross"))))).state
+        s = StoreReducer.reduce(s, StoreInput.MetaLoaded(mapOf(trigger.gameKey!! to GameMeta(year = "1995")))).state
+        assertEquals(KeyboardHead.Top(trigger, "Super Nintendo · 1995", more = 1), k().head)
+        assertEquals(listOf("A" to "Use the keys", "▼" to "Results", "B" to "Close"), k().hints)
+
+        s = StoreReducer.reduce(s, StoreInput.Typed('x')).state
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("chronox", emptyList())).state
+        assertEquals(KeyboardHead.NoMatches, k().head)
+        assertEquals(listOf("A" to "Use the keys", "B" to "Close"), k().hints)
+
+        s = s.copy(stack = s.stack.dropLast(1) + (s.top as Page.SearchPage).copy(zone = SearchZone.KEYS))
+        assertEquals(listOf("A" to "Type", "X" to "Delete", "Y" to "Space", "B" to "Done"), k().hints)
+    }
+
+    private fun dl(title: String, phase: DownloadPhase, position: Int = 0) = GameDownload(
+        key = GameKey(StoreFixtures.PSP, title.lowercase()), name = "$title (USA)", phase = phase,
+        progress = 0.25f, doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = position, speed = 0f,
+        files = emptyList(),
+    )
+
+    @Test
+    fun `the panels have the mini strip of the first download, but not for their own game`() {
+        var s = StoreReducer.reduce(
+            StoreFixtures.loaded(),
+            StoreInput.DownloadsChanged(listOf(dl("Daxter", DownloadPhase.QUEUED, 1), dl("LocoRoco", DownloadPhase.DOWNLOADING))),
+        ).state
+        val strip = BottomView.miniStrip(s, BottomView.of(s))!!
+        assertEquals("the one downloading, before the one in line", "LocoRoco", strip.item.parts.title)
+        assertEquals("25%", strip.percent)
+        assertEquals(1, strip.more)
+
+        val loco = s.data.downloadRows.flatMap { it.items }.first { it.parts.title == "LocoRoco" }
+        val page = s.copy(stack = listOf(Page.GamePage(loco)))
+        assertNull("the game's own page shows its download", BottomView.miniStrip(page, BottomView.of(page)))
+
+        assertNull(BottomView.miniStrip(s.copy(tab = Tab.DOWNLOADS), BottomView.of(s.copy(tab = Tab.DOWNLOADS))))
+        s = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.Search)).state
+        assertNull(BottomView.miniStrip(s, BottomView.of(s)))
+        assertNull("nothing under way", BottomView.miniStrip(StoreFixtures.loaded(), BottomView.of(StoreFixtures.loaded())))
     }
 
     @Test

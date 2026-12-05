@@ -14,14 +14,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.santiifm.milou.store.catalog.CatalogFixtures
 import com.santiifm.milou.store.catalog.VersionGrouper
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.Game
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
 import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.Effect
@@ -271,6 +274,49 @@ class InstallPanelTest {
         val tapped = (BottomView.of(state) as BottomView.Downloads).strip
         assertEquals("a tap moves the cursor, not the rows", strip.items, tapped.items)
         assertEquals(3, tapped.focused)
+    }
+
+    @Test
+    fun `every key is 46 dp wide, all of them on the screen, and the hints are over them`() {
+        show(StoreReducer.reduce(StoreFixtures.loaded(), StoreInput.Tap(TapTarget.Search)).state)
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val px = with(rule.density) { 46.dp.toPx() }
+        for (key in StoreReducer.KEYS.flatten().filterNot { it == "sp" || it == "go" }) {
+            val b = rule.onNodeWithTag("key:$key").fetchSemanticsNode().boundsInRoot
+            assertEquals("key $key's width", px, b.width, 1f)
+            assertTrue("key $key past the screen: $b in $root", b.left >= root.left && b.right <= root.right && b.bottom <= root.bottom)
+        }
+        rule.onNodeWithText("Use the keys").assertIsDisplayed()
+        rule.onNodeWithText("Search games").assertIsDisplayed()
+    }
+
+    private fun loco(phase: DownloadPhase) = GameDownload(
+        key = GameKey(StoreFixtures.PSP, "locoroco"), name = "LocoRoco (USA)", phase = phase, progress = 0.4f,
+        doneBytes = 400_000_000L, totalBytes = 1_000_000_000L, position = 0, speed = 0f, files = emptyList(),
+    )
+
+    @Test
+    fun `the details show the meta line and description, and the mini strip of a download under them, all on the screen`() {
+        var s = StoreFixtures.loaded()
+        val item = StoreReducer.current(s)!!
+        val long = "A futuristic anti-gravity racer. ".repeat(20)
+        s = StoreReducer.reduce(s, StoreInput.MetaLoaded(mapOf(item.gameKey!! to GameMeta("Racing", "2005", "Studio Liverpool", description = long)))).state
+        s = StoreReducer.reduce(s, StoreInput.DownloadsChanged(listOf(loco(DownloadPhase.DOWNLOADING)))).state
+        show(s)
+        rule.onNodeWithText("Racing · 2005 · Studio Liverpool").assertIsDisplayed()
+        rule.onNodeWithText(long).assertIsDisplayed()
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        val hold = rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot
+        val strip = rule.onNodeWithTag("bottom:ministrip").fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithText(long).fetchSemanticsNode().boundsInRoot
+        assertTrue("the description runs into the action: $text, $hold", text.bottom <= hold.top)
+        assertTrue("the action runs into the strip: $hold, $strip", hold.bottom <= strip.top)
+        assertTrue("the strip is past the screen: $strip in $root", strip.bottom <= root.bottom)
+        rule.onNodeWithText("40%").assertIsDisplayed()
+
+        rule.onNodeWithTag("bottom:ministrip").performClick()
+        rule.waitForIdle()
+        assertEquals(Tab.DOWNLOADS, state.tab)
     }
 
     @Test

@@ -16,10 +16,12 @@ import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
+import com.santiifm.milou.store.ui.top.GamePageModel
 
 /**
  * What the bottom screen shows (pure): the install panel on a game's page, the keyboard on Search, a console's panel
- * on its page, the downloads strip on Downloads, and the details of the game under the cursor everywhere else.
+ * on its page, the downloads strip on Downloads, and the details of the game under the cursor everywhere else; under
+ * the panels, the mini strip of the download under way ([miniStrip]).
  */
 sealed interface BottomView {
     data class Details(val details: DetailsModel) : BottomView
@@ -38,6 +40,14 @@ sealed interface BottomView {
                 state.tab == Tab.DOWNLOADS -> Downloads(DownloadsStripModel.of(state))
                 else -> StoreReducer.current(state)?.let { Details(DetailsModel.of(state.data, it)) } ?: Empty
             }
+        }
+
+        /** The mini download strip under [view]: the details, install and console panels have one. */
+        fun miniStrip(state: StoreState, view: BottomView): MiniStripModel? = when (view) {
+            is Details -> MiniStripModel.of(state.data, view.details.item)
+            is Install -> MiniStripModel.of(state.data, view.panel.item)
+            is Console -> MiniStripModel.of(state.data, null)
+            else -> null
         }
     }
 }
@@ -58,6 +68,10 @@ data class DetailsModel(
     val subtitle: String?,
     /** "1.38 GB", "2 versions", "Achievements": what is known. */
     val facts: List<String>,
+    /** "Genre · Year · Developer", as the game's page has it; null when nothing is known. */
+    val meta: String?,
+    /** The game's description (the panel shows its first lines); null when there is none. */
+    val description: String?,
     val languages: List<String>,
     val installsTo: String?,
     val installedIn: String?,
@@ -75,12 +89,15 @@ data class DetailsModel(
                 if (default?.hasAchievements ?: (game?.hasAchievements == true)) add("Achievements")
             }
             val (to, inn) = placeOf(data, item, null)
+            val meta = data.metaOf(item.gameKey)
             return DetailsModel(
                 item = item,
                 eyebrow = data.console(item.consoleId)?.name ?: ObjectFormat.displayName(item.consoleId),
                 title = item.parts.title,
                 subtitle = item.parts.subtitle,
                 facts = facts,
+                meta = GamePageModel.metaLine(meta),
+                description = meta.description?.takeIf { it.isNotBlank() },
                 languages = default?.languages.orEmpty(),
                 installsTo = to,
                 installedIn = inn,
@@ -148,7 +165,23 @@ data class InstallPanelModel(
     }
 }
 
-/** Search's keyboard: the query, the keys (and the controller's place on them), the best result to open at once. */
+/** What the keyboard's head shows: what Search finds (empty query), the best result, that nothing matches, or nothing. */
+sealed interface KeyboardHead {
+    /** "Search N games / by title, console or genre"; [games] is 0 until the consoles are loaded. */
+    data class Prompt(val games: Int) : KeyboardHead
+    /** "Top result": the best result to open at once, [line] its console and year, [more] the other results. */
+    data class Top(val item: StoreItem, val line: String, val more: Int) : KeyboardHead
+    /** "No matches yet / Keep typing or delete a letter": the query's results came, and there are none. */
+    data object NoMatches : KeyboardHead
+    /** A query's first results are on their way. */
+    data object Waiting : KeyboardHead
+}
+
+/**
+ * Search's keyboard: the query, the keys (and the controller's place on them), the head (the best result to open at
+ * once, or what to do), and the pad's hints: the keys' own while it types on them (A Type, X Delete, Y Space, B Done),
+ * else how to get to them, to the results or the consoles, and out.
+ */
 data class KeyboardModel(
     val query: String,
     val keys: List<List<String>>,
@@ -156,17 +189,68 @@ data class KeyboardModel(
     val focus: Pair<Int, Int>?,
     val topResult: StoreItem?,
     val resultCount: Int,
+    val head: KeyboardHead,
+    /** A glyph ("A", "▼") and what it does, in order. */
+    val hints: List<Pair<String, String>>,
 ) {
     companion object {
         fun of(state: StoreState, page: Page.SearchPage): KeyboardModel {
+            val data = state.data
             val results = StoreReducer.results(state, page)
+            val blank = page.query.isBlank()
+            val top = if (blank) null else results.firstOrNull()
+            val head = when {
+                blank -> KeyboardHead.Prompt(data.consoles.sumOf { it.gameCount })
+                top != null -> KeyboardHead.Top(
+                    top,
+                    listOfNotNull(
+                        data.console(top.consoleId)?.name ?: ObjectFormat.displayName(top.consoleId),
+                        data.metaOf(top.gameKey).year?.takeIf { it.isNotBlank() },
+                    ).joinToString(" · "),
+                    results.size - 1,
+                )
+                data.search != null -> KeyboardHead.NoMatches
+                else -> KeyboardHead.Waiting
+            }
+            val hints = if (page.zone == SearchZone.KEYS) {
+                listOf("A" to "Type", "X" to "Delete", "Y" to "Space", "B" to "Done")
+            } else {
+                listOfNotNull(
+                    "A" to "Use the keys",
+                    when {
+                        blank -> "▼" to "Consoles"
+                        results.isNotEmpty() -> "▼" to "Results"
+                        else -> null
+                    },
+                    "B" to "Close",
+                )
+            }
             return KeyboardModel(
                 query = page.query,
                 keys = StoreReducer.KEYS,
                 focus = if (page.zone == SearchZone.KEYS) page.keyRow to page.keyCol else null,
-                topResult = if (page.query.isBlank()) null else results.firstOrNull(),
+                topResult = top,
                 resultCount = results.size,
+                head = head,
+                hints = hints,
             )
+        }
+    }
+}
+
+/**
+ * The mockup's mini strip along the bottom of the details, install and console panels while something downloads: the
+ * first download in the Downloads tab's order, how far it is, and how many more there are; a tap goes to Downloads.
+ */
+data class MiniStripModel(val item: StoreItem, val title: String, val progress: Float, val percent: String, val more: Int) {
+    companion object {
+        /** Null when nothing downloads or waits, or when the first download is [own] (the panel's game shows it). */
+        fun of(data: StoreData, own: StoreItem?): MiniStripModel? {
+            val open = data.downloadRows.flatMap { it.items }.mapNotNull { item -> data.downloadOf(item.gameKey)?.takeIf { it.open }?.let { item to it } }
+            val (item, d) = open.firstOrNull() ?: return null
+            if (own != null && own.gameKey == d.key) return null
+            val progress = if (d.phase == DownloadPhase.QUEUED) 0f else d.progress.coerceIn(0f, 1f)
+            return MiniStripModel(item, item.parts.full, progress, "${(progress * 100).toInt()}%", open.size - 1)
         }
     }
 }
