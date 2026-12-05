@@ -223,10 +223,10 @@ private fun KeyView(key: String, focused: Boolean, modifier: Modifier, onTap: ()
 private fun DownloadsStrip(s: DownloadsStripModel, tap: (TapTarget) -> Unit) {
     Column(Modifier.fillMaxSize().testTag("bottom:downloads"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         s.focused?.let { f ->
-            StripRow(f, focused = true) { tap(TapTarget.DownloadItem(f.item.id)) }
+            StripRow(f, focused = true) { tap(TapTarget.DownloadItem(f.item.id, open = false)) }
             if (f.open) HoldAction(f.item.id, ActionState.Queued(0), tap, cancelLabel = "Hold to cancel")
         }
-        for (item in s.others.take(5)) StripRow(item, focused = false) { tap(TapTarget.DownloadItem(item.item.id)) }
+        for (item in s.others.take(5)) StripRow(item, focused = false) { tap(TapTarget.DownloadItem(item.item.id, open = false)) }
     }
 }
 

@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
 import org.junit.Assert.assertEquals
@@ -181,13 +184,78 @@ class StoreReducerTest {
     }
 
     @Test
-    fun `a tap on a shelf's object moves the cursor there`() {
+    fun `a tap on a shelf's object moves the cursor there and opens it at once`() {
         val s = StoreFixtures.loaded()
         val snes = s.data.shelves[2]
         val metroid = snes.items[1] as StoreItem.OfGame
         val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.ShelfItem(snes.key, metroid.id)))
         assertEquals(2, r.state.store.row)
         assertEquals(1, r.state.col(2))
+        assertEquals("Super Metroid", (r.state.top as Page.GamePage).item.parts.title)
+        assertTrue(r.effects.any { it is Effect.LoadVersions })
+        assertEquals("B goes back to the shelf with the cursor on it", "Super Metroid", StoreReducer.current(pop(r.state))?.parts?.title)
+    }
+
+    private fun pop(s: StoreState) = StoreReducer.reduce(s, StoreInput.Press(Button.B)).state
+
+    @Test
+    fun `a tap on a Library object opens it at once`() {
+        val patapon = StoreFixtures.game(StoreFixtures.PSP, "Patapon", owned = true)
+        val loco = StoreFixtures.game(StoreFixtures.PSP, "LocoRoco", owned = true)
+        val s = StoreReducer.reduce(
+            StoreState(), StoreInput.CatalogLoaded(StoreFixtures.featured, StoreFixtures.shelves, emptyList(), listOf(loco, patapon), emptyList()),
+        ).state
+        val row = s.data.libraryRows.first { r -> r.items.any { it.parts.title == "Patapon" } }
+        val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.LibraryItem(row.key, row.items.first { it.parts.title == "Patapon" }.id)))
+        assertEquals(Tab.LIBRARY, r.state.tab)
+        assertEquals("Patapon", (r.state.top as Page.GamePage).item.parts.title)
+        assertEquals("Patapon", StoreReducer.current(pop(r.state))?.parts?.title)
+    }
+
+    private fun dl(title: String, phase: DownloadPhase, position: Int = 0) = GameDownload(
+        key = GameKey(StoreFixtures.PSP, title.lowercase()), name = "$title (USA)", phase = phase, progress = 0.25f,
+        doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = position, speed = 0f, files = emptyList(),
+    )
+
+    @Test
+    fun `a tap on a download opens it, and the bottom strip's tap only moves the cursor`() {
+        val s = StoreReducer.reduce(
+            StoreFixtures.loaded(),
+            StoreInput.DownloadsChanged(listOf(dl("LocoRoco", DownloadPhase.DOWNLOADING), dl("Patapon", DownloadPhase.QUEUED, 1), dl("Daxter", DownloadPhase.QUEUED, 2))),
+        ).state.copy(tab = Tab.DOWNLOADS)
+        val daxter = s.data.downloadRows.flatMap { it.items }.first { it.parts.title == "Daxter" }
+
+        val opened = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.DownloadItem(daxter.id))).state
+        assertEquals("Daxter", (opened.top as Page.GamePage).item.parts.title)
+
+        val strip = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.DownloadItem(daxter.id, open = false))).state
+        assertNull("the strip stays", strip.top)
+        assertEquals("Daxter", StoreReducer.current(strip)?.parts?.title)
+    }
+
+    @Test
+    fun `a tap on a search result opens it at once`() {
+        var s = withConsoles().go(Button.Y)
+        for (ch in "lo") s = StoreReducer.reduce(s, StoreInput.Typed(ch)).state
+        val loco = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.PSP, "LocoRoco"))
+        val lumines = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.PSP, "Lumines"))
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("lo", listOf(loco, lumines))).state
+        val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.SearchResult(lumines.id)))
+        assertEquals("Lumines", (r.state.top as Page.GamePage).item.parts.title)
+        val back = pop(r.state).top as Page.SearchPage
+        assertEquals(SearchZone.RESULTS, back.zone)
+        assertEquals(1, back.cursor)
+    }
+
+    @Test
+    fun `a tap on a console page's game opens it at once and still asks for more games near the end`() {
+        var s = withConsoles().go(Button.Y, Button.DOWN, Button.A)
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.PSP, 0, pspGames(0, 60), complete = false)).state
+        val near = StoreReducer.consoleGames(s, StoreFixtures.PSP)[50]
+        val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.ConsoleGame(near.id)))
+        assertEquals("Game 050", (r.state.top as Page.GamePage).item.parts.title)
+        assertTrue(Effect.LoadConsole(StoreFixtures.PSP, 60) in r.effects)
+        assertEquals(50, (pop(r.state).top as Page.ConsolePage).cursor)
     }
 
     private fun withConsoles(): StoreState = StoreReducer.reduce(

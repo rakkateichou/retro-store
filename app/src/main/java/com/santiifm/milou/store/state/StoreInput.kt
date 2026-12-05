@@ -65,7 +65,8 @@ sealed interface TapTarget {
     data class LibraryItem(val rowKey: String, val id: String) : TapTarget
     data class SearchResult(val id: String) : TapTarget
     data class ConsoleGame(val id: String) : TapTarget
-    data class DownloadItem(val id: String) : TapTarget
+    /** A download; [open]: false for the bottom strip's rows, which only move the cursor there (hold-to-Cancel's game). */
+    data class DownloadItem(val id: String, val open: Boolean = true) : TapTarget
     /** A console cubby on Search. */
     data class Console(val consoleId: String) : TapTarget
     /** A version tile on the bottom screen. */

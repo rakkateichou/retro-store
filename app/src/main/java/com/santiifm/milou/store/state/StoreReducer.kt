@@ -341,40 +341,32 @@ object StoreReducer {
                 }
             }
         }
+        // A touch picks a game and opens it at once (the mockup's pick()); the controller moves first, then A.
         is TapTarget.ShelfItem -> {
             val shelves = state.data.shelves
             val r = shelves.indexOfFirst { it.key == t.shelfKey }
             val i = if (r >= 0) shelves[r].items.indexOfFirst { it.id == t.id } else -1
-            when {
-                i < 0 -> Result(state)
-                state.top == null && state.store.row == r && Focus.col(state.store, shelves[r]) == i -> open(state, shelves[r].items[i])
-                else -> Result(Focus.setCol(state.copy(stack = emptyList(), store = state.store.copy(row = r, rowKey = shelves[r].key)), shelves[r], i))
-            }
+            if (i < 0) Result(state)
+            else open(Focus.setCol(state.copy(stack = emptyList(), store = state.store.copy(row = r, rowKey = shelves[r].key)), shelves[r], i), shelves[r].items[i])
         }
-        is TapTarget.LibraryItem -> tapRow(state, Tab.LIBRARY, t.rowKey, t.id)
+        is TapTarget.LibraryItem -> tapRow(state, Tab.LIBRARY, t.rowKey, t.id, opens = true)
         is TapTarget.DownloadItem -> {
             val row = state.data.downloadRows.firstOrNull { r -> r.items.any { it.id == t.id } }
-            if (row == null) Result(state) else tapRow(state, Tab.DOWNLOADS, row.key, t.id)
+            if (row == null) Result(state) else tapRow(state, Tab.DOWNLOADS, row.key, t.id, opens = t.open)
         }
         is TapTarget.SearchResult -> {
             val page = state.top as? Page.SearchPage
             val items = page?.let { results(state, it) }.orEmpty()
             val i = items.indexOfFirst { it.id == t.id }
-            when {
-                page == null || i < 0 -> Result(state)
-                page.zone == SearchZone.RESULTS && page.cursor == i -> open(state, items[i])
-                else -> Result(replaceTop(state, page.copy(zone = SearchZone.RESULTS, cursor = i)))
-            }
+            if (page == null || i < 0) Result(state)
+            else open(replaceTop(state, page.copy(zone = SearchZone.RESULTS, cursor = i)), items[i])
         }
         is TapTarget.ConsoleGame -> {
             val page = state.top as? Page.ConsolePage
             val games = page?.let { consoleGames(state, it.consoleId) }.orEmpty()
             val i = games.indexOfFirst { it.id == t.id }
-            when {
-                page == null || i < 0 -> Result(state)
-                page.cursor == i -> open(state, games[i])
-                else -> Result(replaceTop(state, page.copy(cursor = i, cursorId = t.id)), more(state, page.consoleId, i))
-            }
+            if (page == null || i < 0) Result(state)
+            else open(replaceTop(state, page.copy(cursor = i, cursorId = t.id)), games[i]).let { it.copy(effects = more(state, page.consoleId, i) + it.effects) }
         }
         is TapTarget.Console -> openConsole(state, t.consoleId)
         is TapTarget.Version -> {
@@ -395,16 +387,17 @@ object StoreReducer {
         is TapTarget.Cancel -> cancel(state, find(state, t.id))
     }
 
-    private fun tapRow(state: StoreState, tab: Tab, rowKey: String, id: String): Result {
+    /** The cursor onto a Library or Downloads row's item; [opens]: and its page over it. */
+    private fun tapRow(state: StoreState, tab: Tab, rowKey: String, id: String, opens: Boolean): Result {
         val rows = if (tab == Tab.LIBRARY) state.data.libraryRows else state.data.downloadRows
         val f = if (tab == Tab.LIBRARY) state.library else state.downloads
         val r = rows.indexOfFirst { it.key == rowKey }
         val i = if (r >= 0) rows[r].items.indexOfFirst { it.id == id } else -1
         if (i < 0) return Result(state)
-        if (state.top == null && state.tab == tab && f.row == r && Focus.col(f, rows[r]) == i) return open(state, rows[r].items[i])
         val moved = Focus.setCol(f.copy(row = r, rowKey = rowKey), rows[r], i)
         val s = state.copy(tab = tab, stack = emptyList())
-        return Result(if (tab == Tab.LIBRARY) s.copy(library = moved) else s.copy(downloads = moved))
+        val at = if (tab == Tab.LIBRARY) s.copy(library = moved) else s.copy(downloads = moved)
+        return if (opens) open(at, rows[r].items[i]) else Result(at)
     }
 
     /** The item [id] wherever the store shows it now: the page, the results, the tabs' rows, the shelves. */
