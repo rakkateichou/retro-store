@@ -108,9 +108,14 @@ class RemovalSafetyTest {
         val photo = File(tmp.root, "storage/DCIM/x.jpg").apply { parentFile!!.mkdirs(); writeText("photo") }
         val bios = kit.file("BIOS/x.bin")
         val folder = File(kit.roms, "gba")
+        // Under the root but in no platform folder: the root may be the storage's own (setRoot takes any path).
+        val download = kit.file("Download/x.bin")
+        val media = kit.file("Android/media/x.bin")
+        val dotted = kit.file(".thumbnails/x.bin")
         runBlocking {
             kit.db.libraryDao().putInstallFiles(
-                listOf(photo, bios, folder).map { InstallFileEntity(GBA, game.fileName, it.path, InstallFileEntity.keyOf(it.path), 0, "ROM") }
+                listOf(photo, bios, folder, download, media, dotted)
+                    .map { InstallFileEntity(GBA, game.fileName, it.path, InstallFileEntity.keyOf(it.path), 0, "ROM") }
             )
         }
 
@@ -118,11 +123,13 @@ class RemovalSafetyTest {
         assertEquals(KeepReason.OUTSIDE_LIBRARY, plan.keep.single { it.path == photo.path }.why)
         assertEquals(KeepReason.BIOS, plan.keep.single { it.path == bios.path }.why)
         assertEquals(KeepReason.OUTSIDE_LIBRARY, plan.keep.single { it.path == folder.path }.why)
+        for (f in listOf(download, media, dotted)) assertEquals(f.path, KeepReason.OUTSIDE_LIBRARY, plan.keep.single { it.path == f.path }.why)
         assertTrue(kit.remove(plan) is RemovalResult.Removed)
 
         assertTrue(photo.exists())
         assertTrue(bios.exists())
         assertTrue(folder.isDirectory)
+        for (f in listOf(download, media, dotted)) assertTrue(f.path, f.exists())
         assertFalse(there("gba/Game (USA).zip"))
     }
 
@@ -299,6 +306,20 @@ class RemovalSafetyTest {
     }
 
     @Test
+    fun `with the library root at the storage's own, a rom pack in Download still goes`() {
+        kit.consoles(PACKS)
+        val folder = kit.locator.fallbackDir(PACKS)
+        kit.settings.libraryRoot.value = folder.parentFile!!.parentFile!!.parentFile!!.absolutePath // Download/Milou/<console>
+        val pack = kit.catalog(PACKS, "Pack A.zip")
+        kit.install(pack, kit.zip("Pack A.zip", "a.gba" to 8))
+        assertTrue(File(folder, "Pack A.zip").exists())
+
+        assertTrue(kit.remove(com.santiifm.milou.core.install.RemovalScope.Install(PACKS, pack.fileName)) is RemovalResult.Removed)
+
+        assertFalse(File(folder, "Pack A.zip").exists())
+    }
+
+    @Test
     fun `a save that came in the game's archive stays when the game goes`() {
         kit.consoles(GBA)
         val game = kit.catalog(GBA, "Game (USA).zip")
@@ -359,5 +380,6 @@ class RemovalSafetyTest {
         const val GBA = "nintendo_gameboy_advance"
         const val PSX = "sony_playstation"
         const val LYNX = "atari_lynx"
+        const val PACKS = "x_proper_romsets"
     }
 }

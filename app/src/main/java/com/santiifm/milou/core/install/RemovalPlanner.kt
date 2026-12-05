@@ -173,8 +173,9 @@ data class RemovalPlan(
  * Milou r: plans a removal (pure Kotlin over [DiskView]). The rules (research `removal`, sections 3 and 7):
  * - An install's recorded files go, unless another install claims one, it was there before the install, it is a save
  *   (one an archive brought along holds the owner's progress by now), or a guard refuses it: it must be a file (not a
- *   folder, not a symbolic link) inside a platform folder of the library root (now or at install time), `bios/` only
- *   for the BIOS item itself, a rom pack only in `Download/Milou/<console>/`.
+ *   folder, not a symbolic link) inside a platform folder of the library root (now or at install time; never the
+ *   storage's own folders like `Download/` or `Android/`), `bios/` only for the BIOS item itself, a rom pack only in
+ *   `Download/Milou/<console>/`.
  * - Copies put in by hand: ROM files of the platform only (its ES-DE extensions; saves and states never), directly in
  *   the platform folder or in one game folder; in a game folder named like the game, also the files its .cue/.gdi/.m3u
  *   name and dump junk (readme, .nfo, checksums). A game the catalog doesn't have: its ROM files only. A playlist only
@@ -189,6 +190,15 @@ object RemovalPlanner {
 
     /** What names a game's files: what it names goes with it. */
     private val DESCRIPTORS = setOf("cue", "gdi", "m3u")
+
+    /**
+     * The shared storage's own folders (lower case): with the library root at the storage's root they are under it,
+     * and nothing in them is a game of the library's, whatever a row says.
+     */
+    private val STORAGE_FOLDERS = setOf(
+        "android", "alarms", "audiobooks", "dcim", "documents", "download", "movies", "music", "notifications",
+        "pictures", "podcasts", "recordings", "ringtones", "screenshots",
+    )
 
     /** Where a multi-disc game's playlist is: `<platform>/<Game>.m3u`. */
     fun playlistOf(root: File, platform: Platform, discFileName: String): File =
@@ -421,6 +431,7 @@ object RemovalPlanner {
         private val roots: List<String> = (listOf(input.root.path) + input.installs.map { it.root }.filter { it.isNotEmpty() })
             .map { norm(File(it)) }.distinct()
         private val packBase: String? = input.packBase?.let { norm(it) }
+        private val platformId: String? = input.platform?.id
         private val platformDir: String? = input.platform?.let { norm(File(input.root, it.id)) }
 
         /** The folders of [file]'s path under a library root, or null when it is under none. */
@@ -438,13 +449,22 @@ object RemovalPlanner {
                 val base = packBase ?: return KeepReason.OUTSIDE_LIBRARY
                 return if (path.startsWith("$base/") && path.removePrefix("$base/").contains('/')) null else KeepReason.OUTSIDE_LIBRARY
             }
+            // A pack's file with the root at the storage's root: under it, `Download/Milou/<console>/` is the pack's.
+            packBase?.let { base -> if (path.startsWith("$base/") && path.removePrefix("$base/").contains('/')) return null }
             val rootsHere = roots + listOfNotNull(installRoot.takeIf { it.isNotEmpty() }?.let { norm(File(it)) })
             val root = rootsHere.firstOrNull { path.startsWith("$it/") } ?: return KeepReason.OUTSIDE_LIBRARY
             val parts = path.removePrefix("$root/").split('/')
-            if (parts.first() == InstallPlanner.BIOS_FOLDER) return if (input.bios && kind == FileKind.BIOS) null else KeepReason.BIOS
+            val top = parts.first()
+            if (top == InstallPlanner.BIOS_FOLDER) return if (input.bios && kind == FileKind.BIOS) null else KeepReason.BIOS
             if (kind == FileKind.BIOS) return KeepReason.BIOS
-            return if (parts.size >= 2) null else KeepReason.OUTSIDE_LIBRARY
+            if (parts.size < 2) return KeepReason.OUTSIDE_LIBRARY
+            // Any platform folder, the console's now or one it had (a mapping gone since), but no storage folder.
+            return if (storageFolder(top)) KeepReason.OUTSIDE_LIBRARY else null
         }
+
+        /** [top] (a first folder under a root, lower case) is the storage's own or a hidden one, not the console's. */
+        private fun storageFolder(top: String) =
+            top != platformId?.lowercase(Locale.ROOT) && (top.startsWith(".") || top in STORAGE_FOLDERS)
 
         /** How deep [file] is in the console's platform folder (1: directly in it), or null when it isn't in it. */
         fun depthInPlatform(file: File): Int? {
@@ -460,7 +480,7 @@ object RemovalPlanner {
             val path = norm(dir)
             packBase?.let { base -> if (path.startsWith("$base/") && !path.removePrefix("$base/").contains('/')) return true }
             val parts = segments(dir) ?: return false
-            return parts.size >= 2 && parts.first() != InstallPlanner.BIOS_FOLDER
+            return parts.size >= 2 && parts.first() != InstallPlanner.BIOS_FOLDER && !storageFolder(parts.first())
         }
 
         /** `<root>/<platform>/<game>/`, or a pack's console folder. */
@@ -468,7 +488,7 @@ object RemovalPlanner {
             val path = norm(dir)
             packBase?.let { base -> if (path.startsWith("$base/") && !path.removePrefix("$base/").contains('/')) return true }
             val parts = segments(dir) ?: return false
-            return parts.size == 2 && parts.first() != InstallPlanner.BIOS_FOLDER
+            return parts.size == 2 && parts.first() != InstallPlanner.BIOS_FOLDER && !storageFolder(parts.first())
         }
     }
 }

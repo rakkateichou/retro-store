@@ -84,7 +84,8 @@ applied by one line at the end of `app/build.gradle.kts`.
   game folder named like the game also loses the files its .cue names and dump junk). Saves and states always stay,
   also one that came in a game's archive (and an install never writes over a save the owner has).
   The confirmation shows what goes and what stays before anything happens. Never touched: files that were there
-  before an install, files another install claims, anything outside the platform folders (or the rom pack folder),
+  before an install, files another install claims, anything outside the platform folders (or the rom pack folder;
+  never the storage's own folders like `Download/`, `DCIM/` or `Android/`, wherever the library root is),
   `bios/` (only a BIOS item's own removal), folders unless empty, symbolic links, playlists no install wrote. The
   title's queued downloads are cancelled once the removal goes ahead as confirmed (one that moved on to installing
   meanwhile blocks it), and its downloads leave the list. Files are hidden first (`.<name>.rs-removing`), the game
