@@ -249,6 +249,15 @@ launcher entry yet, and the old screens are unchanged.
   selected version's size (or Installed, the progress, the place in line), the description from the media index.
   X selects the next version. Get downloads every disc of the version; the installer writes the game folder's
   playlist itself, so a RetroAchievements .m3u is never started (it would queue the discs a second time).
+- Installed (`store/effects/InstallFacts.kt`) goes by who put the files there: a version is installed when every
+  disc of it is, a disc when its install's game files (`install_files`, not its playlist) are on disk or, for games
+  put in by hand, when the library has a file or folder of the disc's name. One disc of three, the playlist of two
+  or the game folder they share isn't the game; a disc extracted under names of its own is. "Installed in" is the
+  file or folder the discs share, or their playlist when they lie apart (the flat layout); "Installs to" is where
+  the selected version's discs go (`InstallPlanner.folderOf`: a multi-disc game's own folder, `bios`, a rom pack's
+  download folder; nothing for a PS Vita game, which its emulator installs). An install, a removal or a scan reloads
+  the open pages' and the cursor's versions at once and the rest when they show again, so a removal shows without
+  a restart.
 - Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
   Downloads: Downloading, Up next (in line order), Didn't finish (when there are some), Finished; X cancels.
 - Search (Y): the header's field takes Megingiard's or a hardware keyboard's typing, or the bottom screen's keys (A on

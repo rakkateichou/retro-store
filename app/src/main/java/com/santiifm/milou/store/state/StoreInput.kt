@@ -42,6 +42,9 @@ sealed interface StoreInput {
 
     data class VersionsLoaded(val key: GameKey, val versions: GameVersions, val facts: GameFacts?) : DataChanged
 
+    /** The library changed: what was loaded for [keys] may be out of date, and is loaded again when they show. */
+    data class VersionsStale(val keys: Set<GameKey>) : DataChanged
+
     data class MetaLoaded(val meta: Map<GameKey, GameMeta>) : DataChanged
 
     data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean) : DataChanged

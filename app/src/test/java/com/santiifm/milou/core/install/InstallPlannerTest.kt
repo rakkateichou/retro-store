@@ -10,6 +10,29 @@ class InstallPlannerTest {
     private fun entries(vararg names: String) = names.map { ArchiveEntry(it, 1000) }
 
     @Test
+    fun `before the download, a file's folder is its platform's, its multi-disc game's, or bios`() {
+        val sub = DiscLayout.SUBFOLDER
+        assertEquals("gba", InstallPlanner.folderOf(PlatformCatalog.GBA, "Golden Sun (USA).zip", sub))
+        assertEquals(
+            "psx/Final Fantasy VII (USA)",
+            InstallPlanner.folderOf(PlatformCatalog.PSX, "Final Fantasy VII (USA) (Disc 2).7z", sub),
+        )
+        assertEquals(
+            "the flat layout keeps discs in the platform's folder", "psx",
+            InstallPlanner.folderOf(PlatformCatalog.PSX, "Final Fantasy VII (USA) (Disc 2).7z", DiscLayout.FLAT),
+        )
+        assertEquals("one disc: a set of tracks gets its folder once the archive shows it", "psx",
+            InstallPlanner.folderOf(PlatformCatalog.PSX, "Ape Escape (USA).zip", sub))
+        assertEquals("bios", InstallPlanner.folderOf(PlatformCatalog.PSX, "[BIOS] PlayStation (USA) (v4.1).zip", sub))
+        assertNull("the emulator installs it", InstallPlanner.folderOf(PlatformCatalog.PSVITA, "Gravity Rush (USA).pkg", sub))
+        for (disc in 1..3) {
+            val name = "Final Fantasy VII (USA) (Disc $disc).7z"
+            val plan = InstallPlanner.plan(PlatformCatalog.PSX, name, entries("FF7_D$disc.cue", "FF7_D$disc.bin"))
+            assertEquals("where the install puts it", (plan as InstallPlan.Extract).folder, InstallPlanner.folderOf(PlatformCatalog.PSX, name, sub))
+        }
+    }
+
+    @Test
     fun `cartridge zips stay zipped where the emulators read zips`() {
         val plan = InstallPlanner.plan(
             PlatformCatalog.GBA, "Pokemon - Emerald Version (USA, Europe).zip",

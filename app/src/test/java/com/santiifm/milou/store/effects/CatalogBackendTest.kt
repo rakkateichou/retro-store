@@ -1,11 +1,15 @@
 package com.santiifm.milou.store.effects
 
 import com.santiifm.milou.data.library.LibraryTestKit
+import com.santiifm.milou.data.local.entity.InstallEntity
+import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.store.catalog.GameCatalog
+import com.santiifm.milou.store.catalog.StoreGamesBuilder
 import com.santiifm.milou.store.catalog.StoreBuildEntity
 import com.santiifm.milou.store.catalog.StoreGameEntity
 import com.santiifm.milou.store.meta.GameMetaEntity
 import com.santiifm.milou.store.meta.GameMetaImportEntity
+import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.GameMeta
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +19,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,7 +44,7 @@ class CatalogBackendTest {
     @Before
     fun setUp() {
         kit = LibraryTestKit(RuntimeEnvironment.getApplication(), tmp.root)
-        kit.consoles(PSP, SNES, DS)
+        kit.consoles(PSP, SNES, DS, PSX)
         val db = kit.db
         backend = CatalogBackend(
             catalog = GameCatalog(db.storeGamesDao()),
@@ -46,8 +52,7 @@ class CatalogBackendTest {
             metaSource = metaSource,
             db = db,
             browseDao = db.browseDao(),
-            libraryDao = db.libraryDao(),
-            locator = kit.locator,
+            installs = InstallFacts(db.libraryDao(), db.consoleDao(), kit.locator, kit.settings, kit.fs),
             downloadService = { error("the catalog's side needs no downloads") },
         )
     }
@@ -102,6 +107,41 @@ class CatalogBackendTest {
         }
     }
 
+    @Test
+    fun `a version is in the library when all of it is, and the facts say where`() = runBlocking {
+        val discs = (1..2).map { kit.catalog(PSX, "Final Fantasy IX (USA) (Disc $it).zip") }
+        StoreGamesBuilder(kit.db.storeGamesDao()).rebuildStale()
+        val ff9 = key(PSX, "final fantasy ix")
+        fun install(n: Int) = kit.install(discs[n - 1], kit.zip("Final Fantasy IX (USA) (Disc $n).zip", "FF9 (Disc $n).chd" to 64))
+
+        install(1)
+        var versions = backend.versions(ff9)
+        assertFalse(versions.default!!.inLibrary)
+        assertEquals(GameFacts("ROMs/psx/Final Fantasy IX (USA)", emptyMap(), mapOf("Final Fantasy IX (USA)" to "ROMs/psx/Final Fantasy IX (USA)")),
+            backend.facts(ff9, versions))
+
+        install(2)
+        versions = backend.versions(ff9)
+        assertTrue(versions.default!!.inLibrary)
+        assertEquals(mapOf("Final Fantasy IX (USA)" to "ROMs/psx/Final Fantasy IX (USA)"), backend.facts(ff9, versions).installed)
+    }
+
+    @Test
+    fun `an install's record or its files changing is a change the store follows`() = runBlocking {
+        val changes = Channel<Unit>(Channel.UNLIMITED)
+        val watching = launch(Dispatchers.IO) { backend.changes.collect { changes.send(Unit) } }
+        try {
+            withTimeout(5_000) { changes.receive() } // the state it starts from
+            val dao = kit.db.libraryDao()
+            dao.putInstall(InstallEntity(PSX, "Game (USA).zip", "", 1, InstallEntity.REMOVING))
+            withTimeout(5_000) { changes.receive() }
+            dao.putInstallFiles(listOf(InstallFileEntity(PSX, "Game (USA).zip", "/x/Game (USA).chd", "/x/game (usa).chd", 1, "ROM")))
+            withTimeout(5_000) { changes.receive() }
+        } finally {
+            watching.cancel()
+        }
+    }
+
     private fun key(consoleId: String, titleKey: String) = GameKey(consoleId, titleKey)
 
     private suspend fun storeGames(consoleId: String, vararg titles: String) {
@@ -126,5 +166,6 @@ class CatalogBackendTest {
         const val PSP = "sony_playstation_portable"
         const val SNES = "nintendo_super_nintendo_entertainment_system"
         const val DS = "nintendo_nintendo_ds"
+        const val PSX = "sony_playstation"
     }
 }

@@ -47,7 +47,7 @@ private fun placeOf(data: StoreData, item: StoreItem, versionKey: String?): Pair
     if (item is StoreItem.OfFile) return null to item.file.path.substringAfter("/ROMs/", "").let { if (it.isEmpty()) item.file.path else "ROMs/$it" }
     val facts = item.gameKey?.let { data.facts[it] } ?: return null to null
     val installedIn = versionKey?.let { facts.installed[it] } ?: if (versionKey == null) facts.installed.values.firstOrNull() else null
-    return facts.installsTo to installedIn
+    return facts.installsTo(versionKey) to installedIn
 }
 
 /** The details of the game under the cursor (a shelf, the Library, a search result). */

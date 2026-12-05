@@ -1,9 +1,7 @@
 package com.santiifm.milou.store.effects
 
-import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.dao.BrowseDao
-import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.service.DownloadKey
 import com.santiifm.milou.data.service.DownloadService
@@ -22,7 +20,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -45,15 +42,19 @@ interface StoreBackend {
     /** The library's files that aren't store games (Apotris). */
     suspend fun libraryFiles(): List<LibraryFile>
 
-    /** Emits when the catalog, the library or the games' facts changed (a scan, an install, a media index import). */
+    /**
+     * Emits when the catalog, the library or the games' facts changed (a scan, an install, a removal, a media index
+     * import).
+     */
     val changes: Flow<Unit>
 
     /** The download list, as the download service has it. */
     val downloads: Flow<List<DownloadItemModel>>
 
+    /** The game's versions, [com.santiifm.milou.store.model.Version.inLibrary] when the library has all of one. */
     suspend fun versions(key: GameKey): GameVersions
 
-    /** Where the game installs and where the library has its versions. */
+    /** Where the game's versions install and where the library has them. */
     suspend fun facts(key: GameKey, versions: GameVersions): GameFacts
 
     suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta>
@@ -84,8 +85,7 @@ class CatalogBackend @Inject constructor(
     private val metaSource: StoreMetaSource,
     private val db: MilouDatabase,
     private val browseDao: BrowseDao,
-    private val libraryDao: LibraryDao,
-    private val locator: LibraryLocator,
+    private val installs: InstallFacts,
     /** Lazily: the catalog's side is used (and tested) without the downloads. */
     private val downloadService: dagger.Lazy<DownloadService>,
 ) : StoreBackend {
@@ -105,25 +105,14 @@ class CatalogBackend @Inject constructor(
     override suspend fun libraryFiles(): List<LibraryFile> = catalog.libraryFiles()
 
     override val changes: Flow<Unit> =
-        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, GAME_META).map { }
+        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, INSTALLS, INSTALL_FILES, GAME_META).map { }
 
     override val downloads: Flow<List<DownloadItemModel>> get() = downloadService.get().downloads
 
-    override suspend fun versions(key: GameKey): GameVersions = catalog.versions(key)
+    /** A version is in the library when all of it is, by its installs ([InstallFacts]), not when a file of it is. */
+    override suspend fun versions(key: GameKey): GameVersions = installs.mark(key.consoleId, catalog.versions(key))
 
-    override suspend fun facts(key: GameKey, versions: GameVersions): GameFacts {
-        val root = locator.root()
-        val platform = locator.platformFor(key.consoleId)
-        val base = root.parentFile ?: root
-        val installsTo = platform?.let { relative(base, File(root, it.id)) }
-        val installed = HashMap<String, String>()
-        for (v in versions.versions + versions.others) {
-            val names = (v.files.map { it.nameKey } + v.key.lowercase()).distinct()
-            val entry = names.firstNotNullOfOrNull { n -> libraryDao.entriesFor(key.consoleId, n).firstOrNull() } ?: continue
-            installed[v.key] = topOf(base, root, File(entry.path))
-        }
-        return GameFacts(installsTo, installed)
-    }
+    override suspend fun facts(key: GameKey, versions: GameVersions): GameFacts = installs.of(key.consoleId, versions)
 
     override suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta> = metaSource.meta(keys)
 
@@ -148,6 +137,8 @@ class CatalogBackend @Inject constructor(
         const val META_SEARCH_MAX = 60
         const val STORE_GAMES = "store_games"
         const val LIBRARY_ENTRIES = "library_entries"
+        const val INSTALLS = "installs"
+        const val INSTALL_FILES = "install_files"
         const val GAME_META = "game_meta"
 
         /**
@@ -157,25 +148,6 @@ class CatalogBackend @Inject constructor(
         fun pickFeatured(games: List<Game>, max: Int = FEATURED_MAX): List<Game> {
             val seen = HashSet<String>()
             return games.filter { seen.add(it.key.titleKey) }.take(max)
-        }
-
-        /** "ROMs/psx" for [file] under [base]; the absolute path when it isn't under it. */
-        fun relative(base: File, file: File): String =
-            file.absolutePath.removePrefix(base.absolutePath).trimStart('/', '\\').ifEmpty { file.absolutePath }
-                .replace('\\', '/')
-
-        /**
-         * Where the library has a file, as the bottom screen shows it: the file or the game folder directly in the
-         * console's folder ("ROMs/psx/Final Fantasy VII (USA)" for a disc inside that folder).
-         */
-        fun topOf(base: File, root: File, file: File): String {
-            var f = file
-            while (true) {
-                val console = f.parentFile?.parentFile ?: break
-                if (console.absolutePath == root.absolutePath) break
-                f = f.parentFile ?: break
-            }
-            return relative(base, f)
         }
     }
 }

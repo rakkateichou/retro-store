@@ -10,6 +10,7 @@ import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -102,6 +103,22 @@ class StoreController(
         metaQueue.inTurn(featured.map { it.consoleId } + shelves.mapNotNull { it.consoleId } + consoles.map { it.id })
         // Again after every change: an import's facts reach what is already on the screens.
         loadMeta(shownGames(state()))
+        refreshVersions()
+    }
+
+    /**
+     * After a change (an install, a removal, a scan), what was loaded for games' pages may be out of date: the pages
+     * open and the game under the cursor load theirs again at once, the rest when they show again.
+     */
+    private suspend fun refreshVersions() {
+        val s = state()
+        val loaded = s.data.versions.keys
+        if (loaded.isEmpty()) return
+        val shown = (s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey } +
+            listOfNotNull(StoreReducer.current(s)?.gameKey)).toSet()
+        val stale = loaded - shown
+        if (stale.isNotEmpty()) dispatch(StoreInput.VersionsStale(stale))
+        for (key in shown.filter { it in loaded }) loadVersions(key)
     }
 
     /** Every game the store shows: the tabs' shelves, the console pages and the search loaded, the open game pages. */

@@ -439,6 +439,7 @@ object StoreReducer {
                     versions = data.versions + (d.key to d.versions),
                     facts = if (d.facts != null) data.facts + (d.key to d.facts) else data.facts,
                 )
+                is StoreInput.VersionsStale -> data.copy(versions = data.versions - d.keys, facts = data.facts - d.keys)
                 is StoreInput.MetaLoaded -> data.copy(meta = data.meta + d.meta)
                 is StoreInput.ConsoleLoaded -> {
                     val had = data.consolePages[d.consoleId]?.games.orEmpty()

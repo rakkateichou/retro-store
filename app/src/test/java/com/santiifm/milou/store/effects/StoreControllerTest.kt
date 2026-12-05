@@ -3,11 +3,14 @@ package com.santiifm.milou.store.effects
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus
 import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.model.Version
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.StoreFixtures
 import com.santiifm.milou.store.state.StoreFixtures.GBA
 import com.santiifm.milou.store.state.StoreFixtures.PSP
@@ -198,6 +201,39 @@ class StoreControllerTest {
         runCurrent()
         assertEquals("1999", state.data.meta[apeEscape.key]?.year)
         assertEquals("1998", state.data.meta[spyro.key]?.year)
+    }
+
+    @Test
+    fun `after a change, the open pages and the game under the cursor load their versions again, the rest when they show`() = runTest {
+        val patapon = StoreFixtures.game(PSP, "Patapon")
+        val loco = StoreFixtures.game(PSP, "LocoRoco")
+        fun versions(title: String, inLibrary: Boolean) = GameVersions(
+            listOf(Version("$title (USA)", "USA", listOf("USA"), emptyList(), null, 0, "GAME", emptyList(), 1L, false, inLibrary)),
+            emptyList(),
+        )
+        backend.versionsOf[patapon.key] = versions("Patapon", inLibrary = true)
+        backend.versionsOf[loco.key] = versions("LocoRoco", inLibrary = true)
+        val c = controller()
+        c.run(Effect.LoadVersions(patapon.key))
+        c.run(Effect.LoadVersions(loco.key))
+        runCurrent()
+        assertEquals(setOf(patapon.key, loco.key), state.data.versions.keys)
+        state = state.copy(stack = listOf(Page.GamePage(StoreItem.OfGame(patapon))))
+
+        // Both are removed from the library.
+        backend.versionsOf[patapon.key] = versions("Patapon", inLibrary = false)
+        backend.versionsOf[loco.key] = versions("LocoRoco", inLibrary = false)
+        backend.changeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+        assertEquals("the open page's, at once", false, state.data.versions[patapon.key]?.default?.inLibrary)
+        assertEquals("the other's, once it shows", setOf(patapon.key), state.data.versions.keys)
+        assertEquals(3, backend.versionLoads)
+
+        c.run(Effect.Focus(StoreItem.OfGame(loco)))
+        advanceTimeBy(StoreController.FOCUS_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals(false, state.data.versions[loco.key]?.default?.inLibrary)
     }
 
     private fun console(id: String) = StoreConsole(id, id, id, 10)

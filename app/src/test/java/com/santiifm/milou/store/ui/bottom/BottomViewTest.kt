@@ -3,6 +3,7 @@ package com.santiifm.milou.store.ui.bottom
 import com.santiifm.milou.store.catalog.CatalogFixtures
 import com.santiifm.milou.store.catalog.VersionGrouper
 import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.StoreItem
@@ -61,6 +62,33 @@ class BottomViewTest {
         s = press(s, Button.X)
         assertEquals(1, selected(s))
         assertEquals(3_145_728L, ((BottomView.of(s) as BottomView.Install).panel.action as ActionState.Get).size)
+    }
+
+    @Test
+    fun `the install panel says where the selected version installs, or where the library has it`() {
+        val ff8 = StoreFixtures.game(StoreFixtures.PSX, "Final Fantasy VIII", versions = 2)
+        val two = VersionGrouper.group(
+            listOf("USA", "Japan").flatMap { region ->
+                (1..2).map { CatalogFixtures.file("Final Fantasy VIII ($region) (Disc $it).7z", 400_000_000) }
+            },
+        )
+        val facts = GameFacts(
+            installsTo = "ROMs/psx/Final Fantasy VIII (USA)",
+            installed = mapOf("Final Fantasy VIII (Japan)" to "ROMs/psx/FF8 JP.m3u"),
+            installsToOf = mapOf(
+                "Final Fantasy VIII (USA)" to "ROMs/psx/Final Fantasy VIII (USA)",
+                "Final Fantasy VIII (Japan)" to "ROMs/psx/Final Fantasy VIII (Japan)",
+            ),
+        )
+        var s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ff8))))
+        s = StoreReducer.reduce(s, StoreInput.VersionsLoaded(ff8.key, two, facts)).state
+        fun panel(s: StoreState) = (BottomView.of(s) as BottomView.Install).panel
+        assertEquals(listOf("USA", "Japan"), panel(s).versions?.map { it.label })
+        assertEquals("ROMs/psx/Final Fantasy VIII (USA)", panel(s).installsTo)
+        assertNull(panel(s).installedIn)
+        s = press(s, Button.X)
+        assertEquals("ROMs/psx/Final Fantasy VIII (Japan)", panel(s).installsTo)
+        assertEquals("ROMs/psx/FF8 JP.m3u", panel(s).installedIn)
     }
 
     @Test

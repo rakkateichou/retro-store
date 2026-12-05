@@ -113,9 +113,7 @@ object InstallPlanner {
         }
 
         // The folder a multi-disc game's discs share, when this is one of them.
-        val discFolder = if (platform.discBased && info.disc > 0 && discLayout == DiscLayout.SUBFOLDER) {
-            "$root/${safeName(RomName.multiDiscBaseName(info.baseName))}"
-        } else null
+        val discFolder = discFolder(platform, info.disc, info.baseName, discLayout)
 
         if (!archive) return InstallPlan.Copy("${discFolder ?: root}/$name")
 
@@ -148,6 +146,26 @@ object InstallPlanner {
             e.path to "$folder/$leaf"
         }
         return InstallPlan.Extract(mapped, folder)
+    }
+
+    /** The folder a multi-disc game's discs share in [layout] (`<platform>/<Game>`), when the file is one of them. */
+    private fun discFolder(platform: Platform, disc: Int, baseName: String, layout: DiscLayout): String? =
+        if (platform.discBased && disc > 0 && layout == DiscLayout.SUBFOLDER) {
+            "${platform.id}/${safeName(RomName.multiDiscBaseName(baseName))}"
+        } else null
+
+    /**
+     * Milou r: the folder [fileName] installs into, as far as it is known before the download (relative to the library
+     * root): `bios`, a multi-disc game's own folder, or the platform's folder (a set of tracks gets a folder of its own
+     * there once the archive shows it has several files). Null when it doesn't go into the library: the emulator
+     * installs it ([ArchivePolicy.EMULATOR_INSTALL]).
+     */
+    fun folderOf(platform: Platform, fileName: String, discLayout: DiscLayout): String? {
+        val name = safeName(fileName.substringAfterLast('/'))
+        if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return null
+        if (isBios(name)) return BIOS_FOLDER
+        val info = RomName.parse(name)
+        return discFolder(platform, info.disc, info.baseName, discLayout) ?: platform.id
     }
 
     /** The playable file of an install: what an .m3u should point at (the .cue of a bin/cue set, the .gdi...). */
