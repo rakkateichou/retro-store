@@ -1,4 +1,4 @@
-package com.santiifm.milou.ui.companion
+package com.santiifm.milou.store.screen2
 
 import android.app.Presentation
 import android.content.Context
@@ -21,7 +21,6 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.santiifm.milou.R
-import com.santiifm.milou.ui.theme.MilouTheme
 
 /**
  * Milou r: the companion's window on the second screen. A Presentation (TYPE_PRESENTATION), not an activity: it
@@ -37,6 +36,8 @@ import com.santiifm.milou.ui.theme.MilouTheme
 internal class CompanionPresentation(
     private val activity: ComponentActivity,
     display: Display,
+    /** The window's colour before the content draws; null: the old UI's surface colour for the system's mode. */
+    private val backgroundArgb: Int? = null,
     private val content: @Composable () -> Unit,
 ) : Presentation(activity, display) {
 
@@ -53,7 +54,7 @@ internal class CompanionPresentation(
             // back stack after a rotation), as both would save under the same key.
             id = R.id.milou_companion_root
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-            setContent { MilouTheme { content() } }
+            setContent { content() }
         })
         // Set after the decor exists, so the theme can't undo them. show() adds the window with these.
         w.setWindowAnimations(0) // comes and goes with Milou r, no fade over Cocoon
@@ -74,7 +75,7 @@ internal class CompanionPresentation(
             }
         }
         WindowCompat.setDecorFitsSystemWindows(w, false)
-        w.setBackgroundDrawable(ColorDrawable(surfaceArgb(context))) // no white flash (the XML theme is light)
+        w.setBackgroundDrawable(ColorDrawable(backgroundArgb ?: surfaceArgb(context))) // no white flash (the XML theme is light)
         setCancelable(false)
     }
 

@@ -165,7 +165,7 @@ fun HoldIconButton(
 
 /** 0 to 1 over [HOLD_MS] while [pressed], back to 0 quickly after. */
 @Composable
-private fun holdFill(pressed: Boolean): () -> Float {
+fun holdFill(pressed: Boolean): () -> Float {
     val fill = remember { Animatable(0f) }
     LaunchedEffect(pressed) {
         if (pressed) fill.animateTo(1f, tween(HOLD_MS.toInt(), easing = LinearEasing))
@@ -183,7 +183,7 @@ private fun holdFill(pressed: Boolean): () -> Float {
  * mid-press key it on those, so such a press is cancelled.
  */
 @Composable
-private fun Modifier.holdToConfirm(
+fun Modifier.holdToConfirm(
     enabled: Boolean,
     onPressed: (Boolean) -> Unit,
     onHeld: () -> Unit,

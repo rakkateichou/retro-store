@@ -1,6 +1,6 @@
 package com.santiifm.milou.di
 
-import com.santiifm.milou.ui.companion.CompanionPrefs
+import com.santiifm.milou.store.screen2.CompanionPrefs
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent

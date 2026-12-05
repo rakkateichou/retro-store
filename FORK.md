@@ -248,6 +248,13 @@ launcher entry yet, and the old screens are unchanged.
   the field, then the D-pad: A types, X deletes, Y is a space). Results are one per game: the name's prefix, then its
   words, then inside it, then the games of a console the query names, then genre and developer matches (once the media
   index is there). An empty query shows the consoles; A opens a console's games.
+- The bottom screen (`store/ui/bottom/`, `StoreBottom`): while the store is in front and the second-screen switch is
+  on, the same window as the old UI's companion (`store/screen2/`, moved from `ui/companion/` and given a content
+  lambda; it never takes the focus). It shows the game under the cursor (the turntable's place, size, versions,
+  languages, where it installs or is), the install panel on a game's page (the versions, a tap selects one; `+N other
+  files`; achievements; no screenshots or title screens, those are the top screen's), the keyboard on Search (its taps
+  type; the best result opens at once), the downloads strip on Downloads, and a console's panel on its page. Get and
+  Cancel there act after a 600 ms hold; a shorter touch says to keep holding.
 
 ### PS Vita (catalog only)
 

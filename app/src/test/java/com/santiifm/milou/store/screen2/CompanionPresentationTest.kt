@@ -1,6 +1,7 @@
-package com.santiifm.milou.ui.companion
+package com.santiifm.milou.store.screen2
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import android.hardware.display.DisplayManager
 import android.os.Looper
 import android.view.Display
@@ -10,11 +11,19 @@ import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import com.santiifm.milou.R
+import com.santiifm.milou.data.service.DownloadKey
+import com.santiifm.milou.ui.companion.CompanionActions
+import com.santiifm.milou.ui.companion.CompanionContent
+import com.santiifm.milou.ui.companion.CompanionUi
+import com.santiifm.milou.ui.companion.DetailsTab
+import com.santiifm.milou.ui.companion.GameAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -33,7 +42,6 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowWindowManagerImpl
-import com.santiifm.milou.data.service.DownloadKey
 
 /**
  * The companion's window: never focusable, the whole display, the activity's owners, its own saved-state key. On
@@ -72,6 +80,17 @@ class CompanionPresentationTest {
         assertEquals(LayoutParams.MATCH_PARENT, attrs.width)
         assertEquals(LayoutParams.MATCH_PARENT, attrs.height)
         assertEquals("no animations over Cocoon", 0, attrs.windowAnimations)
+    }
+
+    @Test
+    fun `the window has the colour it's given before anything draws, and the old UI's surface otherwise`() {
+        val store = CompanionPresentation(activity, display, backgroundArgb = android.graphics.Color.BLACK) {}
+        store.create()
+        assertEquals(android.graphics.Color.BLACK, (store.window!!.decorView.background as ColorDrawable).color)
+
+        val old = CompanionPresentation(activity, display) {}
+        old.create()
+        assertEquals(lightColorScheme().surface.toArgb(), (old.window!!.decorView.background as ColorDrawable).color)
     }
 
     @Test

@@ -1,5 +1,8 @@
 package com.santiifm.milou.ui.companion
 
+import com.santiifm.milou.store.screen2.CompanionHide
+import com.santiifm.milou.store.screen2.CompanionPrefs
+import com.santiifm.milou.store.screen2.CompanionSource
 import android.os.Environment
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -52,20 +55,6 @@ import javax.inject.Inject
 sealed interface CompanionRequest {
     data class OpenDetails(val id: Long) : CompanionRequest
     data object OpenDownloads : CompanionRequest
-}
-
-/** What [CompanionHost] needs to know to show the window. */
-interface CompanionSource {
-    /** The Settings switch. */
-    val enabled: StateFlow<Boolean>
-
-    /** The Hide button, until Milou r next comes to the front. */
-    val hidden: StateFlow<Boolean>
-
-    fun onForeground()
-
-    /** [recreating]: the activity stops for a configuration change, not because the user left. */
-    fun onBackground(recreating: Boolean)
 }
 
 enum class DetailsTab { VERSIONS, QUEUE }

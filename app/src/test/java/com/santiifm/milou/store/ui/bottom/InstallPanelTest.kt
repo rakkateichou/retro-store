@@ -1,0 +1,200 @@
+package com.santiifm.milou.store.ui.bottom
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import com.santiifm.milou.store.catalog.CatalogFixtures
+import com.santiifm.milou.store.catalog.VersionGrouper
+import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.Effect
+import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.StoreFixtures
+import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.StoreReducer
+import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.store.state.Tab
+import com.santiifm.milou.store.state.TapTarget
+import com.santiifm.milou.store.ui.theme.RetroStoreTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The bottom screen as the Thor's 538 x 468 dp display shows it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], qualifiers = "w538dp-h468dp-land")
+class InstallPanelTest {
+    @get:Rule
+    val rule = createComposeRule()
+
+    private val ff7 = StoreFixtures.game(StoreFixtures.PSX, "Final Fantasy VII", size = CatalogFixtures.FF7_USA_SIZE)
+    private val ff7Versions = VersionGrouper.group(CatalogFixtures.FF7.map { (n, s, src) -> CatalogFixtures.file(n, s, src) })
+    private val ct = StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger", versions = 2)
+    private val ctVersions = VersionGrouper.group(
+        listOf(
+            CatalogFixtures.file("Chrono Trigger (USA).sfc", 4_194_304, consoleId = StoreFixtures.SNES),
+            CatalogFixtures.file("Chrono Trigger (Japan).sfc", 3_145_728, consoleId = StoreFixtures.SNES),
+        ),
+    )
+
+    private val sent = mutableListOf<StoreInput>()
+    private var state by mutableStateOf(StoreState())
+
+    /** Shows [start] on the bottom screen; every input is recorded and reduced, as the activity's model does. */
+    private fun show(start: StoreState) {
+        state = start
+        rule.setContent {
+            RetroStoreTheme {
+                StoreBottomScreen(state) { input ->
+                    sent += input
+                    state = StoreReducer.reduce(state, input).state
+                }
+            }
+        }
+    }
+
+    private fun page(game: Game, versions: GameVersions): StoreState {
+        val s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(game))))
+        return StoreReducer.reduce(s, StoreInput.VersionsLoaded(game.key, versions, null)).state
+    }
+
+    @Test
+    fun `the install panel's model has no media`() {
+        val fields = InstallPanelModel::class.java.declaredFields.map { it.name.lowercase() }
+        for (banned in listOf("media", "screenshot", "titlescreen", "image", "video", "trailer")) {
+            assertTrue("the install panel has a $banned field: $fields", fields.none { banned in it })
+        }
+    }
+
+    @Test
+    fun `a game page shows its versions, the other files and hold-to-Get, and no media row`() {
+        show(page(ff7, ff7Versions))
+        rule.onNodeWithTag("bottom:install").assertIsDisplayed()
+        rule.onAllNodesWithTag("bottom:version").assertCountEquals(1)
+        rule.onNodeWithText("USA").assertIsDisplayed()
+        rule.onAllNodesWithText("1.38 GB").assertCountEquals(2) // the tile and Get
+        rule.onNodeWithText("+${ff7Versions.others.size} other files").assertIsDisplayed()
+        rule.onAllNodesWithText("Next").assertCountEquals(0) // one version: nothing for X to go to
+        rule.onNodeWithTag("bottom:hold").assertIsDisplayed() // within 468 dp
+        for (media in listOf("Screenshot", "Title screen", "Trailer")) {
+            rule.onAllNodesWithText(media, substring = true, ignoreCase = true).assertCountEquals(0)
+        }
+        rule.onAllNodesWithTag("bottom:media").assertCountEquals(0)
+        rule.onAllNodesWithTag("bottom:turntable").assertCountEquals(0)
+    }
+
+    @Test
+    fun `tapping a version selects it, and Get takes its size`() {
+        show(page(ct, ctVersions))
+        rule.onNodeWithText("Next").assertIsDisplayed()
+        rule.onAllNodesWithTag("bottom:version").assertCountEquals(2)
+        rule.onNodeWithText("Japan").performClick()
+        rule.waitForIdle()
+        assertEquals(StoreInput.Tap(TapTarget.Version(1)), sent.single())
+        assertEquals(1, (state.top as Page.GamePage).version)
+        val action = (BottomView.of(state) as BottomView.Install).panel.action as ActionState.Get
+        assertEquals(3_145_728L, action.size)
+    }
+
+    @Test
+    fun `with many versions, the selected one stays on the screen`() {
+        val regions = listOf("USA", "Europe", "Japan", "France", "Germany", "Spain", "Italy", "Korea")
+        val game = StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger", versions = regions.size)
+        val many = VersionGrouper.group(
+            regions.mapIndexed { i, r -> CatalogFixtures.file("Chrono Trigger ($r).sfc", 4_000_000L + i, consoleId = StoreFixtures.SNES) },
+        )
+        assertEquals(regions.size, many.versions.size)
+        show(page(game, many))
+        rule.onAllNodesWithTag("bottom:version").assertCountEquals(InstallPanelModel.SHOWN)
+        val last = many.versions.last().label
+        rule.onAllNodesWithText(last).assertCountEquals(0)
+        state = state.copy(stack = listOf((state.top as Page.GamePage).copy(version = regions.size - 1)))
+        rule.waitForIdle()
+        rule.onNodeWithText(last).assertIsDisplayed()
+        rule.onAllNodesWithText(many.versions.first().label).assertCountEquals(0)
+    }
+
+    @Test
+    fun `the keyboard types into Search`() {
+        show(StoreReducer.reduce(StoreFixtures.loaded(), StoreInput.Tap(TapTarget.Search)).state)
+        rule.onNodeWithTag("bottom:keyboard").assertIsDisplayed()
+        rule.onNodeWithTag("key:c").performClick()
+        rule.onNodeWithTag("key:h").performClick()
+        rule.onNodeWithTag("key:go").assertIsDisplayed() // the last row is on the screen
+        rule.waitForIdle()
+        assertEquals("ch", (state.top as Page.SearchPage).query)
+        rule.onNodeWithTag("key:bk").performClick()
+        rule.waitForIdle()
+        assertEquals("c", (state.top as Page.SearchPage).query)
+    }
+
+    @Test
+    fun `a hold gets the game, and a brush doesn't`() {
+        show(page(ff7, ff7Versions))
+        rule.mainClock.autoAdvance = false
+        val hold = rule.onNodeWithTag("bottom:hold")
+        hold.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(200)
+        hold.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(50)
+        assertTrue("a brush sent ${sent.toList()}", sent.none { it is StoreInput.Tap && it.target is TapTarget.Get })
+        rule.onNodeWithText("Keep holding").assertExists()
+
+        hold.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700)
+        hold.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(50)
+        assertEquals(listOf<StoreInput>(StoreInput.Tap(TapTarget.Get(StoreItem.OfGame(ff7).id))), sent.filter { it is StoreInput.Tap && it.target is TapTarget.Get })
+    }
+
+    @Test
+    fun `on Downloads, a hold cancels the download under the cursor`() {
+        val loco = GameDownload(
+            key = GameKey(StoreFixtures.PSP, "locoroco"), name = "LocoRoco (USA)", phase = DownloadPhase.DOWNLOADING,
+            progress = 0.25f, doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = 0, speed = 0f, files = emptyList(),
+        )
+        val s = StoreReducer.reduce(StoreFixtures.loaded(), StoreInput.DownloadsChanged(listOf(loco))).state
+        show(s.copy(tab = Tab.DOWNLOADS))
+        rule.onNodeWithTag("bottom:downloads").assertIsDisplayed()
+        rule.onNodeWithText("Hold to cancel").assertIsDisplayed()
+        rule.mainClock.autoAdvance = false
+        val hold = rule.onNodeWithTag("bottom:hold")
+        hold.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(700)
+        hold.performTouchInput { up() }
+        rule.mainClock.advanceTimeBy(50)
+        val id = StoreItem.idOf(loco.key)
+        assertEquals(listOf<StoreInput>(StoreInput.Tap(TapTarget.Cancel(id))), sent)
+        assertEquals(
+            listOf<Effect>(Effect.Cancel(loco.key)),
+            StoreReducer.reduce(s.copy(tab = Tab.DOWNLOADS), sent.single()).effects.filterIsInstance<Effect.Cancel>(),
+        )
+    }
+
+    @Test
+    fun `a shelf's game shows its details with the turntable's place`() {
+        show(StoreFixtures.loaded())
+        rule.onNodeWithTag("bottom:details").assertIsDisplayed()
+        rule.onNodeWithTag("bottom:turntable").assertIsDisplayed()
+        rule.onAllNodesWithText(StoreReducer.current(state)!!.parts.title).onFirst().assertExists()
+    }
+}

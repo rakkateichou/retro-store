@@ -38,7 +38,7 @@ import com.santiifm.milou.core.covers.LibretroThumbnails
 import com.santiifm.milou.store.meta.CoverColorCache
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.stage3d.kit.BackFacts
-import com.santiifm.milou.ui.companion.companionDisplayId
+import com.santiifm.milou.store.screen2.companionDisplayId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers

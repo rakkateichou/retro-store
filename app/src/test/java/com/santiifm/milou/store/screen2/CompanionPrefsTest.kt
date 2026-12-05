@@ -1,4 +1,4 @@
-package com.santiifm.milou.ui.companion
+package com.santiifm.milou.store.screen2
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -13,6 +13,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.store.input.ControllerMapper
+import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.state.Button
@@ -40,6 +41,9 @@ class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var covers: CoverRepository
 
+    @Inject
+    lateinit var screenPrefs: CompanionPrefs
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         StoreBars.attach(this)
@@ -57,6 +61,7 @@ class StoreActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
         }
+        StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, vm::dispatch)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

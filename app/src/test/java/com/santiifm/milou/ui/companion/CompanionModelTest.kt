@@ -1,5 +1,8 @@
 package com.santiifm.milou.ui.companion
 
+import com.santiifm.milou.store.screen2.CandidateDisplay
+import com.santiifm.milou.store.screen2.FLAG_TRUSTED
+import com.santiifm.milou.store.screen2.pickCompanionDisplay
 import android.view.Display
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus

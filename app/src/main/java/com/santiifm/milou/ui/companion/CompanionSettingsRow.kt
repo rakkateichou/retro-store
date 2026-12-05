@@ -1,5 +1,6 @@
 package com.santiifm.milou.ui.companion
 
+import com.santiifm.milou.store.screen2.hasCompanionDisplay
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer

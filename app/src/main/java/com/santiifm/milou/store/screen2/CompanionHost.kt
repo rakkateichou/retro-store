@@ -1,4 +1,4 @@
-package com.santiifm.milou.ui.companion
+package com.santiifm.milou.store.screen2
 
 import android.content.Context
 import android.hardware.display.DisplayManager
@@ -33,8 +33,9 @@ fun hasCompanionDisplay(context: Context): Boolean {
 }
 
 /**
- * Milou r: shows the companion on the second screen while the activity is in front, and takes it away when it
- * isn't. Glue between the activity's lifecycle, the displays and [CompanionSwitch], which decides.
+ * Milou r: shows a window on the second screen (the old UI's companion, the store's bottom screen) while the
+ * activity is in front, and takes it away when it isn't. Glue between the activity's lifecycle, the displays and
+ * [CompanionSwitch], which decides.
  *
  * - Start: shows it (the setting and Hide are read at once, so nothing flashes). Stop (Home, Recents, another app,
  *   sleep): dismisses it, and Cocoon's bottom screen is back. Finishing (Back out of the app): dismissed at pause,
@@ -116,10 +117,18 @@ class CompanionHost internal constructor(
     private fun target(): Int? = displays.companionDisplayId(ContextCompat.getDisplayOrDefault(activity).displayId)
 
     companion object {
-        /** Puts the companion of [vm] on the second screen for [activity]'s lifetime. Call in onCreate. */
-        fun attach(activity: ComponentActivity, vm: CompanionViewModel): CompanionHost =
-            install(activity, vm) { display, onSelfDismissed ->
-                PresentationWindow.open(activity, display, { CompanionScreen(vm) }, onSelfDismissed)
+        /**
+         * Puts [content] on the second screen for [activity]'s lifetime, while [source] wants it. Call in onCreate.
+         * [content] brings its own theme; [backgroundArgb] is the window's colour before it draws (no flash).
+         */
+        fun attach(
+            activity: ComponentActivity,
+            source: CompanionSource,
+            backgroundArgb: Int? = null,
+            content: @Composable () -> Unit,
+        ): CompanionHost =
+            install(activity, source) { display, onSelfDismissed ->
+                PresentationWindow.open(activity, display, content, onSelfDismissed, backgroundArgb)
             }
 
         internal fun install(
@@ -149,8 +158,9 @@ internal class PresentationWindow private constructor(
             display: Display,
             content: @Composable () -> Unit,
             onSelfDismissed: (CompanionWindow) -> Unit,
+            backgroundArgb: Int? = null,
         ): CompanionWindow? {
-            val window = PresentationWindow(CompanionPresentation(activity, display, content))
+            val window = PresentationWindow(CompanionPresentation(activity, display, backgroundArgb, content))
             // Delivered later, through the dialog's handler: also for our own dismiss(), which is left out.
             window.presentation.setOnDismissListener { if (!window.dismissedByUs) onSelfDismissed(window) }
             return try {

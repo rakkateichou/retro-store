@@ -1,0 +1,148 @@
+package com.santiifm.milou.store.ui.bottom
+
+import com.santiifm.milou.store.catalog.CatalogFixtures
+import com.santiifm.milou.store.catalog.VersionGrouper
+import com.santiifm.milou.store.model.DownloadPhase
+import com.santiifm.milou.store.model.GameDownload
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.Button
+import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.SearchZone
+import com.santiifm.milou.store.state.StoreFixtures
+import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.StoreReducer
+import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.store.state.Tab
+import com.santiifm.milou.store.state.TapTarget
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BottomViewTest {
+    private val ff7 = StoreFixtures.game(StoreFixtures.PSX, "Final Fantasy VII", size = CatalogFixtures.FF7_USA_SIZE)
+    private val ff7Versions = VersionGrouper.group(CatalogFixtures.FF7.map { (n, s, src) -> CatalogFixtures.file(n, s, src) })
+
+    private fun press(s: StoreState, vararg buttons: Button) = buttons.fold(s) { acc, b -> StoreReducer.reduce(acc, StoreInput.Press(b)).state }
+
+    @Test
+    fun `a game's page gives the install panel`() {
+        var s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ff7))))
+        s = StoreReducer.reduce(s, StoreInput.VersionsLoaded(ff7.key, ff7Versions, null)).state
+        val panel = (BottomView.of(s) as BottomView.Install).panel
+        assertEquals("Final Fantasy VII", panel.title)
+        assertEquals(listOf("USA"), panel.versions?.map { it.label })
+        assertEquals(ff7Versions.others.size, panel.others)
+        assertTrue("FF7 has files that aren't versions", panel.others > 0)
+        assertEquals(CatalogFixtures.FF7_USA_SIZE, (panel.action as ActionState.Get).size)
+    }
+
+    @Test
+    fun `the install panel waits for the versions, without making any up`() {
+        val s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ff7))))
+        assertNull((BottomView.of(s) as BottomView.Install).panel.versions)
+    }
+
+    @Test
+    fun `the install panel marks the version X selected`() {
+        val ct = StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger", versions = 2)
+        val two = VersionGrouper.group(
+            listOf(
+                CatalogFixtures.file("Chrono Trigger (USA).sfc", 4_194_304, consoleId = StoreFixtures.SNES),
+                CatalogFixtures.file("Chrono Trigger (Japan).sfc", 3_145_728, consoleId = StoreFixtures.SNES),
+            ),
+        )
+        var s = StoreState().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ct))))
+        s = StoreReducer.reduce(s, StoreInput.VersionsLoaded(ct.key, two, null)).state
+        fun selected(s: StoreState) = (BottomView.of(s) as BottomView.Install).panel.versions!!.indexOfFirst { it.selected }
+        assertEquals(0, selected(s))
+        s = press(s, Button.X)
+        assertEquals(1, selected(s))
+        assertEquals(3_145_728L, ((BottomView.of(s) as BottomView.Install).panel.action as ActionState.Get).size)
+    }
+
+    @Test
+    fun `the selected version's tile is always on the screen, in whole rows`() {
+        assertEquals(0..5, InstallPanelModel.shownVersions(8, 0))
+        assertEquals("the selected row in the middle", 2..7, InstallPanelModel.shownVersions(12, 4))
+        assertEquals("the last rows", 2..7, InstallPanelModel.shownVersions(8, 7))
+        assertEquals(2..6, InstallPanelModel.shownVersions(7, 6))
+        assertEquals(0..1, InstallPanelModel.shownVersions(2, 1))
+        for (count in 1..20) for (sel in 0 until count) {
+            val r = InstallPanelModel.shownVersions(count, sel)
+            assertTrue("$count/$sel: $r", sel in r && r.first % 2 == 0 && r.first >= 0 && r.last < count)
+            val rows = (count + 1) / 2
+            assertEquals("$count/$sel: $r, as many rows as fit", minOf(InstallPanelModel.SHOWN / 2, rows), (r.count() + 1) / 2)
+            assertTrue("$count/$sel: $r ends with a row", r.last == count - 1 || r.last % 2 == 1)
+        }
+    }
+
+    @Test
+    fun `a shelf gives the details of the game under the cursor`() {
+        var s = StoreFixtures.loaded()
+        s = press(s, Button.DOWN, Button.DOWN) // the PlayStation Portable shelf
+        val first = (BottomView.of(s) as BottomView.Details).details
+        assertEquals(StoreReducer.current(s), first.item)
+        assertEquals(StoreReducer.current(s)?.parts?.title, first.title)
+        s = press(s, Button.RIGHT)
+        val next = (BottomView.of(s) as BottomView.Details).details
+        assertEquals(StoreReducer.current(s), next.item)
+        assertTrue("the details follow the cursor", next.item != first.item)
+    }
+
+    @Test
+    fun `search gives the keyboard, with the controller's key while it types on them`() {
+        var s = StoreReducer.reduce(StoreFixtures.loaded(), StoreInput.Tap(TapTarget.Search)).state
+        var k = (BottomView.of(s) as BottomView.Keyboard).keyboard
+        assertEquals(StoreReducer.KEYS, k.keys)
+        assertNull("no key is the controller's while it's on the field", k.focus)
+        assertNull("nothing to open before a word is typed", k.topResult)
+        s = s.copy(stack = s.stack.dropLast(1) + (s.top as Page.SearchPage).copy(zone = SearchZone.KEYS, keyRow = 2, keyCol = 3))
+        k = (BottomView.of(s) as BottomView.Keyboard).keyboard
+        assertEquals(2 to 3, k.focus)
+        for (ch in "chrono") s = StoreReducer.reduce(s, StoreInput.Typed(ch)).state
+        val found = listOf(StoreItem.OfGame(StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger")), StoreItem.OfGame(StoreFixtures.game(StoreFixtures.SNES, "Chrono Cross")))
+        s = StoreReducer.reduce(s, StoreInput.SearchLoaded("chrono", found)).state
+        k = (BottomView.of(s) as BottomView.Keyboard).keyboard
+        assertEquals("chrono", k.query)
+        assertEquals("Chrono Trigger", k.topResult?.parts?.title)
+        assertEquals(2, k.resultCount)
+    }
+
+    @Test
+    fun `the Downloads tab gives the strip, the cursor's download first`() {
+        fun dl(title: String, phase: DownloadPhase, position: Int = 0) = GameDownload(
+            key = GameKey(StoreFixtures.PSP, title.lowercase()), name = "$title (USA)", phase = phase,
+            progress = 0.25f, doneBytes = 250_000_000L, totalBytes = 1_000_000_000L, position = position, speed = 0f,
+            files = emptyList(),
+        )
+        var s = StoreReducer.reduce(
+            StoreFixtures.loaded(),
+            StoreInput.DownloadsChanged(listOf(dl("LocoRoco", DownloadPhase.DOWNLOADING), dl("Daxter", DownloadPhase.QUEUED, 1))),
+        ).state
+        s = s.copy(tab = Tab.DOWNLOADS)
+        var strip = (BottomView.of(s) as BottomView.Downloads).strip
+        assertEquals("LocoRoco", strip.focused?.title)
+        assertEquals("25% · 250 MB of 1.00 GB", strip.focused?.line)
+        assertEquals(listOf("Daxter"), strip.others.map { it.title })
+        s = press(s, Button.DOWN)
+        strip = (BottomView.of(s) as BottomView.Downloads).strip
+        assertEquals("Daxter", strip.focused?.title)
+        assertEquals("#1 in line", strip.focused?.line)
+    }
+
+    @Test
+    fun `a console's page gives its panel, with the game under the cursor`() {
+        val games = listOf("Chrono Trigger", "EarthBound", "Super Metroid").map { StoreFixtures.game(StoreFixtures.SNES, it) }
+        var s = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES)))
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.SNES, 0, games, complete = true)).state
+        var c = (BottomView.of(s) as BottomView.Console).console
+        assertEquals(StoreFixtures.SNES, c.consoleId)
+        assertEquals("Chrono Trigger", c.game?.title)
+        s = s.copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES, cursor = 1)))
+        c = (BottomView.of(s) as BottomView.Console).console
+        assertEquals("EarthBound", c.game?.title)
+    }
+}
