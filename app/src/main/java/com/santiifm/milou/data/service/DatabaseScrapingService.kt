@@ -20,6 +20,8 @@ class DatabaseScrapingService @Inject constructor(
     private val downloadableFileDao: DownloadableFileDao,
     private val torrentScrapingService: TorrentScrapingService
 ) {
+    // Milou r: NoPayStation's PS Vita list (.tsv). A field, so upstream's constructor stays as it is.
+    @Inject lateinit var npsTsvScrapingService: NpsTsvScrapingService
 
     private suspend fun makeRequest(url: String): org.jsoup.nodes.Document {
         var lastException: Exception? = null
@@ -120,6 +122,8 @@ class DatabaseScrapingService @Inject constructor(
                     try {
                         val (files, tags) = if (urlEntry.url.startsWith("magnet:") || urlEntry.url.endsWith(".torrent")) {
                             torrentScrapingService.scrapeAndInsert(urlEntry, console)
+                        } else if (NpsTsvScrapingService.handles(urlEntry.url)) { // Milou r: PS Vita
+                            npsTsvScrapingService.scrapeAndInsert(urlEntry, console)
                         } else {
                             scrapeAndInsertToDatabase(urlEntry.url, console.id, urlEntry.contentType)
                         }

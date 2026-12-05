@@ -168,14 +168,15 @@ object NoPayStationTsvParser {
     /**
      * Gives titles that would share a file name (two title ids of one game in one region) their title id too:
      * downloads and the library tell files apart by name. A row with the same title id, region and name as an earlier
-     * one is a [NpsSkip.Reason.DUPLICATE].
+     * one is a [NpsSkip.Reason.DUPLICATE], and doesn't change the earlier one's name.
      */
     private fun named(rows: List<Pair<Int, NpsTitle>>, skipped: MutableList<NpsSkip>): NpsList {
-        val shared = rows.groupingBy { it.second.fileName.lowercase(Locale.ROOT) }.eachCount()
+        val titleIds = rows.groupBy({ it.second.fileName.lowercase(Locale.ROOT) }, { it.second.titleId })
+            .mapValues { (_, ids) -> ids.distinct().size }
         val taken = HashSet<String>()
         val titles = ArrayList<NpsTitle>(rows.size)
         for ((lineNo, title) in rows) {
-            val fileName = if (shared.getValue(title.fileName.lowercase(Locale.ROOT)) > 1) {
+            val fileName = if (titleIds.getValue(title.fileName.lowercase(Locale.ROOT)) > 1) {
                 "${title.name} (${title.region}) (${title.titleId}).pkg"
             } else title.fileName
             if (!taken.add(fileName.lowercase(Locale.ROOT))) {

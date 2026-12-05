@@ -207,6 +207,17 @@ class NoPayStationTsvParserTest {
     }
 
     @Test
+    fun `a row the list repeats is left out, and the first keeps its plain name`() {
+        val list = NoPayStationTsvParser.parse(
+            tsv(row("PCSE00045", "US", "Once"), row("PCSE00046", "US", "Other"), row("PCSE00045", "US", "Once", zrif = zrif(4))),
+        )
+
+        assertEquals(listOf("Once (USA).pkg", "Other (USA).pkg"), list.titles.map { it.fileName })
+        assertEquals(zrif(1), list.titles[0].zrif)
+        assertEquals(listOf(NpsSkip(4, "PCSE00045", Reason.DUPLICATE)), list.skipped)
+    }
+
+    @Test
     fun `a list without the needed columns is refused, naming the columns only`() {
         val text = tsv(row("PCSE00050", "US", "Game").take(4), columns = header.take(4))
         try {
