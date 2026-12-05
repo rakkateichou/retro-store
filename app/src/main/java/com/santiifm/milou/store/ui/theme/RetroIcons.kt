@@ -38,6 +38,7 @@ object RetroIcons {
     val folder = line("folder", "M3.5 7V18.5h17V8.5H11.5L9.5 6h-6z")
     val file = line("file", "M6.5 3.5h7l4 4v13h-11z", "M13.5 3.5v4h4")
     val lang = line("lang", "M4 6h9M8.5 4v2M6 6c.6 3.5 3 6.5 6 8M11 6c-.8 4-3.6 7.4-7 9", "M13 20l4-9 4 9M14.5 17h5")
+    val trash = line("trash", "M4 7h16M9.5 7V4.5h5V7", "M6.5 7l1 13h9l1-13", "M10 11v5.5M14 11v5.5")
 
     /** The store's mark: an amber tile with a cartridge. */
     val logo: ImageVector = ImageVector.Builder("logo", 24.dp, 24.dp, 24f, 24f).apply {

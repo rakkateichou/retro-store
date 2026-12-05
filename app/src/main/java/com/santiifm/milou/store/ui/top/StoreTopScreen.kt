@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.santiifm.milou.store.stage.Scenes
 import com.santiifm.milou.store.stage.Stage
+import com.santiifm.milou.store.state.RemoveCardModel
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.ui.theme.Retro
@@ -22,5 +23,6 @@ fun StoreTopScreen(state: StoreState, stage: Stage, dispatch: (StoreInput) -> Un
         state.gamePage?.let { page -> GamePageView(GamePageModel.of(state, page), scene.page, onTap) }
         Header(state, onTap) { SearchField(it.page, onTap, it.onTop) }
         SettingsModel.of(state)?.let { SettingsView(it, onTap) }
+        state.remove?.let { RemoveOverlay(remember(it) { RemoveCardModel.of(it) }, onTap) }
     }
 }

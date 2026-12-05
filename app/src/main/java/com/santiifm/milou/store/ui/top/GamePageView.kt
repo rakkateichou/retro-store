@@ -31,12 +31,14 @@ import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneObject
 import com.santiifm.milou.store.stage.SizeMode
+import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
 import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
+import com.santiifm.milou.store.ui.parts.RemoveButton
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 
@@ -104,10 +106,16 @@ fun GamePageView(m: GamePageModel, obj: SceneObject?, onTap: (TapTarget) -> Unit
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Box(
-                Modifier.testTag("page:action")
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
-            ) { ActionPill(m.action, ActionSize.PAGE, focused = true, glyph = true) }
+            // [✓ Installed] [Remove]: Remove is one press right, never where the cursor starts (#24).
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(
+                    Modifier.testTag("page:action")
+                        .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
+                ) { ActionPill(m.action, ActionSize.PAGE, focused = !m.onRemove, glyph = true) }
+                if (m.removable) {
+                    RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
+                }
+            }
             m.description?.let {
                 Spacer(Modifier.height(14.dp))
                 Text(it, style = Retro.body, maxLines = 6, overflow = TextOverflow.Ellipsis)

@@ -1,6 +1,9 @@
 package com.santiifm.milou.store.effects
 
 import android.util.Log
+import com.santiifm.milou.core.install.RemovalPlan
+import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.data.library.RemovalResult
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.ShelfKind
@@ -9,6 +12,9 @@ import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.SettingsEffect
+import com.santiifm.milou.store.state.RemoveEffect
+import com.santiifm.milou.store.state.RemoveInput
+import com.santiifm.milou.store.state.RemoveText
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
@@ -90,6 +96,8 @@ class StoreController(
             is Effect.Cancel -> cancel(effect.key)
             Effect.Leave -> Unit // the activity's
             is SettingsEffect -> Unit // the view model's settings controller (or the activity)
+            is RemoveEffect.Plan -> scope.launch { planned(effect.scope, changed = false) { backend.planRemoval(effect.scope) } }
+            is RemoveEffect.Remove -> scope.launch { remove(effect.scope, effect.plan) }
         }
     }
 
@@ -238,6 +246,38 @@ class StoreController(
     private fun cancel(key: GameKey) {
         val download = state().data.downloadOf(key) ?: return
         backend.cancel(download.files)
+    }
+
+    /** A removal's plan, with what the confirmation says of it; a plan that can't be made is a failure to show. */
+    private suspend fun planned(scope: RemovalScope, changed: Boolean, plan: suspend () -> RemovalPlan) {
+        val input = try {
+            val p = plan()
+            RemoveInput.Planned(scope, p, backend.removalSummary(p), changed)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "removal plan failed", e)
+            RemoveInput.Failed(scope, e.message ?: e.javaClass.simpleName)
+        }
+        dispatch(input)
+    }
+
+    /** The removal the owner confirmed; a changed library asks again with the new plan. */
+    private suspend fun remove(scope: RemovalScope, plan: RemovalPlan) {
+        val result = try {
+            backend.remove(plan)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "removal failed", e)
+            RemovalResult.Failed(e.message ?: e.javaClass.simpleName)
+        }
+        when (result) {
+            is RemovalResult.Removed -> dispatch(RemoveInput.Finished(scope))
+            is RemovalResult.Partial -> dispatch(RemoveInput.Finished(scope, RemoveText.partial(result.reason)))
+            is RemovalResult.Changed -> planned(scope, changed = true) { result.plan }
+            is RemovalResult.Failed -> dispatch(RemoveInput.Failed(scope, result.reason))
+        }
     }
 
     private suspend fun guard(what: String, block: suspend () -> Unit) {

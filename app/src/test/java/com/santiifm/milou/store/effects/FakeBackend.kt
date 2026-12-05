@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.core.install.RemovalPlan
+import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.data.library.RemovalResult
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.service.DownloadKey
 import com.santiifm.milou.store.model.Game
@@ -10,6 +13,8 @@ import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.store.state.RemoveFixtures
+import com.santiifm.milou.ui.screens.details.removalSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,4 +86,20 @@ class FakeBackend : StoreBackend {
     override fun cancel(files: List<DownloadKey>) {
         cancelled += files
     }
+
+    /** Removals: the scopes planned and the plans removed, and what planning and removing give. */
+    val planned = ArrayList<RemovalScope>()
+    val removed = ArrayList<RemovalPlan>()
+    var planOf: suspend (RemovalScope) -> RemovalPlan = { RemoveFixtures.plan(it) }
+    var removal: suspend (RemovalPlan) -> RemovalResult = { RemovalResult.Removed(it.bytes, it.present.size) }
+    var cocoon = false
+    override suspend fun planRemoval(scope: RemovalScope): RemovalPlan {
+        planned += scope
+        return planOf(scope)
+    }
+    override suspend fun remove(plan: RemovalPlan): RemovalResult {
+        removed += plan
+        return removal(plan)
+    }
+    override suspend fun removalSummary(plan: RemovalPlan) = removalSummary(plan, RemoveFixtures.ROOT, cocoon)
 }

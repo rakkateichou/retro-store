@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.core.install.RemovalPlan
+import com.santiifm.milou.core.install.RemovalScope
+import com.santiifm.milou.data.library.RemovalResult
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.dao.BrowseDao
 import com.santiifm.milou.data.model.DownloadItemModel
@@ -14,6 +17,7 @@ import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.ui.screens.details.RemovalSummary
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -79,6 +83,15 @@ interface StoreBackend {
     suspend fun start(fileIds: List<Long>)
 
     fun cancel(files: List<DownloadKey>)
+
+    /** What removing [scope] from the library would do (#24), for the owner to confirm. */
+    suspend fun planRemoval(scope: RemovalScope): RemovalPlan
+
+    /** Removes what the owner confirmed: [RemovalResult.Changed] when the library changed since [plan]. */
+    suspend fun remove(plan: RemovalPlan): RemovalResult
+
+    /** What the confirmation says of [plan]. */
+    suspend fun removalSummary(plan: RemovalPlan): RemovalSummary
 }
 
 @Singleton
@@ -91,6 +104,8 @@ class CatalogBackend @Inject constructor(
     private val installs: InstallFacts,
     /** Lazily: the catalog's side is used (and tested) without the downloads. */
     private val downloadService: dagger.Lazy<DownloadService>,
+    /** Lazily, as the downloads: the remover reaches the download service. */
+    private val removals: dagger.Lazy<StoreRemovals>,
 ) : StoreBackend {
     override suspend fun featured(): List<Game> {
         val curated = featuredList.keys
@@ -137,6 +152,12 @@ class CatalogBackend @Inject constructor(
     }
 
     override fun cancel(files: List<DownloadKey>) = files.forEach { downloadService.get().cancelDownload(it) }
+
+    override suspend fun planRemoval(scope: RemovalScope): RemovalPlan = removals.get().plan(scope)
+
+    override suspend fun remove(plan: RemovalPlan): RemovalResult = removals.get().remove(plan)
+
+    override suspend fun removalSummary(plan: RemovalPlan): RemovalSummary = removals.get().summary(plan)
 
     companion object {
         /** The curated sixteen ([FeaturedList]), then the most rated. */

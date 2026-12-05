@@ -1,6 +1,9 @@
 package com.santiifm.milou.store.effects
 
+import android.content.pm.PackageInfo
+import com.santiifm.milou.data.library.Cocoon
 import com.santiifm.milou.data.library.LibraryTestKit
+import com.santiifm.milou.data.library.RemovalResult
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
 import com.santiifm.milou.store.catalog.GameCatalog
@@ -12,6 +15,9 @@ import com.santiifm.milou.store.meta.GameMetaImportEntity
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.RemoveFlow
+import com.santiifm.milou.store.state.StoreData
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.channels.Channel
@@ -27,8 +33,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import java.io.File
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** [CatalogBackend] over an in-memory database and a library in a temporary folder, without the download service. */
@@ -55,6 +63,7 @@ class CatalogBackendTest {
             browseDao = db.browseDao(),
             installs = InstallFacts(db.libraryDao(), db.consoleDao(), kit.locator, kit.settings, kit.fs),
             downloadService = { error("the catalog's side needs no downloads") },
+            removals = { StoreRemovals(kit.remover, kit.locator, kit.app) },
         )
     }
 
@@ -164,6 +173,30 @@ class CatalogBackendTest {
             mapOf(PSP to "ROMs/my psp", SNES to "ROMs/snes", VITA to null, PACKS to kit.locator.fallbackDir(PACKS).invariantSeparatorsPath),
             folders,
         )
+    }
+
+    @Test
+    fun `Remove on a store game plans by its catalog title, says Cocoon's line once Cocoon is there, and removes it`() = runBlocking {
+        val name = "Legend of Heroes, The - Trails in the Sky (USA)"
+        val file = kit.catalog(PSP, "$name.zip")
+        kit.install(file, kit.zip("$name.zip", "Trails.iso" to 64))
+        StoreGamesBuilder(kit.db.storeGamesDao()).rebuildStale()
+        val game = backend.library().single()
+        assertEquals("The Legend of Heroes - Trails in the Sky", game.displayTitle)
+
+        val plan = backend.planRemoval(RemoveFlow.scopeOf(StoreData(), StoreItem.OfGame(game)))
+        assertEquals(listOf("psp/$name.iso"), kit.rels(plan.present.map { it.path }))
+        val summary = backend.removalSummary(plan)
+        assertEquals("1 file · 64 B", summary.goes)
+        assertEquals(listOf("ROMs/psp/$name.iso"), summary.paths)
+        assertEquals("Saves stay.", summary.kept.first())
+        assertFalse(Cocoon.REMOVAL_NOTE in summary.notes)
+        shadowOf(kit.app.packageManager).installPackage(PackageInfo().apply { packageName = Cocoon.PACKAGE })
+        assertTrue(Cocoon.REMOVAL_NOTE in backend.removalSummary(plan).notes)
+
+        assertTrue(backend.remove(plan) is RemovalResult.Removed)
+        assertFalse(File(kit.roms, "psp/$name.iso").exists())
+        assertFalse(backend.versions(game.key).default!!.inLibrary)
     }
 
     private fun key(consoleId: String, titleKey: String) = GameKey(consoleId, titleKey)

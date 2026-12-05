@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
  *
  * The controller flow is the mockup's (`dir-d.js`): L1/R1 cycle the tabs from anywhere, Y opens Search, B goes back one
  * step (and out of the store from its first screen), the D-pad moves along and between shelves, A opens a game and
- * gets it, X cycles a game's versions (shown on the bottom screen) and cancels a download.
+ * gets it, X cycles a game's versions (shown on the bottom screen) and cancels a download. Removals are [RemoveFlow]'s.
  */
 object StoreReducer {
     data class Result(val state: StoreState, val effects: List<Effect> = emptyList())
@@ -39,14 +39,18 @@ object StoreReducer {
     )
 
     fun reduce(state: StoreState, input: StoreInput): Result {
-        SettingsReducer.reduce(state, input)?.let { return it } // Start, the settings page while open, its data
+        // Start, the settings page while open, its data; not Start over a removal's confirmation, which takes every
+        // button and tap while it is open (its values still come in).
+        if (state.remove == null || input is SettingsInput) SettingsReducer.reduce(state, input)?.let { return it }
         val before = current(state)
         val result = when (input) {
-            is StoreInput.Press -> press(state, input)
+            // A removal's confirmation takes the buttons and taps while it is open.
+            is StoreInput.Press -> state.remove?.let { RemoveFlow.press(state, it, input.button) } ?: press(state, input)
             is StoreInput.Typed -> typed(state, input.ch)
-            is StoreInput.Tap -> tap(state, input.target)
+            is StoreInput.Tap -> if (state.remove != null && input.target !is RemoveTap) Result(state) else tap(state, input.target)
             is StoreInput.DataChanged -> Result(settle(Focus.settle(state, data(state, input))))
             is SettingsInput -> Result(state) // the settings reducer's, above
+            is RemoveInput -> RemoveFlow.reduce(state, input)
         }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
@@ -151,7 +155,7 @@ object StoreReducer {
         }
     }
 
-    /** Library and Downloads: rows with their own cursors; A opens, X cancels a download, B goes to the Store tab. */
+    /** Library and Downloads: rows with their own cursors; A opens, X removes or cancels a download, B goes to the Store tab. */
     private fun rowsButton(
         state: StoreState,
         rows: List<ShelfRow>,
@@ -170,7 +174,7 @@ object StoreReducer {
             Button.UP -> Result(if (r > 0) set(state, at(r - 1)) else state)
             Button.DOWN -> Result(if (r < rows.size - 1) set(state, at(r + 1)) else state)
             Button.A -> open(state, row.items.getOrNull(col))
-            Button.X -> if (state.tab == Tab.DOWNLOADS) cancel(state, row.items.getOrNull(col)) else open(state, row.items.getOrNull(col))
+            Button.X -> if (state.tab == Tab.DOWNLOADS) cancel(state, row.items.getOrNull(col)) else RemoveFlow.shelfX(state, row.items.getOrNull(col))
             else -> Result(state)
         }
     }
@@ -190,7 +194,7 @@ object StoreReducer {
         }
     }
 
-    private fun gameButton(state: StoreState, page: Page.GamePage, b: Button): Result = when (b) {
+    private fun gameButton(state: StoreState, page: Page.GamePage, b: Button): Result = RemoveFlow.pageButton(state, page, b) ?: when (b) {
         Button.B -> Result(pop(state))
         Button.A -> get(state, page.item, selectedVersion(state, page))
         Button.X -> {
@@ -388,6 +392,7 @@ object StoreReducer {
         }
         is TapTarget.Cancel -> cancel(state, find(state, t.id))
         is SettingsTap -> Result(state) // the settings reducer's
+        is RemoveTap -> RemoveFlow.tap(state, t)
     }
 
     /** The cursor onto a Library or Downloads row's item; [opens]: and its page over it. */
@@ -464,7 +469,7 @@ object StoreReducer {
                     val count = if (p.query.isBlank()) state.data.consoles.size else results(state, p).size
                     p.copy(cursor = p.cursor.coerceIn(0, (count - 1).coerceAtLeast(0)))
                 }
-                is Page.GamePage -> p
+                is Page.GamePage -> RemoveFlow.settle(state, p)
             }
         }
         return state.copy(stack = stack)

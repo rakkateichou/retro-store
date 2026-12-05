@@ -11,6 +11,7 @@ import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Actions
 import com.santiifm.milou.store.state.Focus
 import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.RemoveCardModel
 import com.santiifm.milou.store.state.SearchZone
 import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.StoreReducer
@@ -32,10 +33,13 @@ sealed interface BottomView {
     data class Console(val console: ConsolePanelModel) : BottomView
     /** The settings page's row under the cursor. */
     data class Settings(val settings: SettingsModel) : BottomView
+    /** A removal's confirmation (#24), over whatever the panel was. */
+    data class Remove(val card: RemoveCardModel) : BottomView
     data object Empty : BottomView
 
     companion object {
-        fun of(state: StoreState): BottomView = SettingsModel.of(state)?.let { Settings(it) } ?: when (val top = state.top) {
+        fun of(state: StoreState): BottomView = state.remove?.let { Remove(RemoveCardModel.of(it)) }
+            ?: SettingsModel.of(state)?.let { Settings(it) } ?: when (val top = state.top) {
             is Page.GamePage -> Install(InstallPanelModel.of(state, top))
             is Page.SearchPage -> Keyboard(KeyboardModel.of(state, top))
             is Page.ConsolePage -> Console(ConsolePanelModel.of(state, top))

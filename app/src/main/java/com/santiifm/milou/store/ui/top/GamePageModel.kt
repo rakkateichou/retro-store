@@ -8,6 +8,7 @@ import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Actions
 import com.santiifm.milou.store.state.Page
+import com.santiifm.milou.store.state.RemoveFlow
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 
@@ -27,6 +28,10 @@ data class GamePageModel(
     val achievements: Boolean,
     /** Get with the selected version's size, Installed, the download's progress or place in line. */
     val action: ActionState,
+    /** Remove right of the action: the library has some of the game (#24). */
+    val removable: Boolean,
+    /** The cursor is on Remove (else on the action). */
+    val onRemove: Boolean,
     val description: String?,
     /** Where B goes back to, by the page under this one: "Search", the console's short name, or the tab's name. */
     val back: String,
@@ -36,6 +41,7 @@ data class GamePageModel(
             val data = state.data
             val item = page.item
             val version = StoreReducer.selectedVersion(state, page)
+            val removable = RemoveFlow.offered(data, item)
             return GamePageModel(
                 item = item,
                 eyebrow = data.console(item.consoleId)?.name ?: ObjectFormat.displayName(item.consoleId),
@@ -44,6 +50,8 @@ data class GamePageModel(
                 meta = metaLine(data.metaOf(item.gameKey)),
                 achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, version),
+                removable = removable,
+                onRemove = page.onRemove && removable,
                 description = data.metaOf(item.gameKey).description?.takeIf { it.isNotBlank() },
                 back = when (val below = state.stack.getOrNull(state.stack.size - 2)) {
                     is Page.SearchPage -> "Search"

@@ -24,7 +24,7 @@ class CompanionWindowRulesTest {
     private val dirs = mapOf(
         "src/main/java/com/santiifm/milou/ui/companion" to 6,
         "src/main/java/com/santiifm/milou/store/screen2" to 6,
-        "src/main/java/com/santiifm/milou/store/ui/bottom" to 2,
+        "src/main/java/com/santiifm/milou/store/ui/bottom" to 3,
     )
 
     private fun code(file: File): String = file.readText()

@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.model.StoreSize
 import com.santiifm.milou.store.state.ActionState
+import com.santiifm.milou.store.state.RemoveFlow
+import com.santiifm.milou.store.state.RemoveOffer
+import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
@@ -49,6 +52,7 @@ import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
+import com.santiifm.milou.store.ui.parts.RemoveButton
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
@@ -68,12 +72,14 @@ import java.util.Locale
 fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     val view = remember(state) { BottomView.of(state) }
     val strip = remember(state, view) { BottomView.miniStrip(state, view) }
+    val remove = remember(state) { RemoveFlow.bottomOffer(state) }
     val tap = remember(dispatch) { { t: TapTarget -> dispatch(StoreInput.Tap(t)) } }
     Column(Modifier.fillMaxSize().background(Retro.bg).padding(16.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (view) {
-                is BottomView.Details -> DetailsPanel(view.details, tap)
-                is BottomView.Install -> InstallPanel(view.panel, tap)
+                is BottomView.Details -> DetailsPanel(view.details, tap, remove)
+                is BottomView.Install -> InstallPanel(view.panel, tap, remove)
+                is BottomView.Remove -> RemoveCard(view.card, tap)
                 is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
                 is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
                 is BottomView.Console -> ConsolePanel(view.console, tap)
@@ -117,7 +123,7 @@ private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
 // ---------- the game under the cursor ----------
 
 @Composable
-private fun DetailsPanel(d: DetailsModel, tap: (TapTarget) -> Unit) {
+private fun DetailsPanel(d: DetailsModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
     Row(Modifier.fillMaxSize().testTag("bottom:details"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
         // The turntable's place (the 3D stage fills it later): the box art meanwhile.
         Box(Modifier.size(212.dp, 234.dp).testTag("bottom:turntable"), contentAlignment = Alignment.BottomCenter) {
@@ -138,7 +144,7 @@ private fun DetailsPanel(d: DetailsModel, tap: (TapTarget) -> Unit) {
             if (d.languages.isNotEmpty()) FactRow(RetroIcons.lang, d.languages.joinToString(", "))
             (d.installedIn?.let { "Installed in $it" } ?: d.installsTo?.let { "Installs to $it" })?.let { FactRow(RetroIcons.folder, it) }
             Spacer(Modifier.height(10.dp))
-            HoldAction(d.item.id, d.action, tap)
+            ActionRow(d.item.id, d.action, tap, remove)
         }
     }
 }
@@ -154,7 +160,7 @@ private fun FactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 // ---------- a game's page: the install panel ----------
 
 @Composable
-private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit) {
+private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
     Column(Modifier.fillMaxSize().testTag("bottom:install")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.title, color = Retro.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -182,7 +188,7 @@ private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit) {
         (p.installedIn?.let { "Installed in $it" } ?: p.installsTo?.let { "Installs to $it" })?.let { FactRow(RetroIcons.folder, it) }
         if (p.achievements) FactRow(RetroIcons.trophy, "Achievements")
         Spacer(Modifier.weight(1f))
-        HoldAction(p.item.id, p.action, tap)
+        ActionRow(p.item.id, p.action, tap, remove)
     }
 }
 
@@ -368,6 +374,19 @@ private fun ConsolePanel(c: ConsolePanelModel, tap: (TapTarget) -> Unit) {
 }
 
 // ---------- hold-to-Get, hold-to-Cancel ----------
+
+/** The panel's action, with Remove beside it where the game can be removed from here (#24): [✓ Installed] [Remove]. */
+@Composable
+private fun ActionRow(id: String, action: ActionState, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
+    if (remove?.id != id) {
+        HoldAction(id, action, tap)
+        return
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.weight(1f)) { HoldAction(id, action, tap) }
+        RemoveButton(ActionSize.PANEL.height, focused = false, Modifier.testTag("bottom:remove-ask"), key = remove.key) { tap(RemoveTap.Ask(id)) }
+    }
+}
 
 /**
  * The action on the bottom screen: Get after a hold, Cancel after a hold while it downloads or waits, nothing for an

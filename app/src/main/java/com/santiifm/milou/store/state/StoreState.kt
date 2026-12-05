@@ -40,8 +40,11 @@ data class RowsFocus(val row: Int = 0, val rowKey: String? = null, val cols: Map
 
 /** A page over the tab (the stack of [StoreState.stack]). */
 sealed interface Page {
-    /** A game's page. [version] is the selected one of the game's versions (X cycles them). */
-    data class GamePage(val item: StoreItem, val version: Int = 0) : Page
+    /**
+     * A game's page. [version] is the selected one of the game's versions (X cycles them). [onRemove]: the cursor is on
+     * Remove, right of the action (#24).
+     */
+    data class GamePage(val item: StoreItem, val version: Int = 0, val onRemove: Boolean = false) : Page
 
     /** Search: the field on top, the keyboard on the bottom screen, the results as shelves. */
     data class SearchPage(
@@ -125,6 +128,8 @@ data class StoreState(
     val tabDir: Int = 0,
     /** The settings page (Start), over everything while it is open. */
     val settings: SettingsPage? = null,
+    /** A removal's confirmation, over everything on both screens (#24). */
+    val remove: RemoveAsk? = null,
 ) {
     val top: Page? get() = stack.lastOrNull()
 
