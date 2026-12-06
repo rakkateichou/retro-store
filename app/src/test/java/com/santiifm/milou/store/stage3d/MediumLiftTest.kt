@@ -37,11 +37,9 @@ class MediumLiftTest {
 
     @Test fun `a nudge of a degree or two barely lifts it`() {
         // The first touch turns it a little; it must not jump out of its seat (or toward the camera).
-        val most = 60f
         for (deg in listOf(0.5f, 1f, 2f)) {
             val need = 60f * sin(Math.toRadians(deg.toDouble())).toFloat() + 0.6f
             assertTrue("$deg°: ${disc.of(Orient.IDENTITY.turned(deg, 0f))}", disc.of(Orient.IDENTITY.turned(deg, 0f)) <= need * 1.1f)
-            assertTrue(MediumLift.pose(Orient.IDENTITY.turned(deg, 0f), 0f, 0f, 0f, 120f, 60f, 14f) < most * 0.06f)
         }
     }
 
@@ -75,16 +73,26 @@ class MediumLiftTest {
         }
     }
 
-    @Test fun `a whole object turned on its pose rises so no corner goes below where its foot was`() {
+    @Test fun `a turned whole object's shadow is gone wherever a corner comes down to it`() {
         val w = 120f; val h = 60f; val d = 14f
-        assertEquals(0f, MediumLift.pose(Orient.IDENTITY, 0f, 35f, 0f, w, h, d), 0f)
-        for (o in listOf(Orient.IDENTITY.turned(20f, 40f), Orient.IDENTITY.turned(3f, 2f), Orient.IDENTITY.turned(0f, 12f))) for (ry in listOf(0f, 90f, 200f)) {
-            val lift = MediumLift.pose(o, 0f, ry, 0f, w, h, d)
-            val m = o.applyTo(Mat4()).rotateY(ry)
-            for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) for (sz in listOf(-1f, 1f)) {
-                val y = m.apply(sx * w / 2, sy * h / 2, sz * d / 2)[1]
-                assertTrue("corner at ${y + lift} (ry $ry)", y + lift >= -h / 2 - 1e-3f)
-            }
+        // Lifted a little off the shelf, as an open cartridge on the page.
+        val above = h / 2 + 6f
+        assertEquals(1f, MediumLift.shadowLeft(Orient.IDENTITY, 0f, 344f, 0f, w, h, d, above), 0f)
+        // A nudge barely fades it.
+        assertTrue(MediumLift.shadowLeft(Orient.IDENTITY.turned(1f, 0f), -7f, 344f, 0f, w, h, d, above) > 0.8f)
+        fun lowest(m: Mat4): Float {
+            var y = Float.MAX_VALUE
+            for (sx in listOf(-1f, 1f)) for (sy in listOf(-1f, 1f)) for (sz in listOf(-1f, 1f)) y = minOf(y, m.apply(sx * w / 2, sy * h / 2, sz * d / 2)[1])
+            return y
+        }
+        // (A pose that already reaches the shadow unturned keeps it: there is nothing to fade from.)
+        for (ry in listOf(0f, 200f, 344f)) {
+            assertTrue("ry $ry clear at rest", lowest(Mat4().rotateX(7f).rotateY(ry)) > -above)
+        }
+        for (o in listOf(Orient.IDENTITY.turned(20f, 40f), Orient.IDENTITY.turned(3f, 2f), Orient.IDENTITY.turned(0f, 12f), Orient.IDENTITY.turned(90f, 0f), Orient.IDENTITY.turned(45f, 70f))) for (ry in listOf(0f, 200f, 344f)) {
+            val left = MediumLift.shadowLeft(o, -7f, ry, 0f, w, h, d, above)
+            if (lowest(o.applyTo(Mat4()).rotateX(7f).rotateY(ry)) <= -above + 1e-3f) assertEquals("ry $ry", 0f, left, 0f)
+            assertTrue(left in 0f..1f)
         }
     }
 }

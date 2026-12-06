@@ -100,4 +100,16 @@ class InspectTest {
         assertEquals(Orient.IDENTITY, tw.value(t0 + 500 * ms))
         assertFalse(tw.running(t0 + 500 * ms))
     }
+
+    @Test
+    fun `an inspected medium is far enough out of its case that a turn never has to lift it`() {
+        // The most a turn lifts a medium: half its diagonal (a medium no longer than INSPECT_DP shown), plus the margin.
+        for (f in KitFormats.CASES.filter { it.medium != MediumKind.NONE }) {
+            val r = rig(f)
+            r.set(ObjLook(ObjState.OPEN, inspect = true), t0)
+            val p = settled(r)
+            val room = p.mz - r.medRest()[2]
+            assertTrue("${f.key}: room $room", room > CaseRig.INSPECT_DP * 0.75f)
+        }
+    }
 }

@@ -5,6 +5,7 @@ import com.google.android.filament.Texture
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
 import com.santiifm.milou.store.stage3d.kit.KitShapes
 import com.santiifm.milou.store.stage3d.kit.ProgressRing
+import kotlin.math.max
 
 /**
  * A game as a case (d-kit.js `Obj` for keep and jewel cases): a keep or jewel case with its medium (a disc, the UMD,
@@ -114,6 +115,9 @@ class GameObject3d(
         MediumKind.CARD -> (format.card ?: CardKind.DS).let { MediumLift(it.w * geo.mpx / 2, it.h * geo.mpx / 2, geo.cardThickness(), round = false) }
         MediumKind.NONE -> null
     }
+
+    /** Where the medium's centre sits in its seat, toward the viewer (dp from the case's centre). */
+    private val seatZ = rig.medRest()[2]
     private val world = FloatArray(16)
     private var cardFace = 0
     private var cardEdge = 0
@@ -336,7 +340,9 @@ class GameObject3d(
         if (full) {
             if (medium != 0) {
                 val o = orientAt(frameTimeNanos)
-                val rise = (lift?.of(o) ?: 0f) * p.msc
+                // Only as much as the turn needs beyond the room it already has over its seat: out in front of the
+                // case (inspected on the bottom screen) that is none, so it only turns there.
+                val rise = max(0f, (lift?.of(o) ?: 0f) * p.msc - (p.mz - seatZ))
                 tm.setTransform(tm.getInstance(medium),
                     m.identity().translate(p.mx, -p.my, p.mz + rise).also { if (!o.identity) o.applyTo(it) }
                         .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)

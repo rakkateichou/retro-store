@@ -167,20 +167,21 @@ abstract class KitObject3d(
     /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first. */
     protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY) {
         m.identity().translate(p.tx, -p.ty, p.tz)
-        if (!o.identity) {
-            // Turned, it rises by as much as its lowest corner dips: it never goes into its stand or its shadow.
-            m.translate(0f, MediumLift.pose(o, p.rx, p.ry, p.rz, w, h, d), 0f)
-            o.applyTo(m)
-        }
+        // Turned, it stays where it is and only turns: its shadow fades where a corner would go into it ([placeShadow]).
+        if (!o.identity) o.applyTo(m)
         tm.setTransform(tm.getInstance(pose), m.rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
     }
 
-    /** The shadow stays on the shelf, under the object, toward the viewer as it lifts; it turns with the pose. */
-    protected fun placeShadow(p: RigPose) {
+    /**
+     * The shadow stays on the shelf, under the object, toward the viewer as it lifts; it turns with the pose. Turned
+     * by [o], it fades where the object's lowest corner comes down to it ([MediumLift.shadowLeft]).
+     */
+    protected fun placeShadow(p: RigPose, o: Orient = Orient.IDENTITY) {
         tm.setTransform(tm.getInstance(shadow),
             m.identity().translate(p.shift, -(h / 2 - 0.6f), p.tz + shadowDepth * 0.16f).rotateY(p.ry).rotateX(-90f)
                 .scale(p.shadowScale, p.shadowScale, 1f).m)
-        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity)
+        val left = MediumLift.shadowLeft(o, p.rx, p.ry, p.rz, w, h, d, above = -p.ty + h / 2 - 0.6f)
+        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity * left)
     }
 
     /**
