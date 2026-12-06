@@ -2,7 +2,6 @@ package com.santiifm.milou.store.input
 
 import android.view.KeyEvent
 import com.santiifm.milou.store.state.Button
-import com.santiifm.milou.ui.input.GamepadTextFieldKeys
 
 /**
  * Turns the activity's key events into the store's inputs (pure: the event's numbers in, a [Mapped] out, so it is

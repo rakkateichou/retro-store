@@ -136,8 +136,4 @@ class DatabaseScrapingService @Inject constructor(
             }
             Pair(totalFiles, totalTags)
         }
-
-    suspend fun clearAllData() = downloadableFileDao.clearAll()
-
-    suspend fun clearConsoleData(consoleId: String) = downloadableFileDao.deleteFilesByConsoleId(consoleId)
 }

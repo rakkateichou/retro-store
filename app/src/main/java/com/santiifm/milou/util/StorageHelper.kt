@@ -132,10 +132,4 @@ object StorageHelper {
     fun deleteFile(documentFile: DocumentFile?): Boolean {
         return documentFile?.delete() == true
     }
-
-    fun isValidUri(context: Context, uriString: String): Boolean {
-        if (uriString.isEmpty()) return false
-        val documentFile = getDocumentFile(context, uriString)
-        return documentFile != null && documentFile.exists() && documentFile.canWrite()
-    }
 }

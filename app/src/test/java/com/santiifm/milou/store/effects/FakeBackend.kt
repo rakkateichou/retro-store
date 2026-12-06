@@ -14,7 +14,7 @@ import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.state.RemoveFixtures
-import com.santiifm.milou.ui.screens.details.removalSummary
+import com.santiifm.milou.store.model.removalSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow

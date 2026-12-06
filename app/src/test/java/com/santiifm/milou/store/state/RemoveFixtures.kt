@@ -6,7 +6,7 @@ import com.santiifm.milou.core.install.KeptFile
 import com.santiifm.milou.core.install.PlannedFile
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
-import com.santiifm.milou.ui.screens.details.removalSummary
+import com.santiifm.milou.store.model.removalSummary
 
 /** Removal plans for the store's tests, as the remover would make them. */
 object RemoveFixtures {

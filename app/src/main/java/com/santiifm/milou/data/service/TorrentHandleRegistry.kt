@@ -89,11 +89,6 @@ class TorrentHandleRegistry @Inject constructor(
         return handles[optimizedMagnet]?.takeIf { it.isValid }
     }
 
-    fun getCachedInfo(magnet: String): TorrentInfo? {
-        val optimizedMagnet = if (magnet.startsWith("magnet:")) FileParsingUtils.optimizeMagnetUri(magnet) else magnet
-        return handles[optimizedMagnet]?.takeIf { it.isValid }?.torrentFile()
-    }
-
     fun releaseHandle(magnet: String) {
         val optimizedMagnet = if (magnet.startsWith("magnet:")) FileParsingUtils.optimizeMagnetUri(magnet) else magnet
         handles.remove(optimizedMagnet)?.let { handle ->

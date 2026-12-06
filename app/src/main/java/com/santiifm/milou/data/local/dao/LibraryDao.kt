@@ -160,7 +160,4 @@ interface LibraryDao {
 
     @Query("SELECT * FROM download_queue ORDER BY addedAt ASC")
     suspend fun allQueue(): List<QueueEntity>
-
-    @Query("DELETE FROM download_queue WHERE state = 'DONE'")
-    suspend fun clearFinishedQueue()
 }

@@ -6,7 +6,6 @@ import com.santiifm.milou.store.state.SettingsRow
 import com.santiifm.milou.store.state.SettingsSection
 import com.santiifm.milou.store.state.SettingsValues
 import com.santiifm.milou.store.state.StoreState
-import com.santiifm.milou.ui.screens.settings.vita3kRowState
 import java.io.File
 
 /** What a row's right side is. */

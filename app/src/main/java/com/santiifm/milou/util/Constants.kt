@@ -1,16 +1,6 @@
 package com.santiifm.milou.util
 
 object Constants {
-    const val ANIMATION_DURATION_MS = 2000
-    const val FLOAT_ANIMATION_OFFSET = 4f
-
-    const val DEFAULT_PADDING_DP = 16
-    const val BUTTON_SPACING_DP = 8
-    const val SECTION_SPACING_DP = 12
-
-    const val BUTTON_WIDTH_SMALL = 50
-    const val BUTTON_WIDTH_MEDIUM = 80
-
     const val DEFAULT_CONCURRENT_DOWNLOADS = 3
 
     const val CONNECTION_TIMEOUT_MS = 30000L
@@ -71,7 +61,6 @@ object Constants {
         // Regex patterns
         val LANGUAGE_CODE_PATTERN = Regex("^[A-Z]{2,3}$")
         val VERSION_PATTERN = Regex("^V\\d+(\\.\\d+)?$")
-        val FILE_EXTENSION_PATTERN = Regex("^\\.[A-Z0-9]+$")
 
         // All regions (regions + continents)
         val ALL_REGIONS = REGIONS + CONTINENTS

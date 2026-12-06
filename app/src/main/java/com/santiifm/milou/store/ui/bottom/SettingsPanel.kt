@@ -42,8 +42,6 @@ import com.santiifm.milou.store.ui.top.SettingRowModel
 import com.santiifm.milou.store.ui.top.SettingsModel
 import com.santiifm.milou.store.ui.top.Switch
 import com.santiifm.milou.store.ui.theme.Retro
-import com.santiifm.milou.ui.companion.holdFill
-import com.santiifm.milou.ui.companion.holdToConfirm
 
 /*
  * The settings page's bottom screen: the row under the cursor, large enough to set by touch (a switch, the volume's

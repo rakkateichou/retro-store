@@ -45,8 +45,4 @@ object ConsoleFormatter {
         
         return name
     }
-    
-    fun getConsoleDisplayName(consoleId: String): String {
-        return formatConsoleField(consoleId)
-    }
 }

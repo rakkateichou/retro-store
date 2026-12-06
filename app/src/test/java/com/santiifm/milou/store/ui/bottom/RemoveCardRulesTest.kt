@@ -20,6 +20,7 @@ import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.screen2.CompanionWindowRulesTest
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.Effect
 import com.santiifm.milou.store.state.Page
@@ -33,8 +34,6 @@ import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
-import com.santiifm.milou.ui.companion.CompanionWindowRulesTest
-import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

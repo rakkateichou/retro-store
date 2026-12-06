@@ -7,17 +7,6 @@ import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
 object FileParsingUtils {
-
-    fun toUserReadablePath(uriString: String): String {
-        if (uriString.isBlank()) return ""
-        return try {
-            val decodedPath = URLDecoder.decode(uriString, "UTF-8")
-            val pathSegment = decodedPath.substringAfterLast(":")
-            ".../$pathSegment"
-        } catch (_: Exception) {
-            uriString
-        }
-    }
     fun sanitizeFolderName(name: String): String {
         val sanitized = name.replace(Regex("[<>:\"/|?*]"), "")
         return sanitized.trim().replace(Regex("\\s{2,}"), " ")

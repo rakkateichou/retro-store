@@ -7,8 +7,8 @@ import com.santiifm.milou.data.library.Cocoon
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.RemovalResult
-import com.santiifm.milou.ui.screens.details.RemovalSummary
-import com.santiifm.milou.ui.screens.details.removalSummary
+import com.santiifm.milou.store.model.RemovalSummary
+import com.santiifm.milou.store.model.removalSummary
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,11 +33,6 @@ class StoreRemovals @Inject constructor(
 
     /** Asked each time: Cocoon may have come or gone since the last removal. */
     suspend fun summary(plan: RemovalPlan): RemovalSummary = withContext(Dispatchers.IO) {
-        removalSummary(plan, locator.root().absolutePath, Cocoon.isInstalled(context), VITA_GRANT_IN_STORE)
-    }
-
-    companion object {
-        /** The store's settings page (Start) has the grant on Vita3K's storage, in Access. */
-        const val VITA_GRANT_IN_STORE = "Settings (Start) > Access"
+        removalSummary(plan, locator.root().absolutePath, Cocoon.isInstalled(context))
     }
 }

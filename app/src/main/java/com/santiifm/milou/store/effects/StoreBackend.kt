@@ -18,7 +18,7 @@ import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.StoreConsole
-import com.santiifm.milou.ui.screens.details.RemovalSummary
+import com.santiifm.milou.store.model.RemovalSummary
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

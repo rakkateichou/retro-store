@@ -30,9 +30,6 @@ class MilouApplication : Application(), SingletonImageLoader.Factory {
     @Inject
     lateinit var libraryDao: LibraryDao
     
-    @Inject
-    lateinit var versionCheckerService: com.santiifm.milou.data.service.VersionCheckerService
-    
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     
     override fun onCreate() {
@@ -51,11 +48,6 @@ class MilouApplication : Application(), SingletonImageLoader.Factory {
             } catch (e: Exception) {
                 Log.e("MilouApplication", "Failed to load 7-Zip native library: ${e.message}")
             }
-        }
-
-        // Check for updates on app startup
-        applicationScope.launch {
-            versionCheckerService.checkForUpdates(this@MilouApplication)
         }
     }
 

@@ -36,7 +36,6 @@ import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
-import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule

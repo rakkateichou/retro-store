@@ -3,7 +3,7 @@ package com.santiifm.milou.data.library
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.core.psn.VitaDocIds
 import com.santiifm.milou.store.state.RemoveText
-import com.santiifm.milou.ui.screens.details.removalSummary
+import com.santiifm.milou.store.model.removalSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
@@ -98,7 +98,7 @@ class VitaRemovalTest {
         assertTrue(plan.appDataStays)
         assertTrue(
             removalSummary(plan, kit.roms.absolutePath, cocoon = false).notes
-                .contains("The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too."),
+                .contains("The game itself stays in Vita3K: allow Vita3K's storage in Settings (Start) > Access to remove it too."),
         )
 
         val result = runBlocking { remover.remove(plan) }

@@ -46,9 +46,6 @@ import com.santiifm.milou.store.ui.parts.RemoveRed
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 import com.santiifm.milou.store.ui.top.RemoveLineText
-import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
-import com.santiifm.milou.ui.companion.holdFill
-import com.santiifm.milou.ui.companion.holdToConfirm
 import kotlinx.coroutines.delay
 
 /**

@@ -62,9 +62,6 @@ import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.parts.RemoveButton
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
-import com.santiifm.milou.ui.companion.KEEP_HOLDING_MS
-import com.santiifm.milou.ui.companion.holdFill
-import com.santiifm.milou.ui.companion.holdToConfirm
 import kotlinx.coroutines.delay
 import java.util.Locale
 

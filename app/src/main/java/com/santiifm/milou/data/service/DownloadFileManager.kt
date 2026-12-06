@@ -27,19 +27,6 @@ class DownloadFileManager @Inject constructor(
     private val consoleRepository: ConsoleRepository
 ) {
 
-    fun createDownloadItem(file: DownloadableFileEntity): DownloadItemModel {
-        return DownloadItemModel(
-            name = file.name,
-            fileName = file.fileName,
-            downloadSpeed = 0f,
-            progress = 0f,
-            status = DownloadStatus.DOWNLOADING,
-            downloadedBytes = 0L,
-            fileSize = file.fileSize,
-            consoleId = file.consoleId
-        )
-    }
-
     fun createDocumentFile(
         file: DownloadableFileEntity,
         downloadDirectoryUri: String,

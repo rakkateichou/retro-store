@@ -19,15 +19,6 @@ interface ManufacturerDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertManufacturers(manufacturers: List<ManufacturerEntity>)
     
-    @Update
-    suspend fun updateManufacturer(manufacturer: ManufacturerEntity)
-    
-    @Delete
-    suspend fun deleteManufacturer(manufacturer: ManufacturerEntity)
-    
-    @Query("DELETE FROM manufacturers WHERE id = :id")
-    suspend fun deleteManufacturerById(id: String)
-    
     @Query("DELETE FROM manufacturers")
     suspend fun clearAll()
 }

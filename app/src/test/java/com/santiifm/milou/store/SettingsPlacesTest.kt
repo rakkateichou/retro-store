@@ -1,7 +1,7 @@
 package com.santiifm.milou.store
 
 import com.santiifm.milou.data.library.VitaInstaller
-import com.santiifm.milou.store.effects.StoreRemovals
+import com.santiifm.milou.store.model.VITA_GRANT_AT
 import com.santiifm.milou.store.state.SettingsSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -17,8 +17,8 @@ class SettingsPlacesTest {
 
     @Test
     fun `the PS Vita install's texts name the store's settings`() {
-        assertTrue(StoreRemovals.VITA_GRANT_IN_STORE.endsWith("> ${SettingsSection.ACCESS.title}"))
-        assertTrue(VitaInstaller.NEEDS_GRANT, VitaInstaller.NEEDS_GRANT.endsWith("in ${StoreRemovals.VITA_GRANT_IN_STORE}"))
+        assertTrue(VITA_GRANT_AT.endsWith("> ${SettingsSection.ACCESS.title}"))
+        assertTrue(VitaInstaller.NEEDS_GRANT, VitaInstaller.NEEDS_GRANT.endsWith("in ${VITA_GRANT_AT}"))
         assertTrue(
             VitaInstaller.NO_LICENCE,
             VitaInstaller.NO_LICENCE.endsWith("in Settings (Start) > ${SettingsSection.CATALOG.title}"),

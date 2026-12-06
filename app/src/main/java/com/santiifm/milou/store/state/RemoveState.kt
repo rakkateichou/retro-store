@@ -3,7 +3,7 @@ package com.santiifm.milou.store.state
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.store.model.StoreItem
-import com.santiifm.milou.ui.screens.details.RemovalSummary
+import com.santiifm.milou.store.model.RemovalSummary
 
 /*
  * Removing a game from the library (plan #24, research `removal` section 6). The confirmation is the store's state,
