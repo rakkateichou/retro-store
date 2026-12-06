@@ -97,7 +97,7 @@ class CoverRepository @Inject constructor(
             conn.connectTimeout = 20_000
             conn.readTimeout = 60_000
             conn.setRequestProperty("Accept", "application/vnd.github+json")
-            conn.setRequestProperty("User-Agent", "Milou-r")
+            conn.setRequestProperty("User-Agent", "Retro-Store")
             val code = conn.responseCode
             if (code != 200) throw IllegalStateException("HTTP $code for $url")
             return conn.inputStream.bufferedReader().use { it.readText() }

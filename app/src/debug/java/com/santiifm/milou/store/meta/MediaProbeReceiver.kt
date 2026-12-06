@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeout
  * logs what came of it (tag MediaProbe). Nothing in the app calls the media index before the store's pages do, so
  * this is how it is tried on the device:
  *
- *   adb shell "am broadcast -n com.santiifm.milou.dev/com.santiifm.milou.store.meta.MediaProbeReceiver
+ *   adb shell "am broadcast -n io.github.rakkateichou.retrostore.dev/com.santiifm.milou.store.meta.MediaProbeReceiver
  *     --es console playstation_portable --es title 'Ridge Racer'"
  *
  * `title` (optional) is a store game's title (`store_games.title`); its facts are logged, and its video is checked

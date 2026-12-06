@@ -23,7 +23,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTube
  * plays in the Thor's WebView (`com.android.webview` 109, never updated) from the app's origin, with the store's own
  * player settings ([VideoPlayerSetup]), before the store offers videos:
  *
- *   adb shell am start -n com.santiifm.milou.dev/com.santiifm.milou.store.media.VideoSpikeActivity [--es id <id>]
+ *   adb shell am start -n io.github.rakkateichou.retrostore.dev/com.santiifm.milou.store.media.VideoSpikeActivity [--es id <id>]
  *
  * It plays the two videos the research measured first (LocoRoco's and Patapon's trailers, both played in desktop
  * Edge), or the one given, full screen with sound, and logs the WebView, every player event and the time to the

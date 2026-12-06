@@ -1,6 +1,5 @@
-// Milou r: the fork's own build settings, applied by one line at the end of app/build.gradle.kts so the fork's hunks in
-// upstream's build file stay small (the release CI rebases the fork onto upstream in every run). New dependencies go
-// here with literal coordinates; gradle/libs.versions.toml is upstream's.
+// More of the app's build settings, applied by the last line of app/build.gradle.kts: the dev build, the native code,
+// the Room schemas, and the dependencies with literal coordinates.
 //
 // A script plugin doesn't see the Android or KSP plugin classes (they live in the build script's class loader), so
 // their extensions are configured through withGroovyBuilder.
@@ -16,7 +15,8 @@ extensions.getByName("android").withGroovyBuilder {
     "buildFeatures" { setProperty("resValues", true) } // off by default since AGP 9
     "buildTypes" {
         "getByName"("debug") {
-            // The dev build installs next to the release (com.santiifm.milou), with its own data and launcher entry.
+            // The dev build installs next to the release (io.github.rakkateichou.retrostore), with its own data and
+            // launcher entry.
             setProperty("applicationIdSuffix", ".dev")
             // Takes the place of strings.xml's app_name in debug builds only.
             "resValue"("string", "app_name", "$appName dev")
@@ -29,7 +29,7 @@ extensions.getByName("android").withGroovyBuilder {
             getProperty("assets").withGroovyBuilder { "srcDir"("schemas") }
         }
     }
-    // The fork's own JNI (app/src/main/cpp): libstore3d, which gives back the native windows of the 3D screens'
+    // The app's JNI (app/src/main/cpp): libstore3d, which gives back the native windows of the 3D screens'
     // SwapChains that Filament 1.75.1 keeps (store/stage3d/WindowSwapChain.kt). Pinned to an NDK that is installed, so
     // the build downloads none.
     setProperty("ndkVersion", "27.3.13750724")

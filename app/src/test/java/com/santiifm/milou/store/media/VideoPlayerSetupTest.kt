@@ -38,7 +38,7 @@ class VideoPlayerSetupTest {
     @Test
     fun `the player loads from the release's own origin, with YouTube's controls and nothing autoplaying`() {
         val options = JSONObject(VideoPlayerSetup.options(context).toString())
-        assertEquals("https://com.santiifm.milou", options.getString("origin"))
+        assertEquals("https://io.github.rakkateichou.retrostore", options.getString("origin"))
         assertEquals(1, options.getInt("controls"))
         assertEquals(0, options.getInt("rel"))
         assertEquals(3, options.getInt("iv_load_policy"))

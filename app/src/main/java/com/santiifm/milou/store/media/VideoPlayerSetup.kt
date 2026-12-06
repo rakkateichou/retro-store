@@ -17,10 +17,10 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFram
  */
 object VideoPlayerSetup {
     /**
-     * The release's own application id as an origin, also in the dev build (`com.santiifm.milou.dev`), so what is
-     * tried on the device is what the release sends.
+     * The release's own application id as an origin, also in the dev build (`io.github.rakkateichou.retrostore.dev`),
+     * so what is tried on the device is what the release sends.
      */
-    const val ORIGIN = "https://com.santiifm.milou"
+    const val ORIGIN = "https://io.github.rakkateichou.retrostore"
 
     fun options(context: Context): IFramePlayerOptions = IFramePlayerOptions.Builder(context)
         .controls(1)

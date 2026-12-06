@@ -13,10 +13,9 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * The switch release: the app is called "Retro Store", with the store's icon, and installs over the current release
- * (same package; the build files keep `com.santiifm.milou`). The launcher component stays `.MainActivity`, which
- * launchers and Cocoon keep for the app, and it is the store; the store's preview entry is gone. Unit tests run
- * against the debug build's merged manifest (`com.santiifm.milou.dev`, "Retro Store dev").
+ * The app is "Retro Store", `io.github.rakkateichou.retrostore`, with the store's icon. The launcher component is
+ * `.MainActivity` (the code's namespace stays `com.santiifm.milou`), and it is the store. Unit tests run against the
+ * debug build's merged manifest (`io.github.rakkateichou.retrostore.dev`, "Retro Store dev").
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -64,9 +63,19 @@ class ManifestTest {
     }
 
     @Test
-    fun `the release keeps the installed app's package`() {
+    fun `the app is its own package, not Milou's`() {
         val build = File("build.gradle.kts").readText()
-        assertTrue(build.contains("""applicationId = "com.santiifm.milou""""))
-        assertEquals("com.santiifm.milou.dev", context.packageName)
+        assertTrue(build.contains("""applicationId = "io.github.rakkateichou.retrostore""""))
+        assertTrue(build.contains("""namespace = "com.santiifm.milou""""))
+        assertEquals("io.github.rakkateichou.retrostore.dev", context.packageName)
+    }
+
+    /** versionName 1.0.N and versionCode N, N the release's number (CI's -PrBuild); a local build is 1.0.0, code 1. */
+    @Test
+    fun `the version is 1_0_N with code N`() {
+        @Suppress("DEPRECATION")
+        val info = pm.getPackageInfo(context.packageName, 0)
+        val n = Regex("""1\.0\.(\d+)""").matchEntire(info.versionName!!)!!.groupValues[1].toInt()
+        assertEquals(n.coerceAtLeast(1), info.versionCode)
     }
 }

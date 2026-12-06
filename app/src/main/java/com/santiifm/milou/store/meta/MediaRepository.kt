@@ -229,7 +229,7 @@ class MediaRepository internal constructor(
         private const val TAG = "MediaRepository"
 
         /** The `media-data` branch, where the weekly workflow publishes the platforms' files. */
-        const val BASE_URL = "https://raw.githubusercontent.com/rakkateichou/milou/media-data/"
+        const val BASE_URL = "https://raw.githubusercontent.com/rakkateichou/retro-store/media-data/"
 
         /** Under the app's files: the platforms' index files, and what is known of each. */
         const val DIR = "media-index"
@@ -245,6 +245,6 @@ class MediaRepository internal constructor(
 
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
-        private const val USER_AGENT = "Milou-r"
+        private const val USER_AGENT = "Retro-Store"
     }
 }

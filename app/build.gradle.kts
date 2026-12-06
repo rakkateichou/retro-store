@@ -7,13 +7,14 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
-// Milou r: the release signing key comes from keystore.properties (gitignored, written by CI from secrets).
+// The release signing key comes from keystore.properties (gitignored, written by CI from secrets).
 val keystoreProperties = Properties().also { props ->
     val f = rootProject.file("keystore.properties")
     if (f.exists()) f.inputStream().use { props.load(it) }
 }
-// CI passes -PrBuild=<release number>: versions like 1.0.5-r.3 (also the release tag, so Obtainium can compare them).
-val rBuild = (project.findProperty("rBuild") as String?)?.takeIf { it.isNotBlank() }
+// CI passes -PrBuild=<N>, the release's number (the count of releases with it): versionCode N, versionName 1.0.N,
+// which is also the release's tag, so Obtainium can compare them. Local builds are 1.0.0.
+val rBuild = (project.findProperty("rBuild") as String?)?.takeIf { it.isNotBlank() }?.toInt() ?: 0
 
 android {
     namespace = "com.santiifm.milou"
@@ -22,12 +23,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.santiifm.milou"
+        applicationId = "io.github.rakkateichou.retrostore"
         minSdk = 29
         targetSdk = 36
-        versionCode = 1000 + (rBuild?.toIntOrNull() ?: 0)
-        versionName = "1.0.5"
-        versionNameSuffix = if (rBuild == null) "-r" else "-r.$rBuild"
+        versionCode = rBuild.coerceAtLeast(1)
+        versionName = "1.0.$rBuild"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -73,7 +73,7 @@ android {
     buildFeatures {
         compose = true
     }
-    // Milou r: Compose UI tests under Robolectric need the merged manifest (ui-test-manifest's ComponentActivity).
+    // Compose UI tests under Robolectric need the merged manifest (ui-test-manifest's ComponentActivity).
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -138,5 +138,5 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
 
-// Milou r: the fork's own build settings live in milou-r.gradle.kts.
-apply(from = "milou-r.gradle.kts")
+// The dev build, native code, Room schemas and the dependencies with literal coordinates: app.gradle.kts.
+apply(from = "app.gradle.kts")

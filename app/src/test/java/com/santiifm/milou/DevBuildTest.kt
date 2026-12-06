@@ -11,8 +11,8 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * The debug build is a separate app, "Retro Store dev" (`com.santiifm.milou.dev`), that installs and runs next to the
- * owner's release (`com.santiifm.milou`) on the Thor. Unit tests run against the debug build's merged manifest, from
+ * The debug build is a separate app, "Retro Store dev" (`io.github.rakkateichou.retrostore.dev`), that installs and
+ * runs next to the owner's release (`io.github.rakkateichou.retrostore`) on the Thor. Unit tests run against the debug build's merged manifest, from
  * the module's directory.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -22,7 +22,7 @@ class DevBuildTest {
 
     @Test
     fun `the debug build is the dev app, named after the app`() {
-        assertEquals("com.santiifm.milou.dev", context.packageName)
+        assertEquals("io.github.rakkateichou.retrostore.dev", context.packageName)
         // "Retro Store dev" today. The debug build's own app_name is the dev label, so the app's name is read from the
         // source: renaming the app in strings.xml renames the dev app too.
         val strings = File("src/main/res/values/strings.xml").readText()
@@ -37,7 +37,7 @@ class DevBuildTest {
             PackageManager.GET_PROVIDERS or PackageManager.GET_PERMISSIONS,
         )
         val authorities = info.providers.orEmpty().flatMap { it.authority.split(';') }
-        assertTrue("the FileProvider at least", authorities.isNotEmpty())
+        assertTrue("androidx.startup's at least", authorities.isNotEmpty())
         val own = "${context.packageName}."
         authorities.forEach { assertTrue("authority $it", it.startsWith(own)) }
         info.permissions.orEmpty().forEach { assertTrue("permission ${it.name}", it.name.startsWith(own)) }

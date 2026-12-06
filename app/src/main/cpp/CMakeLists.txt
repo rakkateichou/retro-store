@@ -1,4 +1,4 @@
-# Milou r: the app's own native code, built by app/milou-r.gradle.kts. One library so far: libstore3d.so, the native
+# The app's own native code, built by app/app.gradle.kts. One library so far: libstore3d.so, the native
 # window references of Retro Store's 3D screens (store/stage3d/NativeWindows.kt).
 cmake_minimum_required(VERSION 3.22.1)
 project(milou_r C)

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Milou r: debug (dev) builds only. Merged over src/main/AndroidManifest.xml, which stays upstream's. -->
+<!-- Debug (dev) builds only. Merged over src/main/AndroidManifest.xml. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
         <!-- The 3D kit viewer (store/stage3d): no launcher entry, started with
-             adb shell am start -n com.santiifm.milou.dev/com.santiifm.milou.store.stage3d.KitViewerActivity -->
+             adb shell am start -n io.github.rakkateichou.retrostore.dev/com.santiifm.milou.store.stage3d.KitViewerActivity -->
         <activity
             android:name="com.santiifm.milou.store.stage3d.KitViewerActivity"
             android:configChanges="keyboard|keyboardHidden|navigation"
@@ -19,7 +19,7 @@
 
         <!-- The WebView spike (store/media): plays two YouTube videos with the store's player settings and logs what
              happens (tag VideoSpike). Started with
-             adb shell am start -n com.santiifm.milou.dev/com.santiifm.milou.store.media.VideoSpikeActivity -->
+             adb shell am start -n io.github.rakkateichou.retrostore.dev/com.santiifm.milou.store.media.VideoSpikeActivity -->
         <activity
             android:name="com.santiifm.milou.store.media.VideoSpikeActivity"
             android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
