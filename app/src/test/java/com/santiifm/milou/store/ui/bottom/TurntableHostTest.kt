@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
@@ -161,6 +162,27 @@ class TurntableHostTest {
         press(Button.B)
         rule.onNodeWithTag("bottom:turntable-3d").assertIsDisplayed()
         assertEquals(2, made.size)
+    }
+
+    @Test
+    fun `a console's page stands the game under the cursor on the turntable, which Select turns and zooms`() {
+        val games = listOf("Chrono Trigger", "EarthBound").map { StoreFixtures.game(StoreFixtures.SNES, it) }
+        val page = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES)))
+        show(StoreReducer.reduce(page, StoreInput.ConsoleLoaded(StoreFixtures.SNES, 0, games, complete = true)).state)
+        rule.onNodeWithTag("bottom:console").assertIsDisplayed()
+        val id = Turntable.item(state)!!.id
+        assertEquals(StoreItem.OfGame(games[0]).id, id)
+        assertEquals(id to 0f, made.single().shown.last())
+        var b = boundsDp()
+        assertEquals("in the details' place", TURNTABLE_X, b[0], 0.5f)
+        assertEquals(TURNTABLE_Y, b[1], 0.5f)
+        assertEquals(TurntableZoom.W, b[2] - b[0], 0.5f)
+
+        press(Button.SELECT)
+        assertEquals(id to 90f, made.single().shown.last())
+        b = boundsDp()
+        assertEquals(TurntableZoom.W * TurntableZoom.SIDE, b[2] - b[0], 0.5f)
+        assertEquals(538f / 2, (b[0] + b[2]) / 2, 0.5f)
     }
 
     @Test

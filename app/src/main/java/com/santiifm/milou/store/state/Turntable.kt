@@ -11,16 +11,20 @@ data class TurnState(val degrees: Float = 0f, val dragging: Boolean = false)
 
 /**
  * The bottom screen's turntable (dir-d.js `syncTT`): the game under the cursor stands on it while no page is over the
- * tab (a page has its own panel; Downloads has the strip). Select turns it a quarter, a drag turns it as far as the
- * finger goes ([StoreInput.Turn]), and a game that comes onto it faces front.
+ * tab, and on a console's page (a game's page has its install panel, Search its keyboard; Downloads has the strip).
+ * Select turns it a quarter, a drag turns it as far as the finger goes ([StoreInput.Turn]), and a game that comes onto
+ * it faces front.
  */
 object Turntable {
     /** Select: a quarter turn. */
     const val SELECT_TURN = 90f
 
     /** The game on the turntable, null when there is none. */
-    fun item(state: StoreState): StoreItem? =
-        if (state.top == null && state.tab != Tab.DOWNLOADS) StoreReducer.current(state) else null
+    fun item(state: StoreState): StoreItem? = when (state.top) {
+        null -> if (state.tab != Tab.DOWNLOADS) StoreReducer.current(state) else null
+        is Page.ConsolePage -> StoreReducer.current(state)
+        else -> null
+    }
 
     /** Select turns the game on the turntable a quarter; null when there is none (Select does nothing then). */
     fun select(state: StoreState): StoreState? {

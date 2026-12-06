@@ -1,9 +1,16 @@
 package com.santiifm.milou.store.ui.top
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertCountEquals
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.StoreFixtures
 import com.santiifm.milou.store.state.StoreState
@@ -37,5 +44,18 @@ class GamePageViewTest {
             RetroStoreTheme { GamePageView(GamePageModel.of(state, state.gamePage!!), null, {}, showObject = false) }
         }
         rule.onAllNodesWithTag("page:object", useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    @Test
+    fun `Get shows A only while A gets it, not with the cursor on Remove beside it`() {
+        val get = GamePageModel.of(state, state.gamePage!!).copy(action = ActionState.Get(1_000L), removable = true)
+        var m by mutableStateOf(get.copy(onRemove = true))
+        rule.setContent { RetroStoreTheme { GamePageView(m, null, {}, showObject = false) } }
+        val glyph = hasText("A") and hasAnyAncestor(hasTestTag("page:action"))
+        rule.onAllNodes(glyph, useUnmergedTree = true).assertCountEquals(0)
+
+        m = get.copy(onRemove = false)
+        rule.waitForIdle()
+        rule.onAllNodes(glyph, useUnmergedTree = true).assertCountEquals(1)
     }
 }

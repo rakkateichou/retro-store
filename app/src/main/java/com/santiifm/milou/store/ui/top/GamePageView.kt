@@ -125,7 +125,7 @@ fun GamePageView(
                 Box(
                     Modifier.testTag("page:action")
                         .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
-                ) { ActionPill(m.action, ActionSize.PAGE, focused = m.actionFocused && !m.onRemove, glyph = m.actionFocused) }
+                ) { ActionPill(m.action, ActionSize.PAGE, focused = m.actionFocused && !m.onRemove, glyph = m.actionFocused && !m.onRemove) }
                 if (m.removable) {
                     RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
                 }

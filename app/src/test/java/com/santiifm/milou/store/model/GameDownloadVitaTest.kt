@@ -57,6 +57,7 @@ class GameDownloadVitaTest {
 
         val installing = Actions.of(data(VitaInstaller.INSTALLING), rush)
         assertTrue(installing is ActionState.Progress && installing.installing)
+        assertFalse("no hold-to-cancel: nothing of the app's runs for it", (installing as ActionState.Progress).cancellable)
         assertFalse("no Remove while it installs: there is nothing of it yet", RemoveFlow.offered(data(VitaInstaller.INSTALLING), rush))
 
         // A Get moves a stuck install on (the installer's shortcut): nothing is downloaded again.

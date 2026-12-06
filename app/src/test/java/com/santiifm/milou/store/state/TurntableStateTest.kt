@@ -38,6 +38,29 @@ class TurntableStateTest {
     }
 
     @Test
+    fun `on a console's page the game under the cursor is on the turntable, and Select turns it`() {
+        val games = listOf("Chrono Trigger", "EarthBound").map { StoreFixtures.game(StoreFixtures.SNES, it) }
+        var s = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES)))
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.SNES, 0, games, complete = true)).state
+        assertEquals(StoreItem.OfGame(games[0]).id, Turntable.item(s)?.id)
+        val before = s
+        s = press(s, Button.SELECT)
+        assertEquals(TurnState(90f), s.turn)
+        assertEquals("Select is the turntable's only", before.stack, s.stack)
+        s = turn(s, StoreItem.OfGame(games[0]).id, 270f)
+        assertEquals(TurnState(270f), s.turn)
+
+        // The next game faces front; its page has none.
+        s = press(s, Button.RIGHT)
+        assertEquals(StoreItem.OfGame(games[1]).id, Turntable.item(s)?.id)
+        assertEquals(TurnState(), s.turn)
+        val page = press(s, Button.A)
+        assertEquals(StoreItem.OfGame(games[1]).id, (page.top as Page.GamePage).item.id)
+        assertNull(Turntable.item(page))
+        assertEquals(TurnState(), press(page, Button.SELECT).turn)
+    }
+
+    @Test
     fun `a drag's start and settled turn are kept for the game on the turntable only`() {
         var s = StoreFixtures.loaded()
         val id = Turntable.item(s)!!.id

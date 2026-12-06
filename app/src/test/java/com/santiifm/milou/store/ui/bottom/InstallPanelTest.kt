@@ -244,6 +244,24 @@ class InstallPanelTest {
     }
 
     @Test
+    fun `a game on its way into Vita3K has no hold-to-Cancel, as nothing of the app's runs for it`() {
+        fun installing(inVita3k: Boolean) = GameDownload(
+            key = ff7.key, name = "Final Fantasy VII (USA)", phase = DownloadPhase.INSTALLING, progress = 1f, doneBytes = 1_000L,
+            totalBytes = 1_000L, position = 0, speed = 0f, files = emptyList(), inVita3k = inVita3k,
+        )
+        show(StoreReducer.reduce(page(ff7, ff7Versions), StoreInput.DownloadsChanged(listOf(installing(inVita3k = true)))).state)
+        rule.onNodeWithTag("bottom:install").assertIsDisplayed()
+        rule.onAllNodesWithTag("bottom:hold").assertCountEquals(0)
+        rule.onAllNodesWithText("Hold to cancel").assertCountEquals(0)
+
+        // The app's own install of a game is cancelled with a hold.
+        state = StoreReducer.reduce(state, StoreInput.DownloadsChanged(listOf(installing(inVita3k = false)))).state
+        rule.waitForIdle()
+        rule.onNodeWithTag("bottom:hold").assertIsDisplayed()
+        rule.onNodeWithText("Hold to cancel").assertExists()
+    }
+
+    @Test
     fun `with many downloads, the strip keeps their order and fits the screen, the cursor's row and hold-to-Cancel on it`() {
         val titles = listOf("LocoRoco", "Patapon", "Daxter", "Lumines", "WipEout Pure", "Echochrome", "Jeanne", "Ridge Racer")
         val list = titles.mapIndexed { i, t ->

@@ -15,7 +15,14 @@ sealed interface ActionState {
     data object Installed : ActionState
     /** The library has some of the game, and until its versions load it isn't known whether all of it: no flip. */
     data object Checking : ActionState
-    data class Progress(val progress: Float, val done: Long, val total: Long, val installing: Boolean) : ActionState
+    /** [cancellable]: Cancel stops it; not a PS Vita game on its way into Vita3K, nothing of the app's runs for it. */
+    data class Progress(
+        val progress: Float,
+        val done: Long,
+        val total: Long,
+        val installing: Boolean,
+        val cancellable: Boolean = true,
+    ) : ActionState
     data class Queued(val position: Int) : ActionState
 }
 
@@ -29,7 +36,7 @@ object Actions {
         val dl = data.downloadOf(item.gameKey)
         when (dl?.phase) {
             DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING ->
-                return ActionState.Progress(dl.progress, dl.doneBytes, dl.totalBytes, dl.phase == DownloadPhase.INSTALLING)
+                return ActionState.Progress(dl.progress, dl.doneBytes, dl.totalBytes, dl.phase == DownloadPhase.INSTALLING, dl.open)
             DownloadPhase.QUEUED -> return ActionState.Queued(dl.position)
             else -> Unit
         }

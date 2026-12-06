@@ -81,7 +81,8 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     val remove = remember(state) { RemoveFlow.bottomOffer(state) }
     val tap = remember(dispatch) { { t: TapTarget -> dispatch(StoreInput.Tap(t)) } }
     // The turntable resting on a side or the back: it comes forward, the rest dims behind it.
-    val zoomed = view is BottomView.Details && TurntableZoom.of(state.turn, TURNTABLE_X, TURNTABLE_Y).zoomed
+    val turntable = view is BottomView.Details || view is BottomView.Console
+    val zoomed = turntable && TurntableZoom.of(state.turn, TURNTABLE_X, TURNTABLE_Y).zoomed
     val dim by animateFloatAsState(if (zoomed) TurntableZoom.DIM else 1f, tween(TurntableZoom.DIM_MS), label = "details dim")
     Column(Modifier.fillMaxSize().background(Retro.bg).padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -94,7 +95,10 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                 is BottomView.Remove -> RemoveCard(view.card, tap)
                 is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
                 is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-                is BottomView.Console -> ConsolePanel(view.console, tap)
+                is BottomView.Console -> ConsolePanel(view.console, { dim }, tap) { g ->
+                    val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
+                    TurntableHost(game, g.item, state.turn, dispatch)
+                }
                 is BottomView.Settings -> SettingsPanel(view.settings, tap)
                 is BottomView.Viewer -> ViewerControls(view.controls, dispatch)
                 BottomView.Empty -> Unit
@@ -102,7 +106,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
         }
         strip?.let {
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.graphicsLayer { alpha = if (view is BottomView.Details) dim else 1f }) {
+            Box(Modifier.graphicsLayer { alpha = if (turntable) dim else 1f }) {
                 MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
             }
         }
@@ -370,24 +374,23 @@ private fun StripRow(item: StripItem, focused: Boolean, onTap: () -> Unit) {
 
 // ---------- a console's page ----------
 
+/** The console, and the game under the cursor on the turntable (in the details' place: a turn zooms it the same). */
 @Composable
-private fun ConsolePanel(c: ConsolePanelModel, tap: (TapTarget) -> Unit) {
-    Column(Modifier.fillMaxSize().testTag("bottom:console")) {
-        Text(c.name.uppercase(), style = Retro.eyebrow)
-        Text("${c.count} games", color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        (c.game?.installsTo ?: c.folder)?.let { FactRow(RetroIcons.folder, "Installs to $it") }
-        Spacer(Modifier.height(16.dp))
-        c.game?.let { g ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                CoverArt(g.item, Modifier.size(96.dp, 128.dp))
-                Column {
-                    Text(g.title, color = Retro.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    g.subtitle?.let { Text(it, color = Retro.text2, fontSize = 14.sp, maxLines = 1) }
-                    Text(g.facts.joinToString(" · "), style = Retro.small)
-                }
+private fun ConsolePanel(c: ConsolePanelModel, dim: () -> Float, tap: (TapTarget) -> Unit, turntable: @Composable (DetailsModel) -> Unit) {
+    Row(Modifier.fillMaxSize().testTag("bottom:console"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        c.game?.let { g -> Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).zIndex(1f).testTag("bottom:turntable")) { turntable(g) } }
+        Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
+            Text(c.name.uppercase(), style = Retro.eyebrow)
+            Text("${c.count} games", color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            (c.game?.installsTo ?: c.folder)?.let { FactRow(RetroIcons.folder, "Installs to $it") }
+            c.game?.let { g ->
+                Spacer(Modifier.height(16.dp))
+                Text(g.title, color = Retro.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                g.subtitle?.let { Text(it, color = Retro.text2, fontSize = 14.sp, maxLines = 1) }
+                Text(g.facts.joinToString(" · "), style = Retro.small)
+                Spacer(Modifier.weight(1f))
+                HoldAction(g.item.id, g.action, tap)
             }
-            Spacer(Modifier.weight(1f))
-            HoldAction(g.item.id, g.action, tap)
         }
     }
 }
@@ -409,7 +412,7 @@ private fun ActionRow(id: String, action: ActionState, tap: (TapTarget) -> Unit,
 
 /**
  * The action on the bottom screen: Get after a hold, Cancel after a hold while it downloads or waits, nothing for an
- * installed game. A brush (shorter than the hold) does nothing and says to keep holding, for [KEEP_HOLDING_MS]. The
+ * installed game or one Vita3K installs. A brush (shorter than the hold) does nothing and says to keep holding, for [KEEP_HOLDING_MS]. The
  * panel stays while the pad moves to another game: a new game or action under it starts afresh (no press, fill or
  * "Keep holding" carried over), and a hold under way when it changes is dropped (holdToConfirm's doc).
  */
@@ -417,7 +420,8 @@ private fun ActionRow(id: String, action: ActionState, tap: (TapTarget) -> Unit,
 private fun HoldAction(id: String, action: ActionState, tap: (TapTarget) -> Unit, cancelLabel: String? = null) {
     val target = when (action) {
         is ActionState.Get -> TapTarget.Get(id)
-        is ActionState.Progress, is ActionState.Queued -> TapTarget.Cancel(id)
+        is ActionState.Progress -> if (action.cancellable) TapTarget.Cancel(id) else null
+        is ActionState.Queued -> TapTarget.Cancel(id)
         ActionState.Installed, ActionState.Checking -> null
     }
     if (target == null) {
