@@ -2,6 +2,7 @@ package com.santiifm.milou.store
 
 import androidx.lifecycle.ViewModelProvider
 import com.santiifm.milou.AppGraphApplication
+import com.santiifm.milou.MainActivity
 import com.santiifm.milou.store.effects.AppSettings
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.state.Button
@@ -34,14 +35,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], application = AppGraphApplication::class)
 class StoreSettingsWiringTest {
-    private lateinit var controller: ActivityController<StoreActivity>
+    private lateinit var controller: ActivityController<MainActivity>
     private lateinit var vm: StoreViewModel
 
     @Before
     fun setUp() {
         // The start-up work's steps go to the main dispatcher: queued there and never run.
         Dispatchers.setMain(StandardTestDispatcher())
-        controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        controller = Robolectric.buildActivity(MainActivity::class.java).create()
         vm = ViewModelProvider(controller.get())[StoreViewModel::class.java]
     }
 

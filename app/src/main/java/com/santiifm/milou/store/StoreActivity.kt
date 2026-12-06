@@ -12,7 +12,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.santiifm.milou.data.library.CoverRepository
+import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.store.audio.StoreMusicHost
+import com.santiifm.milou.store.boot.FrontScan
 import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
 import com.santiifm.milou.store.media.MusicDuck
@@ -32,14 +34,14 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Retro Store (preview): the store on the top screen. Exported without a launcher entry; it opens from the old
- * Library settings' "Retro Store preview" row, or with `adb shell am start -n com.santiifm.milou/.store.StoreActivity`.
+ * Retro Store: the store on the top screen. The app's launcher activity, [com.santiifm.milou.MainActivity], is this
+ * activity: the launcher component (and Cocoon's entry for it) stays `.MainActivity`.
  *
  * Every controller key is taken here, before the views see it ([ControllerMapper]): the cursor is the store's state,
  * not Compose's focus, so touching either screen never changes what the controller drives.
  */
 @AndroidEntryPoint
-class StoreActivity : ComponentActivity() {
+abstract class StoreActivity : ComponentActivity() {
     private val vm: StoreViewModel by viewModels()
     private val mapper = ControllerMapper()
     /** The 3D stage (the flat one where Filament can't start); [EXTRA_SCREENSHOTS] shows every change at once. */
@@ -64,7 +66,13 @@ class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var startupWork: StartupWork
 
-    /** The store's music, while this activity is in front (the daily app stays silent). Trailers take holds on it. */
+    @Inject
+    lateinit var scanner: LibraryScanner
+
+    /** The library is looked at again whenever the store comes back to the front. */
+    private val front by lazy { FrontScan(startupWork) }
+
+    /** The store's music, while this activity is in front. Trailers take holds on it. */
     internal lateinit var music: StoreMusicHost
 
     /** A game's video with sound: the music waits for it. */
@@ -96,8 +104,13 @@ class StoreActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // Once per process, whichever activity starts first (the daily app's does the same); later calls do nothing.
-        startupWork.start()
+        // The start-up work, once per process; later calls do nothing.
+        front.started()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (front.resumed()) lifecycleScope.launch { scanner.scanAll() }
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

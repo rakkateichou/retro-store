@@ -23,9 +23,9 @@ import java.security.Principal
 import java.security.cert.Certificate
 
 /**
- * The update check compares the app's versionName with the fork's latest release. The dev build
- * (`com.santiifm.milou.dev`) is versioned "1.0.5-r" without a release number, so every release looks newer to it and
- * it would show "Update available!" at every start, next to a release that is up to date.
+ * The app doesn't look for updates at start: Obtainium installs the fork's releases, and the check's toast only said
+ * that one was out ("Update available!"). Neither build asks GitHub: not the dev build (`com.santiifm.milou.dev`,
+ * "1.0.5-r" without a release number, to which every release looked newer), and not the release.
  *
  * Requests are answered from a [ResponseCache] (an empty release list), so nothing goes to GitHub and the test sees
  * whether the service asked.
@@ -62,12 +62,12 @@ class VersionCheckerServiceTest {
     }
 
     @Test
-    fun `a release build asks for the fork's latest release`() {
+    fun `the release doesn't check for updates either, Obtainium installs them`() {
         context.applicationInfo.flags = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE.inv()
 
         runBlocking { VersionCheckerService(Gson()).checkForUpdates(context) }
 
-        assertEquals(listOf(URI("https://api.github.com/repos/rakkateichou/milou/releases")), asked)
+        assertEquals(emptyList<URI>(), asked)
     }
 
     /** GitHub's answer when the repository has no releases: 200 and an empty list. */

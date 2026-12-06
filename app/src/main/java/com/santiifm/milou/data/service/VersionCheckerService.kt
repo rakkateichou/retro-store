@@ -23,11 +23,13 @@ class VersionCheckerService @Inject constructor(
     companion object {
         private const val GITHUB_API_URL = "https://api.github.com/repos/rakkateichou/milou/releases"
         private const val REQUEST_TIMEOUT = 10000 // 10 seconds
+        private val UPDATES_BY_OBTAINIUM = true // Milou r
     }
     
     suspend fun checkForUpdates(context: Context) {
-        // Milou r: a debuggable build (the dev app) has no release number, so every release would look newer.
-        if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) return
+        // Milou r: Obtainium installs the fork's releases, so the app no longer asks GitHub at start; its toast only
+        // said that a release was out. Upstream's check stays below, unreachable.
+        if (UPDATES_BY_OBTAINIUM) return
         try {
             val currentVersion = getCurrentVersion(context)
             val latestRelease = fetchLatestRelease()

@@ -265,7 +265,6 @@ fun LibrarySettingsSection(viewModel: LibrarySettingsViewModel = hiltViewModel()
             }
         }
         CompanionSettingsRow() // the second screen (only when there is one)
-        com.santiifm.milou.store.ui.RetroStorePreviewRow() // Milou r: Retro Store (preview)
         Vita3kStorageRow() // Milou r: the grant PS Vita installs need
         Spacer(Modifier.height(8.dp))
         HorizontalDivider()

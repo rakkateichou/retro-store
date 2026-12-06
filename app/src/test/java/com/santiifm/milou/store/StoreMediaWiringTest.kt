@@ -3,6 +3,7 @@ package com.santiifm.milou.store
 import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import com.santiifm.milou.AppGraphApplication
+import com.santiifm.milou.MainActivity
 import com.santiifm.milou.store.meta.LaunchBoxMedia
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Button
@@ -33,7 +34,7 @@ class StoreMediaWiringTest {
 
     @Test
     fun `the game pages' media come from the media index`() {
-        val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         try {
             val vm = ViewModelProvider(controller.get())[StoreViewModel::class.java]
             val effects = field(field(vm, "controller"), "media")
@@ -45,7 +46,7 @@ class StoreMediaWiringTest {
 
     @Test
     fun `the store's music waits while a video is in the viewer with sound`() {
-        val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         val store = controller.get()
         try {
             val vm = ViewModelProvider(store)[StoreViewModel::class.java]

@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 
 /**
- * The debug build is a separate app, "Milou r dev" (`com.santiifm.milou.dev`), that installs and runs next to the
+ * The debug build is a separate app, "Retro Store dev" (`com.santiifm.milou.dev`), that installs and runs next to the
  * owner's release (`com.santiifm.milou`) on the Thor. Unit tests run against the debug build's merged manifest, from
  * the module's directory.
  */
@@ -23,7 +23,7 @@ class DevBuildTest {
     @Test
     fun `the debug build is the dev app, named after the app`() {
         assertEquals("com.santiifm.milou.dev", context.packageName)
-        // "Milou r dev" today. The debug build's own app_name is the dev label, so the app's name is read from the
+        // "Retro Store dev" today. The debug build's own app_name is the dev label, so the app's name is read from the
         // source: renaming the app in strings.xml renames the dev app too.
         val strings = File("src/main/res/values/strings.xml").readText()
         val appName = Regex("""<string name="app_name">([^<]+)</string>""").find(strings)!!.groupValues[1]

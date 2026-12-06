@@ -2,6 +2,7 @@ package com.santiifm.milou.store
 
 import androidx.lifecycle.ViewModelProvider
 import com.santiifm.milou.AppGraphApplication
+import com.santiifm.milou.MainActivity
 import com.santiifm.milou.store.effects.CatalogBackend
 import com.santiifm.milou.store.meta.MediaStoreMeta
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,7 @@ class StoreWiringTest {
 
     /** The backend of the store's view model, as the graph made it. */
     private fun <T> withBackend(block: (CatalogBackend) -> T): T {
-        val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         try {
             val vm = ViewModelProvider(controller.get())[StoreViewModel::class.java]
             return block(field(field(vm, "controller"), "backend") as CatalogBackend)
@@ -50,7 +51,7 @@ class StoreWiringTest {
     fun `the store started first starts the app's start-up work`() {
         // The work's steps go to the main dispatcher: queued there and never run, so nothing is scanned or fetched.
         Dispatchers.setMain(StandardTestDispatcher())
-        val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         try {
             val work = controller.get().startupWork
             assertFalse(work.hasStarted)

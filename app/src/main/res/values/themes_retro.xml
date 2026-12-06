@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Milou r: Retro Store (preview). OLED black from the first frame, edge to edge under the camera cutout; the
+    <!-- Milou r: Retro Store. OLED black from the first frame, edge to edge under the camera cutout; the
          activity hides the system bars itself (StoreBars). -->
     <style name="Theme.RetroStore" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
