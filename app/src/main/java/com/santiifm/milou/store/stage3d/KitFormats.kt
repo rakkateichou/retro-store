@@ -208,13 +208,21 @@ object KitFormats {
         band = "HuCARD", cropZoom = 1.2f, cropX = .5f, cropY = .4f, card = CardKind.HUCARD)
 
     /**
+     * PC Engine CD / TurboGrafx-CD (not in the mockup): the CD-ROM² games came in standard CD jewel cases (their box
+     * scans are the jewel case's square insert; the American TurboGrafx-CD cases were larger, and fewer), with a silver
+     * CD. Crop as the Sega CD's, a first guess (unverified).
+     */
+    val PCECD = KitFormat("PCECD", ObjectKind.JEWEL, 142f, 125f, 10f, 0xFF131417.toInt(), 0f, MediumKind.DISC, 120f,
+        DiscData.SILVER, "CD-ROM²", 1.3f, .5f, .6f)
+
+    /**
      * Game Gear (not in the mockup): the black cartridge, about 68 x 53 x 8.5 mm, its label over the upper part of the
      * face and grip lines below it. Size, face and crop are a first guess (unverified).
      */
     val GG = KitFormat("GG", ObjectKind.CART, 68f, 53f, 8.5f, 0xFF1A1A1D.toInt(), 0f, MediumKind.NONE,
         band = CART_BAND, cropZoom = 1.1f, cropX = .5f, cropY = .35f, cart = CartKind.GG)
 
-    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, GENERIC)
+    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, GENERIC)
     val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS, GG)
     val ALL = CASES + CARTS
 

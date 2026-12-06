@@ -32,7 +32,7 @@ class BundledConsolesTest {
             listOf("sony_playstation", "sony_playstation_vita", "sony_playstation_2", "nec_pc_engine", "sony_psp_go"),
             merged.consoles.map { it.id },
         )
-        assertEquals(listOf(ManufacturerEntity("sony", "Sony"), ManufacturerEntity("nec", "Nec")), merged.manufacturers)
+        assertEquals(listOf(ManufacturerEntity("sony", "Sony"), ManufacturerEntity("nec", "NEC")), merged.manufacturers)
     }
 
     @Test
@@ -60,5 +60,31 @@ class BundledConsolesTest {
         val urls = BundledConsoles.urlEntries(vita.urls)
         assertEquals(listOf(UrlEntry("https://nopaystation.com/tsv/PSV_GAMES.tsv", ContentType.GAME)), urls)
         assertTrue("the scrape reads it as a NoPayStation list", NpsTsvScrapingService.handles(urls.single().url))
+    }
+
+    @Test
+    fun `the app's own list has the later consoles, each a torrent of games in its own library folder`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val consoles = BundledConsoles.read(context.assets).consoles.associateBy { it.id }
+
+        val later = mapOf(
+            "nintendo_wii" to ("Wii" to "wii"),
+            "sega_saturn" to ("Saturn" to "saturn"),
+            "sega_game_gear" to ("Game Gear" to "gamegear"),
+            "nec_pc_engine" to ("PC Engine" to "pcengine"),
+            "nec_pc_engine_cd" to ("PC Engine CD" to "pcenginecd"),
+        )
+        val hashes = HashSet<String>()
+        for ((id, nameFolder) in later) {
+            val console = consoles.getValue(id)
+            assertEquals(nameFolder.first, console.name)
+            assertEquals(nameFolder.second, com.santiifm.milou.store.model.ObjectFormat.folder(id))
+            val url = BundledConsoles.urlEntries(console.urls).single()
+            assertEquals(ContentType.GAME, url.contentType)
+            assertTrue(id, url.url.matches(Regex("""magnet:\?xt=urn:btih:[0-9a-f]{40}&tr=.+""")))
+            hashes += url.url.substringAfter("btih:").take(40)
+        }
+        assertEquals("a torrent of its own each", later.size, hashes.size)
+        assertEquals("upstream's consoles are all still there", 17, consoles.keys.count { !it.startsWith("nec_") && it !in later && it != "sony_playstation_vita" })
     }
 }

@@ -86,6 +86,6 @@ class KitViewerRowsTest {
     }
 
     private companion object {
-        val LATER = setOf("WII", "SAT", "PCE", "GG")
+        val LATER = setOf("WII", "SAT", "PCE", "PCECD", "GG")
     }
 }
