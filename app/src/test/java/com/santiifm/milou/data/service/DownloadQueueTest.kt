@@ -2,7 +2,6 @@ package com.santiifm.milou.data.service
 
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.model.DownloadStatus
-import com.santiifm.milou.ui.companion.activeCount
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,6 +49,11 @@ class DownloadQueueTest {
     }
 
     /** Past a download's start delay. */
+    /** Downloading, extracting or copying: a queued download isn't running yet. */
+    private fun running(list: List<com.santiifm.milou.data.model.DownloadItemModel>) = list.count {
+        it.status == DownloadStatus.DOWNLOADING || it.status == DownloadStatus.UNZIPPING || it.status == DownloadStatus.COPYING
+    }
+
     private fun TestScope.startDelayPasses() {
         advanceTimeBy(delayMs)
         runCurrent()
@@ -75,21 +79,21 @@ class DownloadQueueTest {
         assertEquals(0, s.tracker.entryOf(first).queuePosition)
         assertEquals(DownloadStatus.QUEUED, s.tracker.entryOf(second).status)
         assertEquals("up next", 1, s.tracker.entryOf(second).queuePosition)
-        assertEquals("the badge counts the running one only", 1, activeCount(s.tracker.getDownloads()))
+        assertEquals("only the first runs", 1, running(s.tracker.getDownloads()))
         assertEquals(listOf(DownloadKey.of(first)), s.downloads.ran)
 
         s.downloads.finish(first)
         runCurrent()
         assertEquals(DownloadStatus.COMPLETED, s.tracker.entryOf(first).status)
         assertEquals("its own start delay", DownloadStatus.QUEUED, s.tracker.entryOf(second).status)
-        assertEquals(0, activeCount(s.tracker.getDownloads()))
+        assertEquals(0, running(s.tracker.getDownloads()))
         assertTrue("the foreground service stays for the waiting one", s.tracker.hasActiveDownloads())
         startDelayPasses()
         assertEquals(DownloadStatus.DOWNLOADING, s.tracker.entryOf(second).status)
 
         s.downloads.finish(second)
         runCurrent()
-        assertEquals(0, activeCount(s.tracker.getDownloads()))
+        assertEquals(0, running(s.tracker.getDownloads()))
         assertFalse(s.tracker.hasActiveDownloads())
     }
 

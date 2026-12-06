@@ -28,7 +28,7 @@ import org.robolectric.Shadows.shadowOf
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class CompanionHostTest {
-    /** As CompanionViewModel puts it together. */
+    /** As the old companion put it together, with its Hide button. */
     private class FakeSource : CompanionSource {
         val scope = MainScope()
         override val enabled = MutableStateFlow(true)

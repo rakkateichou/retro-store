@@ -18,12 +18,9 @@ import androidx.lifecycle.findViewTreeLifecycleOwner
 import androidx.lifecycle.findViewTreeViewModelStoreOwner
 import androidx.savedstate.findViewTreeSavedStateRegistryOwner
 import com.santiifm.milou.R
-import com.santiifm.milou.data.service.DownloadKey
-import com.santiifm.milou.ui.companion.CompanionActions
-import com.santiifm.milou.ui.companion.CompanionContent
-import com.santiifm.milou.ui.companion.CompanionUi
-import com.santiifm.milou.ui.companion.DetailsTab
-import com.santiifm.milou.ui.companion.GameAction
+import com.santiifm.milou.store.state.StoreFixtures
+import com.santiifm.milou.store.ui.bottom.StoreBottomScreen
+import com.santiifm.milou.store.ui.theme.RetroStoreTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -44,7 +41,7 @@ import org.robolectric.shadows.ShadowDisplayManager
 import org.robolectric.shadows.ShadowWindowManagerImpl
 
 /**
- * The companion's window: never focusable, the whole display, the activity's owners, its own saved-state key. On
+ * The bottom screen's window: never focusable, the whole display, the activity's owners, its own saved-state key. On
  * Android 13 (the Thor's) as well as 15.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -143,27 +140,15 @@ class CompanionPresentationTest {
     }
 
     @Test
-    fun `the companion's content composes in the window`() {
+    fun `the store's bottom screen composes in the window`() {
         val presentation = CompanionPresentation(activity, display) {
-            CompanionContent(CompanionUi.Empty, NoActions)
+            RetroStoreTheme { StoreBottomScreen(StoreFixtures.loaded()) {} }
         }
         presentation.show()
         idle()
         assertTrue(presentation.isShowing)
         presentation.dismiss()
         idle()
-    }
-
-    private object NoActions : CompanionActions {
-        override fun openDetails(id: Long) = Unit
-        override fun openDownloads() = Unit
-        override fun hide() = Unit
-        override fun act(file: com.santiifm.milou.data.local.entity.DownloadableFileEntity, action: GameAction) = Unit
-        override fun stop(key: DownloadKey) = Unit
-        override fun retry(key: DownloadKey) = Unit
-        override fun retryFailed() = Unit
-        override fun showTab(detailsId: Long, tab: DetailsTab) = Unit
-        override fun listScrolled(detailsId: Long, tab: DetailsTab, firstVisible: Int) = Unit
     }
 }
 

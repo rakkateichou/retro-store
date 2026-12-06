@@ -150,7 +150,7 @@ class HoldButtonTest {
                 rowSource.interactions.collect { if (it is PressInteraction.Press) rowPresses += it }
             }
             Box(Modifier.size(300.dp, 60.dp).clickable(rowSource, indication = null) { rowTaps++ }) {
-                HoldIconButton(R.drawable.ic_download, "Hold to download", onHeld = { held++ }, modifier = Modifier.testTag("hold"))
+                HoldIconButton(R.drawable.ic_trash, "Hold to remove", onHeld = { held++ }, modifier = Modifier.testTag("hold"))
             }
         }
         rule.mainClock.autoAdvance = false

@@ -5,7 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Settings > ROM library's Vita3K storage row: what it says and offers. */
+/** The Vita3K storage row (the store's Settings > Access): what it says and offers. */
 class Vita3kStorageRowTest {
     @Test
     fun `without the grant it asks for it, and says how`() {

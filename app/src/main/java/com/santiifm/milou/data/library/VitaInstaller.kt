@@ -249,7 +249,9 @@ class VitaInstaller internal constructor(
      */
     suspend fun stage(file: DownloadableFileEntity, source: File): InstallOutcome {
         val row = licenceOf(file)
-            ?: return InstallOutcome.Failed("No PS Vita licence for this file: refresh the console's catalog in Sources")
+            ?: return InstallOutcome.Failed(
+                "No PS Vita licence for this file: refresh the console's catalog in Settings (Start) > Catalog",
+            )
         if (!DptStub.isTitleId(row.titleId)) return InstallOutcome.Failed("Not a PS Vita title id: ${row.titleId}")
         dir.mkdirs()
         val staged = stagedFile(row.contentId)
@@ -601,11 +603,11 @@ class VitaInstaller internal constructor(
         private val UNDER_WAY = setOf(READY, COPYING, WAITS_FOR_ANOTHER, INSTALLING)
 
         // Stuck until the owner does something: allows the storage, installs Vita3K ZX, frees space, gets it again.
-        const val NEEDS_GRANT = "Downloaded. To install it, allow Vita3K's storage in Settings > ROM library"
+        const val NEEDS_GRANT = "Downloaded. To install it, allow Vita3K's storage in Settings (Start) > Access"
         const val HANDOFF_FAILED = "Vita3K didn't install it. Close Vita3K if a game runs there, then Get it again"
         const val NO_ZX = "Vita3K ZX isn't installed: it installs PS Vita games"
         const val GONE = "The download is gone: get the game again"
-        const val NO_LICENCE = "No licence for it in the catalog: refresh PS Vita's catalog in Sources"
+        const val NO_LICENCE = "No licence for it in the catalog: refresh PS Vita's catalog in Settings (Start) > Catalog"
         const val NO_GAME = "Vita3K doesn't have its game: get the game, then the DLC again"
         private const val NO_SPACE = "Not enough space for Vita3K's copy: needs "
         private const val COULD_NOT = "Couldn't install it into Vita3K: "

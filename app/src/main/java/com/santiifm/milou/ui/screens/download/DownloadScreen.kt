@@ -14,19 +14,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.santiifm.milou.R
-import com.santiifm.milou.ui.input.focusRing
-import com.santiifm.milou.ui.input.rememberDialogStartFocus
 
 @Composable
 fun DownloadScreen(
@@ -36,7 +30,6 @@ fun DownloadScreen(
     val downloads by viewModel.downloads.collectAsState()
     val showDeleteConfirmation by viewModel.showDeleteConfirmation.collectAsState()
     val configuration = LocalConfiguration.current
-    val inputMode = LocalInputModeManager.current.inputMode
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
     Column(
@@ -73,18 +66,14 @@ fun DownloadScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = { viewModel.confirmDeleteRemoveFile(fileName) },
-                    modifier = Modifier.focusRing(RoundedCornerShape(50)),
+                    onClick = { viewModel.confirmDeleteRemoveFile(fileName) }
                 ) {
                     Text(stringResource(R.string.delete_file))
                 }
             },
             dismissButton = {
-                // Milou r: with a D-pad, start on "Keep file", the choice that deletes nothing from storage.
-                val keepFocus = rememberDialogStartFocus(inputMode == InputMode.Keyboard)
                 TextButton(
-                    onClick = { viewModel.confirmDeleteKeepFile(fileName) },
-                    modifier = Modifier.focusRequester(keepFocus).focusRing(RoundedCornerShape(50)),
+                    onClick = { viewModel.confirmDeleteKeepFile(fileName) }
                 ) {
                     Text(stringResource(R.string.keep_file))
                 }

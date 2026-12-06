@@ -33,8 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.santiifm.milou.R
-import com.santiifm.milou.ui.input.dpadSlider
-import com.santiifm.milou.ui.input.gamepadTextField
 
 @Composable
 fun SettingsScreen(
@@ -73,8 +71,6 @@ fun SettingsScreen(
     ) {
         Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.titleLarge)
 
-        LibrarySettingsSection() // Milou r
-
         OutlinedTextField(
             value = uiState.downloadDirectory,
             onValueChange = { },
@@ -85,7 +81,7 @@ fun SettingsScreen(
                     Icon(painterResource(R.drawable.ic_folder), contentDescription = "Select Directory")
                 }
             },
-            modifier = Modifier.fillMaxWidth().gamepadTextField()
+            modifier = Modifier.fillMaxWidth()
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -100,7 +96,6 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(32.dp)
-                .dpadSlider(uiState.concurrentDownloads.toFloat(), 1f..10f) // Milou r
         )
 
         Spacer(modifier = Modifier.height(8.dp))
@@ -120,7 +115,6 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(32.dp)
-                .dpadSlider(sliderValue, 0f..1000f) // Milou r
         )
 
         Spacer(modifier = Modifier.height(8.dp))

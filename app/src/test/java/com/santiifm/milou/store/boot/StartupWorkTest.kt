@@ -31,8 +31,8 @@ class StartupWorkTest {
         val work = work(step("seed"), step("scan"))
         assertFalse(work.hasStarted)
 
-        work.start() // MainActivity's SourcesViewModel
-        work.start() // its AppViewModel
+        work.start() // the store's activity
+        work.start() // the same, started again
         work.start() // a second activity
 
         assertTrue(work.hasStarted)

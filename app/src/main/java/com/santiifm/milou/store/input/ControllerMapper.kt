@@ -16,7 +16,7 @@ import com.santiifm.milou.ui.input.GamepadTextFieldKeys
  * - The system's Back is B.
  * - A held D-pad's auto-repeats are moves (the views retarget, so holding stays fast); other keys' repeats are
  *   swallowed, so holding A doesn't open a page and then Get.
- * - The up of a key goes where its down went (the down/up pairing of the old `GamepadShortcuts`): a key whose down the
+ * - The up of a key goes where its down went (as the old app's shortcuts paired them): a key whose down the
  *   store took has its up taken too, and nothing else sees half a press.
  */
 class ControllerMapper {

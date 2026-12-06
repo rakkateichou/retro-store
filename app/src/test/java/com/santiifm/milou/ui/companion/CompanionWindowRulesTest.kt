@@ -5,10 +5,10 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The companion runs in a window on the second screen whose context isn't the activity. These calls would throw
- * there (they look for the activity), open a focusable window on the bottom screen, or start something there that
- * takes the focus from the top. Comments may name them. The same goes for the Retro Store's bottom screen, which
- * shares the window plumbing (store/screen2).
+ * The Retro Store's bottom screen runs in a window on the second screen whose context isn't the activity (the window
+ * plumbing is store/screen2). These calls would throw there (they look for the activity), open a focusable window on
+ * the bottom screen, or start something there that takes the focus from the top. Comments may name them. The hold
+ * button (ui/companion) is drawn there too.
  */
 class CompanionWindowRulesTest {
     private val banned = listOf(
@@ -18,11 +18,11 @@ class CompanionWindowRulesTest {
     )
 
     /** The window glue needs the activity itself, as a parameter; nothing else mentions it. */
-    private val activityAllowedIn = setOf("CompanionHost.kt", "CompanionPresentation.kt", "CompanionAttach.kt")
+    private val activityAllowedIn = setOf("CompanionHost.kt", "CompanionPresentation.kt")
 
     /** Each directory checked, with how many sources it has at least (so a moved directory doesn't pass empty). */
     private val dirs = mapOf(
-        "src/main/java/com/santiifm/milou/ui/companion" to 6,
+        "src/main/java/com/santiifm/milou/ui/companion" to 1,
         "src/main/java/com/santiifm/milou/store/screen2" to 6,
         "src/main/java/com/santiifm/milou/store/ui/bottom" to 3,
     )

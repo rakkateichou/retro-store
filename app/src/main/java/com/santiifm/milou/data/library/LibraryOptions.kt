@@ -14,8 +14,8 @@ import javax.inject.Singleton
 data class ConsoleFolder(val consoleId: String, val consoleName: String, val folder: String?, val overridden: Boolean)
 
 /**
- * Milou r: what the ROM library's settings do, for both settings screens (the old Settings > ROM library and the
- * store's): the library folder, the console folders, the scans they start.
+ * Milou r: what the ROM library's settings do, for the store's settings page: the library folder, the console
+ * folders, the scans they start.
  */
 @Singleton
 class LibraryOptions @Inject constructor(

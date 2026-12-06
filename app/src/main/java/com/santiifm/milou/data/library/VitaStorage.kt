@@ -21,7 +21,7 @@ data class VitaEntry(val path: String, val directory: Boolean, val size: Long)
 
 /**
  * Milou r: Vita3K ZX's own storage, the way Retro Store reaches it: through Vita3K's DocumentsProvider, with the
- * folder grant the owner gives once (Settings > ROM library > Vita3K storage). Android 11+ keeps every app out of
+ * folder grant the owner gives once (Settings > Access > Vita3K storage). Android 11+ keeps every app out of
  * another app's `Android/data`, all files access included, so there is no other way in (research/vita.md 2.1). Paths
  * are relative to Vita3K's `files/vita/` ([VitaDocIds]). An interface so the installer and the remover are tested
  * without Vita3K.
