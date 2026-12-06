@@ -160,6 +160,22 @@ object PageLayout {
         return placeInv * shear(room, page) * shelfPose * Mat4().scale(k, k, k) * inv
     }
 
+    /**
+     * Milou r: the flight's start for a game handed up from the bottom screen ([com.santiifm.milou.store.input.HandUp]):
+     * its middle [mmX] millimetres from the screen's middle (the bottom screen is under the top one's), just below
+     * the bottom edge of a [widthDp] x [heightDp] screen of [mmPerDp], as wide as the tile was ([wMm]), for a copy
+     * [w] x [h] dp standing at [place].
+     */
+    fun handUpStart(mmX: Float, wMm: Float, mmPerDp: Float, w: Float, h: Float, place: P2, widthDp: Float, heightDp: Float): Mat4 {
+        val k = (wMm / mmPerDp / w).coerceIn(0.25f, 1.2f)
+        val x = widthDp / 2f + mmX / mmPerDp
+        val y = heightDp + h * k / 2f + HAND_UP_BELOW
+        return Mat4().translate(x - place.x, -(y - place.y), 0f).scale(k, k, k)
+    }
+
+    /** How far below the screen's bottom edge a handed-up game starts (dp). */
+    const val HAND_UP_BELOW = 16f
+
     /** An object's pose ([RigPose]) as the transform [com.santiifm.milou.store.stage3d.KitObject3d] puts on it. */
     fun poseMatrix(p: RigPose, out: Mat4 = Mat4()): Mat4 =
         out.identity().translate(p.tx, -p.ty, p.tz).rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz)

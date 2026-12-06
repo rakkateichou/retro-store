@@ -43,6 +43,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import com.santiifm.milou.store.input.HandUp
+import androidx.compose.ui.test.performClick
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -85,6 +87,27 @@ class InstallPanelTest {
         val s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(game))))
         val loaded = StoreReducer.reduce(s, StoreInput.VersionsLoaded(game.key, versions, null)).state
         return if (similar == null) loaded else StoreReducer.reduce(loaded, StoreInput.SimilarLoaded(game.key, similar)).state
+    }
+
+    @Test
+    fun `a game tapped in the waterfall flies up off the screen, then its page opens, handed up to the top screen`() {
+        show(page(ct, ctVersions, similar = listOf(ff7)))
+        rule.waitForIdle()
+        val tile = rule.onAllNodesWithTag("similar:${StoreItem.OfGame(ff7).id}")[0]
+        val before = tile.fetchSemanticsNode().boundsInRoot
+        rule.mainClock.autoAdvance = false
+        tile.performClick()
+        rule.mainClock.advanceTimeBy(150)
+        val flying = rule.onNodeWithTag("similar:flying").fetchSemanticsNode().boundsInRoot
+        assertTrue("on its way up: $flying vs $before", flying.top < before.top)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(StoreItem.OfGame(ff7).id, (state.top as Page.GamePage).item.id)
+        val up = HandUp.take(StoreItem.OfGame(ff7).id, android.os.SystemClock.uptimeMillis())
+        assertTrue("handed up: $up", up != null)
+        // The waterfall is the bottom screen's left half: its tiles' middles are left of the screen's.
+        assertTrue(up!!.mmX < 0f)
+        assertTrue(up.wMm > 5f)
     }
 
     @Test
