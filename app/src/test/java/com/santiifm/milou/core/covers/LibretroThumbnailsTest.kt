@@ -67,6 +67,49 @@ class LibretroThumbnailsTest {
     }
 
     @Test
+    fun `a western box beats a Japanese one when none shares the game's region`() {
+        // The European box's language list used to cost it more than the Japanese box's lack of a shared region.
+        val index = ThumbnailIndex(listOf("Game (Europe) (En,Fr,De,Es,It)", "Game (Japan)", "Game (Korea)"))
+        assertEquals("Game (Europe) (En,Fr,De,Es,It)", LibretroThumbnails.bestMatch("Game (USA)", index))
+        assertEquals("Game (Japan)", LibretroThumbnails.bestMatch("Game (Japan)", index))
+        // A USA box ahead of a European one, for a game whose region has neither.
+        val both = ThumbnailIndex(listOf("Game (Europe) (En,Fr)", "Game (USA) (En,Fr,Es)"))
+        assertEquals("Game (USA) (En,Fr,Es)", LibretroThumbnails.bestMatch("Game (Australia)", both))
+    }
+
+    @Test
+    fun `an Asian box doesn't fit a western game`() {
+        // PSP: libretro's only box of 007 - From Russia with Love is the Japanese one, named (Asia) (En).
+        val index = ThumbnailIndex(listOf("007 - From Russia with Love (Asia) (En)", "007 - Russia yori Ai o Komete (Japan)"))
+        val name = "007 - From Russia with Love (USA)"
+        val match = LibretroThumbnails.bestMatch(name, index)!!
+        assertFalse(LibretroThumbnails.regionFits(name, match))
+        assertTrue(LibretroThumbnails.regionFits("Game (USA)", "Game (Europe)"))
+        assertTrue(LibretroThumbnails.regionFits("Game (Japan)", "Game (Japan)"))
+        assertTrue(LibretroThumbnails.regionFits("Game (Japan)", "Game (USA)"))
+        assertTrue(LibretroThumbnails.regionFits("Game (Japan, USA)", "Game (Japan)"))
+    }
+
+    @Test
+    fun `titles that differ in punctuation, spacing or 'and' still match`() {
+        val index = ThumbnailIndex(
+            listOf(
+                "Mega Man Battle Network 2 (USA)", "Mega Man Battle Network 2 (Europe)",
+                "Grim Adventures of Billy _ Mandy, The (USA)", "DuckTales (Europe)", "Pokemon - FireRed Version (USA)",
+            ),
+        )
+        assertEquals("Mega Man Battle Network 2 (USA)", LibretroThumbnails.bestMatch("Mega Man - Battle Network 2 (USA)", index))
+        assertEquals(
+            "Grim Adventures of Billy _ Mandy, The (USA)",
+            LibretroThumbnails.bestMatch("Grim Adventures of Billy and Mandy, The (USA)", index),
+        )
+        assertEquals("DuckTales (Europe)", LibretroThumbnails.bestMatch("Duck Tales (Europe)", index))
+        assertEquals("Pokemon - FireRed Version (USA)", LibretroThumbnails.bestMatch("Pokemon - Fire Red Version (USA)", index))
+        assertEquals("pokemonfireredversion", LibretroThumbnails.looseTitle("Pokémon - Fire Red Version"))
+        assertNull(LibretroThumbnails.bestMatch("Mega Man Battle Network 3 (USA)", index))
+    }
+
+    @Test
     fun `no box for another title`() {
         assertNull(LibretroThumbnails.bestMatch("Tetris DX (World)", ThumbnailIndex(listOf("Tetris (World)"))))
     }
