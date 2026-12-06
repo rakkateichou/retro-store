@@ -53,12 +53,6 @@ data class TurntableZoom(val scale: Float, val tx: Float, val ty: Float) {
 
         val NONE = TurntableZoom(1f, 0f, 0f)
 
-        /**
-         * The platter's size in the scene while a game is [inspect]ed: zoomed with the turntable, it would fill the
-         * bottom screen under the medium; so it keeps the size it shows at in place (the zoom times this is 1).
-         */
-        fun platterScale(inspect: Boolean): Float = if (inspect) 1f / SIDE else 1f
-
         /** The face a turn rests on: 0 the front, 1 and 3 a side, 2 the back (JS `Math.round` to quarters). */
         fun quarter(degrees: Float): Int = ((floor(degrees / 90f + 0.5f).toInt() % 4) + 4) % 4
 

@@ -3,9 +3,7 @@ package com.santiifm.milou.store.stage3d.turntable
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
-import android.animation.ValueAnimator
 import android.view.TextureView
-import android.view.animation.PathInterpolator
 import com.google.android.filament.EntityManager
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.stage3d.CoverTones
@@ -67,10 +65,6 @@ class Turntable3d private constructor(
     private var shown: Shown? = null
     private var released = false
 
-    /** The platter's size ([TurntableZoom.platterScale]), moving with the turntable's zoom. */
-    private var platterScale = 1f
-    private var platterTarget = 1f
-    private var platterAnim: ValueAnimator? = null
 
     /** The game on the platter: its object, the look it was given, and the loads of its prints ([job]). */
     private inner class Shown(var game: TurntableGame, val obj: KitObject3d) {
@@ -119,30 +113,15 @@ class Turntable3d private constructor(
             s.obj.set(look, now, instant = s.look == null || (instant && look.inspect == s.look?.inspect))
             s.look = look
         }
-        platter(TurntableZoom.platterScale(inspect != null), reduced)
         // The finger's turn of the inspected medium: at once under the finger; back to none with motion.
         s.obj.orient(inspect ?: Orient.IDENTITY, now, instant = instant && inspect != null)
     }
 
-    /** The platter to [target] in step with the view's zoom (dir-d.css `.d-tt`'s transition), or at once. */
-    private fun platter(target: Float, reduced: Boolean) {
-        if (target == platterTarget) return
-        platterTarget = target
-        platterAnim?.cancel()
-        if (reduced) {
-            platterScale = target
-            set.scalePlatter(target)
-            return
-        }
-        platterAnim = ValueAnimator.ofFloat(platterScale, target).apply {
-            duration = TurntableZoom.MS.toLong()
-            interpolator = PathInterpolator(0.2f, 0.8f, 0.25f, 1f)
-            addUpdateListener {
-                platterScale = it.animatedValue as Float
-                if (!released) set.scalePlatter(platterScale)
-            }
-            start()
-        }
+    override fun platter(scale: Float) {
+        if (released) return
+        set.scalePlatter(scale)
+        screen.invalidate()
+        screen.requestFrame()
     }
 
     private fun make(game: TurntableGame): Shown {
@@ -202,7 +181,6 @@ class Turntable3d private constructor(
     override fun release() {
         if (released) return
         released = true
-        platterAnim?.cancel()
         scope.cancel()
         shown?.obj?.destroy()
         shown = null
