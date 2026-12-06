@@ -24,14 +24,18 @@ object ObjectPrints {
      */
     const val SHARED_PX = 1.2f
 
-    /** The key of a print every game of [format] shares, or that every object shares ([format] null). */
-    fun shared(kind: PrintKind, format: KitFormat?, tier: Int): PrintKey = when (kind) {
+    /**
+     * The key of a print every game of [format] shares, or that every object shares ([format] null). A disc's data
+     * side comes scratched in a few steps ([wear], [Wear.dataWear]): each its own shared print.
+     */
+    fun shared(kind: PrintKind, format: KitFormat?, tier: Int, wear: Int = 0): PrintKey = when (kind) {
         PrintKind.FLOOR -> PrintKey("kit:floor:${format!!.key}", kind, tier)
         PrintKind.DATA -> {
             // The UMD's own disc is silver, 60 mm.
             val f = format!!
-            if (f.medium == MediumKind.UMD) PrintKey("kit:data:${DiscData.SILVER}:${KitShapes.UMD_DISC.toInt()}", kind, tier)
-            else PrintKey("kit:data:${f.data}:${f.discMm.toInt()}", kind, tier)
+            val worn = if (wear > 0) "$WORN$wear" else ""
+            if (f.medium == MediumKind.UMD) PrintKey("kit:data:${DiscData.SILVER}:${KitShapes.UMD_DISC.toInt()}$worn", kind, tier)
+            else PrintKey("kit:data:${f.data}:${f.discMm.toInt()}$worn", kind, tier)
         }
         PrintKind.MEDIUM_BACK -> PrintKey("kit:cardback:${(format!!.card ?: CardKind.DS)}", kind, tier)
         PrintKind.HINGE -> PrintKey("kit:hinge", kind, 0)
@@ -40,6 +44,11 @@ object ObjectPrints {
         PrintKind.CART_BACK -> PrintKey("kit:cartback:${format!!.key}", kind, tier)
         else -> error("$kind is a game's own print")
     }
+
+    /** How scratched the data side [key] (a [PrintKind.DATA] key of [shared]) is. */
+    fun dataWear(key: PrintKey): Int = key.gameId.substringAfterLast(WORN, "0").toIntOrNull() ?: 0
+
+    private const val WORN = ":worn"
 
     /**
      * The prints an object of [format] shows at [tier]: the front set (cover, spine; a jewel case's hinge strip), and
@@ -72,7 +81,7 @@ object ObjectPrints {
         when (format.medium) {
             MediumKind.DISC, MediumKind.UMD -> {
                 add(PrintKey(gameId, PrintKind.LABEL, tier))
-                add(shared(PrintKind.DATA, format, tier))
+                add(shared(PrintKind.DATA, format, tier, Wear.dataWear(gameId)))
             }
             MediumKind.CARD -> {
                 add(PrintKey(gameId, PrintKind.LABEL, tier))
@@ -117,7 +126,10 @@ object ObjectPrints {
         val cover = if (coverKey != null) {
             val r = geo.coverRect()
             val (cw, ch) = PrintLayout.textureSize(r[2], r[3], coverKey.tier).let { it[0] to it[1] }
-            if (art != null) PrintShop.cover(art, cw, ch) else PrintShop.placeholder(title, format.band, tones, cw, ch)
+            (if (art != null) PrintShop.cover(art, cw, ch) else PrintShop.placeholder(title, format.band, tones, cw, ch)).also {
+                // Its sleeve rubbed, a shop's sticker on it: on its grey copy too.
+                Wear.cover(it, Wear.of(title), cw * px / r[2])
+            }
         } else null
         val mpx = px * mz
         for (k in keys) {
@@ -128,7 +140,7 @@ object ObjectPrints {
                 PrintKind.SPINE -> PrintLayout.textureSize(d, h, k.tier).let {
                     if (format.kind == ObjectKind.JEWEL) CasePrints.jewelSpine(title, format.band, tones, it[0], it[1], d, big)
                     else PrintShop.spine(title, format.band, tones, it[0], it[1], d, big)
-                }
+                }.also { Wear.spine(it, Wear.of(title), it.width * px / d) }
                 PrintKind.BACK -> PrintLayout.textureSize(w, h, k.tier).let {
                     val layout = BackPrint.layout(facts ?: BackFacts(title), format, w, h, big, hasShot = shot != null)
                     BackPrint.draw(layout, tones, shot, it[0], it[1])
@@ -160,7 +172,10 @@ object ObjectPrints {
                 PrintKind.DATA -> {
                     val mm = if (format.medium == MediumKind.UMD) KitShapes.UMD_DISC else format.discMm
                     val data = if (format.medium == MediumKind.UMD) DiscData.SILVER else format.data
-                    CasePrints.discData(data, mm, PrintLayout.textureSize(mm * SHARED_PX, mm * SHARED_PX, k.tier)[0])
+                    CasePrints.discData(data, mm, PrintLayout.textureSize(mm * SHARED_PX, mm * SHARED_PX, k.tier)[0]).also { b ->
+                        val r = b.width / 2f
+                        Wear.data(b, dataWear(k), r, r * 0.36f, b.width / mm)
+                    }
                 }
                 PrintKind.HINGE -> CasePrints.hinge()
                 PrintKind.MEDIUM_BACK -> cardSize(format, SHARED_PX, k.tier).let { CasePrints.cardBack(format.card ?: CardKind.DS, it[0], it[1]) }
