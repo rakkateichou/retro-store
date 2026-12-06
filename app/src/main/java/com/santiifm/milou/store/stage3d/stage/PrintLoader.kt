@@ -9,6 +9,7 @@ import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.ObjectPrints
 import com.santiifm.milou.store.stage3d.PrintKey
+import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.PrintShop
 import com.santiifm.milou.store.stage3d.Store3dCore
 import com.santiifm.milou.store.stage3d.Tones
@@ -47,7 +48,7 @@ class PrintLoader(
     fun tonesOf(item: StoreItem): Tones = tones.tones(item.id, item.parts.full, item.consoleId, item.coverName)
 
     /** The box art of [item], at most [maxPx] long (null: none to be had). */
-    fun art(item: StoreItem, maxPx: Int = 512): Deferred<Bitmap?> = arts.getOrPut("${item.id}@$maxPx") {
+    fun art(item: StoreItem, maxPx: Int = PrintLayout.artPx(0)): Deferred<Bitmap?> = arts.getOrPut("${item.id}@$maxPx") {
         scope.async {
             try {
                 val url = covers.url(item.consoleId, item.coverName) ?: return@async null
@@ -76,7 +77,8 @@ class PrintLoader(
     fun load(obj: KitObject3d, item: StoreItem, keys: List<PrintKey>) {
         ObjectPrints.load(core, obj, keys) { missing, show ->
             scope.launch {
-                val art = art(item).await()
+                // As large as the prints' tier needs: a big-tier print is the turntable's too, whichever screen draws it.
+                val art = art(item, PrintLayout.artPx(missing.maxOfOrNull { it.tier } ?: 0)).await()
                 val drawn = withContext(Dispatchers.Default) {
                     ObjectPrints.draw(missing, art, item.parts.full, obj.format, tonesOf(item), obj.w, obj.h, obj.d, obj.px,
                         obj.mz, BackFacts(item.parts.full))

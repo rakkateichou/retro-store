@@ -57,6 +57,19 @@ class PrintLayoutTest {
     }
 
     @Test
+    fun `a game's big-tier prints are drawn from art as large as their largest texture, on either screen`() {
+        assertEquals(PrintLayout.textureSize(400f, 200f, 1)[0], PrintLayout.artPx(1))
+        assertEquals(512, PrintLayout.artPx(0))
+        // The page's copy (PrintLoader) and the turntable share the big tier's prints: both draw them from that art,
+        // so whichever screen draws a game's first, the other gets the same.
+        val root = java.io.File("src/main/java/com/santiifm/milou/store/stage3d")
+        val loader = root.resolve("stage/PrintLoader.kt").readText()
+        assertTrue(Regex("""\bart\(item, PrintLayout\.artPx\(missing\.maxOfOrNull \{ it\.tier \}""").containsMatchIn(loader))
+        val turntable = root.resolve("turntable/Turntable3d.kt").readText()
+        assertTrue(Regex("""\bART_PX = PrintLayout\.artPx\(TurntablePrints\.TIER\)""").containsMatchIn(turntable))
+    }
+
+    @Test
     fun `discs have their hub and hole`() {
         assertEquals(21f, PrintLayout.hubMm(120f), 0f)
         assertEquals(17f, PrintLayout.hubMm(80f), 0f)

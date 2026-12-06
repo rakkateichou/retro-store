@@ -13,6 +13,7 @@ import com.santiifm.milou.store.stage3d.ObjLook
 import com.santiifm.milou.store.stage3d.ObjectPrints
 import com.santiifm.milou.store.stage3d.PrintKey
 import com.santiifm.milou.store.stage3d.PrintKind
+import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.PrintShop
 import com.santiifm.milou.store.stage3d.ScreenRenderer
 import com.santiifm.milou.store.stage3d.StageSet
@@ -216,7 +217,7 @@ class Turntable3d private constructor(
         const val REST_MS = 400L
 
         /** The box art and the screenshot as large as the big tier's prints use them. */
-        const val ART_PX = 1024
+        val ART_PX = PrintLayout.artPx(TurntablePrints.TIER)
 
         /** libretro's in-game screenshot of the box art at [coverUrl] (the same name; none when it has no such file). */
         fun shotUrl(coverUrl: String): String? =

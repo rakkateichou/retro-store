@@ -25,6 +25,12 @@ object PrintLayout {
      */
     fun pxPerDp(tier: Int): Float = if (tier >= 1) 6.4f else 3.8f
 
+    /**
+     * The box art a game's prints of [tier] are drawn from, at most this many px long: the big tier's cover is up to
+     * the largest texture, and both screens' objects of the game share it (the page's copy, the turntable's).
+     */
+    fun artPx(tier: Int): Int = if (tier >= 1) 1024 else 512
+
     /** The texture size of a print [wDp] x [hDp] at [tier], each side within [minPx]..[maxPx]. */
     fun textureSize(wDp: Float, hDp: Float, tier: Int, minPx: Int = 16, maxPx: Int = 1024): IntArray {
         val k = pxPerDp(tier)
