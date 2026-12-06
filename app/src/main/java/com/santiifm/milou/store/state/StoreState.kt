@@ -30,6 +30,8 @@ data class StoreFocus(
     val rowKey: String? = null,
     /** Each shelf's cursor, by [ShelfRow.key], kept while the cursor is on another shelf. */
     val cols: Map<String, Cursor> = emptyMap(),
+    /** Each shelf's track's scroll offset (dp), by [ShelfRow.key] ([com.santiifm.milou.store.stage.ShelfTracks]). */
+    val offs: Map<String, Float> = emptyMap(),
 )
 
 /** A tab of rows (Library's consoles, Downloads' sections): the row, by its key too, and each row's own cursor. */

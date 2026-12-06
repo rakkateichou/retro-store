@@ -53,8 +53,9 @@ object Scenes {
                 title = s.title,
                 objects = s.items.map { obj(data, it, mark = s.kind != ShelfKind.LIBRARY) },
                 col = Focus.col(f, s),
-                mode = if (s.kind == ShelfKind.CONSOLE) SizeMode.CON else SizeMode.MIX,
+                mode = ShelfTracks.mode(s),
                 count = shelfCount(data, s),
+                off = f.offs[s.key],
             )
         }
         return StageScene(
