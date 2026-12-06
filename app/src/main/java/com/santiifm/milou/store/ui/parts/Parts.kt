@@ -35,7 +35,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -57,6 +60,20 @@ fun Icon(icon: ImageVector, tint: Color, size: Dp, modifier: Modifier = Modifier
     Image(icon, contentDescription = null, modifier = modifier.size(size), colorFilter = ColorFilter.tint(tint))
 }
 
+/**
+ * A glyph's label, centred in its pill both ways like the mockup's `.k` (`line-height: 1` in a centring flex box): no
+ * font padding, and the line box trimmed to one em around the text's middle, so the box Compose centres is the text's
+ * own, not the font's ascent and descent with the padding above them.
+ */
+val KeyGlyphText = TextStyle(
+    fontSize = 11.sp,
+    fontWeight = FontWeight.Bold,
+    lineHeight = 11.sp,
+    textAlign = TextAlign.Center,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both),
+)
+
 /** A controller button's glyph ("L1", "Y"): a small outlined pill. */
 @Composable
 fun KeyGlyph(label: String, modifier: Modifier = Modifier, color: Color = Retro.text3, round: Boolean = label.length == 1) {
@@ -68,7 +85,7 @@ fun KeyGlyph(label: String, modifier: Modifier = Modifier, color: Color = Retro.
             .padding(horizontal = if (round) 0.dp else 5.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = color, style = KeyGlyphText, maxLines = 1)
     }
 }
 
