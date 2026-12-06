@@ -1,5 +1,6 @@
 package com.santiifm.milou.data.library
 
+import android.content.Intent
 import com.santiifm.milou.core.psn.Vita3k
 import com.santiifm.milou.core.psn.VitaDocIds
 import kotlinx.coroutines.CoroutineScope
@@ -332,4 +333,209 @@ class VitaInstallerTest {
         assertEquals(0, startedCount())
         assertEquals("Vita3K ZX isn't installed: it installs PS Vita games", messages.last())
     }
+
+    @Test
+    fun `a game Vita3K installed while the app was away more than 20 minutes isn't taken for a failed hand-off`() {
+        handedOff()
+        // Vita3K in front: the poll looks once, nothing there yet.
+        device.inFront.value = false
+        process()
+        // Vita3K installs it and quits; the owner opens the app 25 minutes later.
+        storage.installed("PCSA00011")
+        now += 25 * 60_000L
+        device.inFront.value = true
+
+        process()
+        assertEquals("still handed, confirmed at the next look", listOf(VitaInstaller.HANDED to 0), jobs().map { it.stage to it.failures })
+        process()
+
+        assertEquals("[vita_game_id] PCSA00011", stub().readText())
+        assertEquals(emptyList<VitaInstaller.VitaJob>(), jobs())
+        assertEquals("not handed to Vita3K again", 1, startedCount())
+    }
+
+    @Test
+    fun `a hand-off taken for failed that Vita3K finished later is noticed, not handed again`() {
+        val file = handedOff()
+        now += VitaInstaller.NOTHING_AFTER_MS + 1
+        process()
+        assertEquals(listOf(VitaInstaller.INBOX to 1), jobs().map { it.stage to it.failures })
+
+        // Vita3K was slow: the game is there now. A Get of it, or the next look, finds it.
+        storage.installed("PCSA00011")
+        assertEquals(VitaInstaller.READY, runBlocking { installer.shortcut(file) })
+        process()
+        process()
+
+        assertEquals("[vita_game_id] PCSA00011", stub().readText())
+        assertEquals(emptyList<VitaInstaller.VitaJob>(), jobs())
+        assertEquals("no second install of a game Vita3K has", 1, startedCount())
+    }
+
+    @Test
+    fun `a start of Vita3K that fails right after the copy keeps the job, and the next start hands it off`() {
+        var refuse = true
+        val refusing = object : VitaDevice by device {
+            override fun start(intent: Intent) {
+                if (refuse) throw SecurityException("Permission Denial: starting Intent")
+                device.start(intent)
+            }
+        }
+        val installer = kit.vitaInstaller(storage, refusing, jobsDir, manual, clock = { now })
+            .also { it.onMessage = { _, _, m -> synchronized(messages) { messages += m } } }
+        device.inFront.value = true
+        runBlocking { installer.stage(kit.vitaCatalog(), download()) }
+
+        runBlocking { installer.process() }
+        runBlocking { installer.process() }
+
+        assertArrayEquals("Vita3K's copy is there", pkgBytes, storage.files[inbox])
+        assertEquals("kept, not dropped as gone: $messages", listOf(VitaInstaller.INBOX), runBlocking { installer.jobs() }.map { it.stage })
+        assertFalse(messages.toString(), VitaInstaller.GONE in messages)
+        refuse = false
+        runBlocking { installer.process() }
+        assertEquals(1, startedCount())
+        assertEquals(listOf(VitaInstaller.HANDED), runBlocking { installer.jobs() }.map { it.stage })
+    }
+
+    @Test
+    fun `a job left staged whose copy is in Vita3K's storage goes on from there`() {
+        device.inFront.value = true
+        val file = kit.vitaCatalog()
+        // What an older run left: the copy made and the app's own deleted, the job still STAGED.
+        stage(file)
+        jobsDir.listFiles()!!.filter { it.name.endsWith(".pkg") }.forEach { it.delete() }
+        storage.put(inbox, pkgBytes)
+
+        process()
+
+        assertEquals(1, startedCount())
+        assertFalse(messages.toString(), VitaInstaller.GONE in messages)
+    }
+
+    @Test
+    fun `a title whose app folder is only half there isn't taken for installed`() {
+        val file = kit.vitaCatalog()
+        // A removal cut short: param.sfo left, eboot.bin and the rest gone.
+        storage.installed("PCSA00011")
+        storage.files.remove(VitaDocIds.eboot("PCSA00011"))
+
+        assertNull("downloaded and installed again", runBlocking { installer.shortcut(file) })
+        assertFalse(stub().exists())
+    }
+
+    @Test
+    fun `a game waiting for another goes to Vita3K in the run that finishes the other, also when it is listed first`() {
+        val gravity = kit.vitaCatalog()
+        val wipeout = kit.vitaCatalog("WipEout 2048 (USA).pkg", "PCSA00015", "UP9000-PCSA00015_00-WIPEOUT2048USA00")
+        device.inFront.value = true
+        stage(gravity)
+        process()
+        now += VitaInstaller.NOTHING_AFTER_MS + 1 // that hand-off installed nothing (a game was running in Vita3K)
+        process()
+        assertEquals(listOf(VitaInstaller.INBOX to 1), jobs().map { it.stage to it.failures })
+        runBlocking { installer.stage(wipeout, File(tmp.root, "w.pkg").apply { writeBytes(pkgBytes) }) }
+        process()
+        assertEquals(2, startedCount())
+        // The owner gets Gravity Rush again: it waits for WipEout, which is after it in the jobs file.
+        assertEquals(VitaInstaller.READY, runBlocking { installer.shortcut(gravity) })
+        assertEquals(listOf("Gravity Rush (USA).pkg", "WipEout 2048 (USA).pkg"), jobs().map { it.fileName })
+
+        storage.installed("PCSA00015")
+        process() // WipEout's eboot.bin, first seen
+        assertEquals(2, startedCount())
+        process() // WipEout done: Gravity Rush goes in the same run, with nothing left to look again for it
+
+        assertTrue(File(kit.roms, "psvita/WipEout 2048 (USA).dpt").exists())
+        assertEquals(3, startedCount())
+    }
+
+    @Test
+    fun `a download whose catalog was refreshed meanwhile still finds its licence and its SHA-256`() {
+        val queued = kit.vitaCatalog(sha256 = "ab".repeat(32))
+        // Refresh catalog: the console's files are deleted and inserted again, with new ids (psn_content follows).
+        runBlocking { kit.db.downloadableFileDao().deleteFilesByConsoleId(VITA_CONSOLE) }
+        val again = kit.vitaCatalog(sha256 = "ab".repeat(32))
+        assertTrue(again.id != queued.id)
+
+        assertEquals("ab".repeat(32), runBlocking { installer.sha256Of(queued) })
+        val outcome = stage(queued)
+
+        assertEquals(InstallOutcome.Staged(VitaInstaller.READY), outcome)
+        assertEquals(listOf(VitaInstaller.STAGED), jobs().map { it.stage })
+    }
+
+    @Test
+    fun `a dropped install goes with its files, and never reaches Vita3K`() {
+        storage.grant = false
+        val file = kit.vitaCatalog()
+        stage(file)
+        assertEquals(listOf("UP9000-PCSA00011_00-PDUSAP1648614961.pkg"), jobsDir.list()!!.filter { it.endsWith(".pkg") })
+
+        // Downloads: "Delete File" on its finished entry (or a removal of the title).
+        runBlocking { installer.drop(file.consoleId, file.fileName) }
+        storage.grant = true
+        device.inFront.value = true
+        process()
+
+        assertEquals(emptyList<VitaInstaller.VitaJob>(), jobs())
+        assertEquals("its PKG went", emptyList<String>(), jobsDir.list()!!.filter { it.endsWith(".pkg") })
+        assertEquals("nothing handed to Vita3K", 0, startedCount())
+        assertTrue(storage.files.isEmpty())
+    }
+
+    @Test
+    fun `a dropped install whose copy is in Vita3K's storage takes that copy along, and only that`() {
+        val file = kit.vitaCatalog()
+        stage(file)
+        process() // copied into Vita3K's storage; the app isn't in front
+        val other = VitaDocIds.inboxPkg("UP9000-PCSA00015_00-WIPEOUT2048USA00")
+        val wipeout = kit.vitaCatalog("WipEout 2048 (USA).pkg", "PCSA00015", "UP9000-PCSA00015_00-WIPEOUT2048USA00")
+        runBlocking { installer.stage(wipeout, File(tmp.root, "w.pkg").apply { writeBytes(pkgBytes) }) }
+        process()
+        storage.put(save, ByteArray(4))
+
+        runBlocking { installer.drop(file.consoleId, file.fileName) }
+
+        assertNull(storage.files[inbox])
+        assertArrayEquals("the other game's copy stays", pkgBytes, storage.files[other])
+        assertEquals(listOf(save, other).sorted(), storage.files.keys.sorted())
+        assertEquals(listOf("WipEout 2048 (USA).pkg"), jobs().map { it.fileName })
+    }
+
+    @Test
+    fun `PKGs no job has go at the first run, in the app's files and in Vita3K's inbox, and the jobs' own stay`() {
+        val file = kit.vitaCatalog()
+        stage(file)
+        val stray = File(jobsDir, "UP9000-PCSE00001_00-GONEGAME00000000.pkg").apply { writeBytes(pkgBytes) }
+        val strayInbox = VitaDocIds.inboxPkg("UP9000-PCSE00002_00-GONEGAME00000001")
+        storage.put(strayInbox, pkgBytes)
+        storage.put(save, ByteArray(4))
+        storage.put("ux0/app/PCSE00002/eboot.bin", ByteArray(4))
+        val note = File(jobsDir, "notes.txt").apply { writeText("not a PKG") }
+
+        process()
+
+        assertFalse("a staged PKG of no job", stray.exists())
+        assertNull("an inbox PKG of no job", storage.files[strayInbox])
+        assertArrayEquals("the job's own, copied on", pkgBytes, storage.files[inbox])
+        assertEquals(listOf(VitaInstaller.INBOX), jobs().map { it.stage })
+        assertTrue("nothing but PKGs", note.exists())
+        assertEquals("nothing outside the inbox", listOf(inbox, "ux0/app/PCSE00002/eboot.bin", save).sorted(), storage.files.keys.sorted())
+    }
+
+    @Test
+    fun `an unreadable jobs file deletes no PKG`() {
+        jobsDir.mkdirs()
+        val staged = File(jobsDir, "UP9000-PCSA00011_00-PDUSAP1648614961.pkg").apply { writeBytes(pkgBytes) }
+        storage.put(inbox, pkgBytes)
+        File(jobsDir, "jobs.json").writeText("[{\"consoleId\": ")
+
+        process()
+
+        assertTrue(staged.exists())
+        assertArrayEquals(pkgBytes, storage.files[inbox])
+    }
+
+    private val save = "ux0/user/00/savedata/PCSA00011/sdslot.dat"
 }

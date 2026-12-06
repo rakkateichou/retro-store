@@ -528,6 +528,41 @@ class DownloadServiceTest {
         assertEquals("[vita_game_id] PCSA00011", File(roms, "psvita/Gravity Rush (USA).dpt").readText())
     }
 
+    @Test
+    fun `deleting a PS Vita download's file drops its install, which then never goes to Vita3K`() {
+        val game = vitaGame(server(), sha256(body))
+        vitaStorage.grant = false
+        val service = vitaService()
+        service.startDownload(game)
+        waitFor("the download") { statusOf(game) == DownloadStatus.COMPLETED }
+        assertEquals(VitaInstaller.NEEDS_GRANT, tracker.getDownloads().single().message)
+        assertEquals(listOf("UP9000-PCSA00011_00-PDUSAP1648614961.pkg"), vitaJobs.list()!!.filter { it.endsWith(".pkg") })
+
+        service.deleteDownload(DownloadKey.of(game), deleteFile = true)
+        waitFor("the job to go") { runBlocking { vitaInstaller!!.jobs() }.isEmpty() }
+
+        assertEquals("its PKG went too", emptyList<String>(), vitaJobs.list()!!.filter { it.endsWith(".pkg") })
+        vitaStorage.grant = true
+        vitaDevice.inFront.value = true
+        runBlocking { vitaInstaller!!.process() }
+        assertEquals("nothing handed to Vita3K", emptyList<android.content.Intent>(), vitaDevice.started)
+        assertTrue(vitaStorage.files.isEmpty())
+    }
+
+    @Test
+    fun `a removal of a PS Vita game drops its install that waits for Vita3K`() {
+        val game = vitaGame(server(), sha256(body))
+        vitaStorage.grant = false
+        val service = vitaService()
+        service.startDownload(game)
+        waitFor("the download") { statusOf(game) == DownloadStatus.COMPLETED }
+
+        runBlocking { service.discardDownload(DownloadKey.of(game)) }
+
+        assertEquals(emptyList<VitaInstaller.VitaJob>(), runBlocking { vitaInstaller!!.jobs() })
+        assertEquals(emptyList<String>(), vitaJobs.list()!!.filter { it.endsWith(".pkg") })
+    }
+
     private companion object {
         const val GBA = "nintendo_gameboy_advance"
         const val PSX = "sony_playstation"

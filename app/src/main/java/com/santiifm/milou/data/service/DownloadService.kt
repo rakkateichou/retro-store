@@ -190,6 +190,7 @@ class DownloadService @Inject constructor(
             if (deleteFile && entity != null) {
                 // Milou r: library installs are removed by what each install recorded (LibraryRemover).
                 if (!libraryRemover.removeInstall(entity)) downloadFileManager.deleteFileByName(entity, true, extracted)
+                vita?.drop(entity.consoleId, entity.fileName) // Milou r: a PS Vita game on its way to Vita3K stops there
             }
         }
     }
@@ -202,7 +203,7 @@ class DownloadService @Inject constructor(
     /**
      * Milou r: a removal of the game drops its download: stopped if it is queued or running (waiting for its run to
      * end), off the list and the saved queue, and its unfinished data deleted (a torrent's part in torrent_data, which
-     * cancelling alone leaves, and an HTTP download's).
+     * cancelling alone leaves, and an HTTP download's, and a PS Vita game's install that waits for Vita3K).
      */
     suspend fun discardDownload(key: DownloadKey) {
         val partial = torrentDownloadService.getFileInfo(key)?.let { File(context.cacheDir, "torrent_data/${it.relativePath}") }
@@ -213,6 +214,8 @@ class DownloadService @Inject constructor(
         if (partial != null && partial.delete()) {
             TorrentCache.pruneEmptyDirs(partial.parentFile, File(context.cacheDir, "torrent_data"))
         }
+        // A PS Vita game on its way to Vita3K doesn't get there after the owner removed it.
+        vita?.drop(key.consoleId, key.fileName)
     }
 
     fun getDownloads(): List<DownloadItemModel> = downloadProgressTracker.getDownloads()

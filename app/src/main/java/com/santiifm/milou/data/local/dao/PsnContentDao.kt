@@ -41,6 +41,16 @@ abstract class PsnContentDao {
     @Query("SELECT * FROM psn_content WHERE fileId = :fileId")
     abstract suspend fun byFileId(fileId: Long): PsnContentEntity?
 
+    /**
+     * The row of [consoleId]'s catalog file [fileName], by name: a download keeps the file it was queued with, and a
+     * refresh of the console's catalog inserts its files again under new ids (their rows follow them).
+     */
+    @Query(
+        "SELECT p.* FROM psn_content p JOIN downloadable_files f ON f.id = p.fileId " +
+            "WHERE f.consoleId = :consoleId AND f.fileName = :fileName ORDER BY p.fileId DESC LIMIT 1"
+    )
+    abstract suspend fun byFile(consoleId: String, fileName: String): PsnContentEntity?
+
     /** Every catalog file of a title id (one per region's list entry; usually one). */
     @Query("SELECT * FROM psn_content WHERE titleId = :titleId ORDER BY fileId")
     abstract suspend fun byTitleId(titleId: String): List<PsnContentEntity>

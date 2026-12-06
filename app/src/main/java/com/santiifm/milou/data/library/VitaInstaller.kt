@@ -89,7 +89,8 @@ class AndroidVitaDevice(private val context: Context, foreground: AppForeground)
  *    booting the game; one job at a time.
  * 4. Every [pollMs] the installer looks for the app's `param.sfo` (its TITLE_ID the job's) and an `eboot.bin` whose
  *    size stays the same, and waits for the app to be back in front (Vita3K has quit). A job with nothing installed 2
- *    minutes after the hand-off (or not finished after 20) failed: it waits for a Get of the game to try again.
+ *    minutes after the hand-off (or still no `param.sfo` and `eboot.bin` after 20) failed: it waits for a Get of the
+ *    game to try again, unless the game turns up in Vita3K meanwhile (Vita3K was slow).
  * 5. The inbox PKG goes, and the game's stub `ROMs/psvita/<name>.dpt` (exactly `[vita_game_id] <TID>`, no newline,
  *    written atomically, at the top of the folder: Cocoon doesn't look in subfolders) is written and recorded as the
  *    file's install, unless a stub of the title is there already (the owner's `GRAVITY RUSH.dpt`): no second one. Then
@@ -161,13 +162,21 @@ class VitaInstaller internal constructor(
     /** The eboot.bin size the last look saw, by title id. */
     private val ebootSizes = HashMap<String, Long>()
     private var poller: Job? = null
+    /** The staged files [stage] is moving in, not yet in the jobs file: [sweep] leaves them. */
+    private val staging = HashSet<String>()
+    /** Whether [sweep] has looked through the app's files, and Vita3K's inbox, in this process. */
+    private var sweptFiles = false
+    private var sweptInbox = false
 
     init {
         scope.launch { device.inFront.collect { if (it) process() } }
     }
 
     /** The SHA-256 a PS Vita catalog file's PKG must have, when NoPayStation's list has one. */
-    suspend fun sha256Of(file: DownloadableFileEntity): String? = psn.byFileId(file.id)?.sha256
+    suspend fun sha256Of(file: DownloadableFileEntity): String? = licenceOf(file)?.sha256
+
+    /** [file]'s `psn_content` row, by its name: the download's file may be from before a refresh of the catalog. */
+    private suspend fun licenceOf(file: DownloadableFileEntity) = psn.byFile(file.consoleId, file.fileName)
 
     /**
      * Before [file] is downloaded: what makes the download needless. Its PKG is waiting for Vita3K already (the job
@@ -175,7 +184,7 @@ class VitaInstaller internal constructor(
      * written, unless there is one). Returns what the downloads list says then, or null to download it.
      */
     suspend fun shortcut(file: DownloadableFileEntity): String? {
-        val row = psn.byFileId(file.id) ?: return null
+        val row = licenceOf(file) ?: return null
         val waiting = jobsMutex.withLock {
             val jobs = load()
             val job = jobs.firstOrNull { it.consoleId == file.consoleId && it.fileName == file.fileName } ?: return@withLock false
@@ -186,7 +195,7 @@ class VitaInstaller internal constructor(
             kick()
             return READY
         }
-        if (storage.granted() && storage.stat(VitaDocIds.paramSfo(row.titleId)) != null) {
+        if (storage.granted() && installedIn(row.titleId)) {
             val where = lock.withLock { placeStub(file.consoleId, file.fileName, row.titleId) }
             return already(where)
         }
@@ -198,22 +207,45 @@ class VitaInstaller internal constructor(
      * `files/vita/` and makes it a job. Called by the library installer, which holds [LibraryLock].
      */
     suspend fun stage(file: DownloadableFileEntity, source: File): InstallOutcome {
-        val row = psn.byFileId(file.id)
+        val row = licenceOf(file)
             ?: return InstallOutcome.Failed("No PS Vita licence for this file: refresh the console's catalog in Sources")
         if (!DptStub.isTitleId(row.titleId)) return InstallOutcome.Failed("Not a PS Vita title id: ${row.titleId}")
         dir.mkdirs()
         val staged = stagedFile(row.contentId)
-        staged.delete()
-        if (!source.renameTo(staged)) {
-            source.copyTo(staged, overwrite = true)
-            source.delete()
-        }
-        jobsMutex.withLock {
-            val jobs = load().filterNot { it.consoleId == file.consoleId && it.fileName == file.fileName }
-            save(jobs + VitaJob(file.consoleId, file.fileName, row.titleId, row.contentId, STAGED))
+        synchronized(staging) { staging += staged.name }
+        try {
+            staged.delete()
+            if (!source.renameTo(staged)) {
+                source.copyTo(staged, overwrite = true)
+                source.delete()
+            }
+            jobsMutex.withLock {
+                val jobs = load().filterNot { it.consoleId == file.consoleId && it.fileName == file.fileName }
+                save(jobs + VitaJob(file.consoleId, file.fileName, row.titleId, row.contentId, STAGED))
+            }
+        } finally {
+            synchronized(staging) { staging -= staged.name }
         }
         kick()
         return InstallOutcome.Staged(if (storage.granted()) READY else NEEDS_GRANT)
+    }
+
+    /**
+     * The owner let go of [fileName]'s download (Downloads' "Delete File", a removal of the game): its job goes, with
+     * the PKG it has in the app's files and its copy in Vita3K's inbox, so the game never goes to Vita3K after all.
+     */
+    suspend fun drop(consoleId: String, fileName: String) {
+        val job = jobsMutex.withLock {
+            val jobs = load()
+            val job = jobs.firstOrNull { it.consoleId == consoleId && it.fileName == fileName } ?: return
+            save(jobs.filterNot { it.sameGame(job) })
+            job
+        }
+        stagedFile(job.contentId).delete()
+        if (jobsMutex.withLock { load() }.none { it.contentId == job.contentId } && storage.granted()) {
+            storage.delete(VitaDocIds.inboxPkg(job.contentId))
+        }
+        Log.i(TAG, "PS Vita install of $fileName dropped")
     }
 
     /** Moves the jobs on, in the background. */
@@ -230,20 +262,31 @@ class VitaInstaller internal constructor(
      */
     suspend fun process() {
         val handedLeft = processMutex.withLock {
-            for (job in jobsMutex.withLock { load() }) {
-                val handing = jobsMutex.withLock { load() }.any { it.stage == HANDED && !it.sameGame(job) }
-                val next = try {
-                    step(job, handing)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "PS Vita install of ${job.fileName}: ${e.message}")
-                    note(job, couldNot(e.message ?: e.javaClass.simpleName))
-                    job
-                }
-                if (next != job) jobsMutex.withLock {
-                    val jobs = load()
-                    if (jobs.any { it == job }) save(jobs.mapNotNull { if (it == job) next else it })
+            sweep()
+            // The hand-offs first: one that ends here lets a game waiting for it go to Vita3K in this same run.
+            for (first in jobsMutex.withLock { load() }.sortedBy { if (it.stage == HANDED) 0 else 1 }) {
+                var job = first
+                while (true) {
+                    val handing = jobsMutex.withLock { load() }.any { it.stage == HANDED && !it.sameGame(job) }
+                    val next = try {
+                        step(job, handing)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "PS Vita install of ${job.fileName}: ${e.message}")
+                        note(job, couldNot(e.message ?: e.javaClass.simpleName))
+                        job
+                    }
+                    if (next == job) break
+                    // Each step is saved as it is made: a hand-off that fails next keeps the copy made before it.
+                    val kept = jobsMutex.withLock {
+                        val jobs = load()
+                        jobs.any { it == job }.also { if (it) save(jobs.mapNotNull { j -> if (j == job) next else j }) }
+                    }
+                    if (!kept) break
+                    // Copied into Vita3K's storage: the app's copy goes, and the job goes on to the hand-off.
+                    if (job.stage == STAGED && next?.stage == INBOX) stagedFile(job.contentId).delete() else break
+                    job = next
                 }
             }
             jobsMutex.withLock { load() }.any { it.stage == HANDED }
@@ -278,6 +321,8 @@ class VitaInstaller internal constructor(
             STAGED -> {
                 val staged = stagedFile(job.contentId)
                 if (!staged.isFile) {
+                    // An older run made the copy and deleted the app's own before it saved the step.
+                    if (storage.stat(VitaDocIds.inboxPkg(job.contentId))?.directory == false) return job.copy(stage = INBOX)
                     note(job, GONE)
                     return null
                 }
@@ -288,10 +333,17 @@ class VitaInstaller internal constructor(
                 }
                 note(job, COPYING)
                 storage.write(VitaDocIds.inboxPkg(job.contentId), staged)
-                staged.delete()
-                step(job.copy(stage = INBOX), handing)
+                // The app's copy goes once this step is saved ([process]).
+                job.copy(stage = INBOX)
             }
             INBOX -> {
+                // Vita3K has it after all (a hand-off taken for failed that it finished later): confirmed as a
+                // hand-off is, never installed again.
+                ebootOf(job.titleId)?.let { size ->
+                    ebootSizes[job.titleId] = size
+                    note(job, INSTALLING)
+                    return job.copy(stage = HANDED, handedAt = clock(), failures = 0)
+                }
                 when {
                     handing -> note(job, WAITS_FOR_ANOTHER)
                     job.failures > 0 -> note(job, HANDOFF_FAILED)
@@ -320,9 +372,8 @@ class VitaInstaller internal constructor(
     /** A job Vita3K was started for: finished, failed, or still under way. */
     private suspend fun handed(job: VitaJob): VitaJob? {
         val tid = job.titleId
-        val sfo = storage.read(VitaDocIds.paramSfo(tid), ParamSfo.MAX_BYTES)?.let(ParamSfo::parse)
-        val eboot = storage.stat(VitaDocIds.eboot(tid))?.size ?: -1L
-        val stable = sfo?.titleId == tid && eboot > 0 && ebootSizes[tid] == eboot
+        val eboot = ebootOf(tid) ?: -1L
+        val stable = eboot > 0 && ebootSizes[tid] == eboot
         ebootSizes[tid] = eboot
         val front = device.inFront.value
         if (stable && front) {
@@ -333,6 +384,9 @@ class VitaInstaller internal constructor(
             note(job, installed(where))
             return null
         }
+        // The game is there, its eboot.bin not yet seen the same twice (the app was away meanwhile): never failed
+        // for the time that passed, the next look confirms it.
+        if (eboot > 0) return job
         val since = clock() - job.handedAt
         val nothing = storage.stat(VitaDocIds.app(tid)) == null
         if (front && ((nothing && since > NOTHING_AFTER_MS) || since > GIVE_UP_AFTER_MS)) {
@@ -340,6 +394,46 @@ class VitaInstaller internal constructor(
             return job.copy(stage = INBOX, failures = job.failures + 1)
         }
         return job
+    }
+
+    /**
+     * The size of [titleId]'s `eboot.bin` when Vita3K has the title: its `param.sfo` names it and the `eboot.bin` has
+     * bytes (a folder a removal cut short may keep the one without the other); null when it hasn't.
+     */
+    private fun ebootOf(titleId: String): Long? {
+        val sfo = storage.read(VitaDocIds.paramSfo(titleId), ParamSfo.MAX_BYTES)?.let(ParamSfo::parse)
+        if (sfo?.titleId != titleId) return null
+        return storage.stat(VitaDocIds.eboot(titleId))?.takeIf { !it.directory && it.size > 0 }?.size
+    }
+
+    private fun installedIn(titleId: String) = ebootOf(titleId) != null
+
+    /**
+     * Once per process, holding [processMutex]: the PKGs no job has go, from the app's files (a job dropped while its
+     * step ran, an older version's) and from Vita3K's inbox. Nothing when the jobs file can't be read.
+     */
+    private suspend fun sweep() {
+        if (sweptFiles && sweptInbox) return
+        val ids = jobsMutex.withLock {
+            val jobs = loadOrNull() ?: return
+            val ids = jobs.mapTo(HashSet()) { it.contentId }
+            if (!sweptFiles) {
+                val kept = ids.mapTo(HashSet()) { stagedFile(it).name } + synchronized(staging) { staging.toSet() }
+                dir.listFiles().orEmpty().filter { it.isFile && it.name.endsWith(".pkg") && it.name !in kept }.forEach {
+                    Log.i(TAG, "No job has ${it.name}: deleted")
+                    it.delete()
+                }
+                sweptFiles = true
+            }
+            ids
+        }
+        if (sweptInbox || !storage.granted()) return
+        val kept = ids.mapTo(HashSet()) { VitaDocIds.inboxPkg(it) }
+        storage.list(VitaDocIds.INBOX)?.filter { !it.directory && it.path.endsWith(".pkg") && it.path !in kept }?.forEach {
+            Log.i(TAG, "No job has ${it.path} in Vita3K's storage: deleted")
+            storage.delete(it.path)
+        }
+        sweptInbox = true
     }
 
     /**
@@ -389,7 +483,10 @@ class VitaInstaller internal constructor(
 
     // The jobs file: read and written holding [jobsMutex].
 
-    private fun load(): List<VitaJob> = try {
+    private fun load(): List<VitaJob> = loadOrNull().orEmpty()
+
+    /** The jobs; null when the file is there but can't be read. */
+    private fun loadOrNull(): List<VitaJob>? = try {
         if (!jobsFile.isFile) emptyList() else JSONArray(jobsFile.readText()).let { array ->
             (0 until array.length()).map { i ->
                 val o = array.getJSONObject(i)
@@ -401,7 +498,7 @@ class VitaInstaller internal constructor(
         }
     } catch (e: Exception) {
         Log.w(TAG, "The PS Vita jobs file is unreadable: ${e.message}")
-        emptyList()
+        null
     }
 
     private fun save(jobs: List<VitaJob>) {
