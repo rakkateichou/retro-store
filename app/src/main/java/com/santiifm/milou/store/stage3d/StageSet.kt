@@ -87,21 +87,19 @@ class StageSet(private val screen: ScreenRenderer, private val scene: Scene = sc
         val mesh = MeshData().apply { disc(radius, 0.01f, thickness, 96, intArrayOf(0, 1, 2)) }
         val mi = core.material(Store3dCore.Finish.PLASTIC, null, linearRgba(0xFF221E1B.toInt()))
         mi.setDepthWrite(false)
-        val e = add(mesh, mi, platterAt(cx, line, thickness, 1f), shadows = true)
+        val e = add(mesh, mi, platterAt(cx, line, thickness), shadows = true)
         rm.setReceiveShadows(rm.getInstance(e), true)
         rm.setPriority(rm.getInstance(e), 0)
         platter = e
-        platterPlace = floatArrayOf(cx, line, thickness)
         return this
     }
 
     private var platter = 0
-    private var platterPlace: FloatArray? = null
 
-    /** The platter at [scale] of its size, about its middle. */
-    fun scalePlatter(scale: Float) {
-        val (cx, line, thickness) = platterPlace ?: return
-        tm.setTransform(tm.getInstance(platter), platterAt(cx, line, thickness, scale).m)
+    /** Shows the platter, or hides it (its layer out of the view's). */
+    fun showPlatter(shown: Boolean) {
+        if (platter == 0) return
+        rm.setLayerMask(rm.getInstance(platter), 0xFF, if (shown) 0x01 else 0x00)
         screen.invalidate()
     }
 
@@ -136,9 +134,9 @@ class StageSet(private val screen: ScreenRenderer, private val scene: Scene = sc
     }
 
     companion object {
-        /** Where the platter of [thickness] goes, its top at [line] below [cx] at [scale]: about its middle. */
-        fun platterAt(cx: Float, line: Float, thickness: Float, scale: Float): Mat4 =
-            Mat4().translate(cx, -line - thickness / 2, 0f).scale(scale, scale, scale).rotateX(-90f)
+        /** Where the platter of [thickness] goes, its top at [line] below [cx]. */
+        fun platterAt(cx: Float, line: Float, thickness: Float): Mat4 =
+            Mat4().translate(cx, -line - thickness / 2, 0f).rotateX(-90f)
 
         /** [RoomLight.faces] as a prefiltered cubemap (every roughness gets its own blur in the mip chain). */
         fun roomReflections(engine: Engine): Texture {

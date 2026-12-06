@@ -23,10 +23,10 @@ interface TurntableRenderer {
     fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient? = null)
 
     /**
-     * The platter at [scale] of its size: the host keeps it at one over the view's zoom, frame by frame, so the
-     * platter shows the same size whatever the zoom (zoomed with the view it would fill the screen under the game).
+     * Shows the platter, or hides it: the host hides it while the view is zoomed and draws it in its place instead
+     * ([RestingPlatter]), so it stays where it is while the game comes forward.
      */
-    fun platter(scale: Float) {}
+    fun platter(shown: Boolean) {}
 
     /** Gives back everything it holds (the view goes with the host). */
     fun release()

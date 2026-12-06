@@ -8,6 +8,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -29,7 +30,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -37,9 +41,11 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage3d.turntable.RestingPlatter
 import com.santiifm.milou.store.stage3d.turntable.TurntableDriver
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer
@@ -91,10 +97,48 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
     val scale = animateFloatAsState(zoom.scale, spec, label = "turntable scale")
     val tx = animateFloatAsState(zoom.tx, spec, label = "turntable x")
     val ty = animateFloatAsState(zoom.ty, spec, label = "turntable y")
-    // The platter keeps its size through every zoom: one over the view's, frame by frame.
-    LaunchedEffect(host) { snapshotFlow { scale.value }.collect { host.renderer.platter(1f / it) } }
+    // The platter stays where it is while the game comes forward: the 3D one would go with the view, so it hides,
+    // and the resting one shows in its place, dimming with the panel.
+    LaunchedEffect(host) {
+        snapshotFlow { scale.value > 1f + ZOOMED }.distinctUntilChanged().collect { host.renderer.platter(!it) }
+    }
+    PlatterInPlace { ((scale.value - 1f) / (TurntableZoom.SIDE - 1f)).coerceIn(0f, 1f) }
     // One view per renderer: AndroidView makes its view once.
     key(host) { TurntableView(host, scale, tx, ty, dispatch) }
+}
+
+/** How far over 1 the view's scale is before the 3D platter hides and [PlatterInPlace] shows. */
+private const val ZOOMED = 0.001f
+
+/** The resting platter's faces (dir-d.css `.d-tt-plat`, as the 3D one's lit plastic shows at rest). */
+private val PLATTER_TOP = Color(0xFF26221F)
+private val PLATTER_EDGE = Color(0xFF141210)
+
+/**
+ * The platter in its place while the turntable is zoomed ([zoom]: 0 at rest, 1 zoomed in), where the 3D one stood
+ * ([RestingPlatter]), dimming as the details do ([TurntableZoom.DIM]). Nothing at rest: the 3D one is there.
+ */
+@Composable
+private fun PlatterInPlace(zoom: () -> Float) {
+    val top = remember { platterPath(RestingPlatter.top()) }
+    val bottom = remember { platterPath(RestingPlatter.bottom()) }
+    Canvas(
+        Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).graphicsLayer {
+            val z = zoom()
+            alpha = if (z <= 0f) 0f else 1f - (1f - TurntableZoom.DIM) * z
+        }
+    ) {
+        scale(density, density, pivot = Offset.Zero) {
+            drawPath(bottom, PLATTER_EDGE)
+            drawPath(top, PLATTER_TOP)
+        }
+    }
+}
+
+private fun platterPath(points: FloatArray): Path = Path().apply {
+    moveTo(points[0], points[1])
+    for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
+    close()
 }
 
 @Composable
