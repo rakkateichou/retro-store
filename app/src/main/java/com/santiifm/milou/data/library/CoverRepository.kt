@@ -3,8 +3,12 @@ package com.santiifm.milou.data.library
 import android.content.Context
 import android.util.Log
 import com.google.gson.JsonParser
+import com.santiifm.milou.core.covers.CoverPick
 import com.santiifm.milou.core.covers.LibretroThumbnails
 import com.santiifm.milou.core.covers.ThumbnailIndex
+import com.santiifm.milou.core.naming.RomName
+import com.santiifm.milou.store.catalog.VersionGrouper
+import com.santiifm.milou.store.meta.GameMetaDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -18,17 +22,20 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Box art from libretro-thumbnails (no account or key needed).
+ * Box art from libretro-thumbnails (no account or key needed), and the media index's LaunchBox box front where
+ * libretro has none for a game, or only one from another part of the world.
  *
  * For each system it keeps the list of thumbnail names (two GitHub API calls, cached on disk for two weeks), so a
  * game whose exact No-Intro name has no box still gets the closest one (same title, best matching region) and the
  * grid doesn't ask for images that don't exist. Without the list (offline, rate limited) it tries the exact name.
- * The images themselves are cached by Coil.
+ * The images themselves are cached by Coil, LaunchBox's with libretro's. Every cover in the app and the store (the
+ * browse grid, the store's 2D parts, the shelf, page and turntable prints) comes from [coverUrl].
  */
 @Singleton
 class CoverRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val locator: LibraryLocator,
+    private val meta: GameMetaDao,
 ) {
     private val indexes = ConcurrentHashMap<String, ThumbnailIndex>()
     private val failedAt = ConcurrentHashMap<String, Long>()
@@ -36,18 +43,43 @@ class CoverRepository @Inject constructor(
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val dir get() = File(context.filesDir, "thumbnail-index").apply { mkdirs() }
 
-    /** The box art URL for a catalog file ([baseName]: its name without extension), or null when there is none. */
+    /**
+     * The cover URL for a catalog file or store game ([baseName]: its name without extension), or null when there is
+     * none: libretro's box when its region suits the game, else the media index's box front, else libretro's anyway.
+     */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
         val key = "$consoleId/$baseName"
         urls[key]?.let { return it.ifEmpty { null } }
         if (!LibretroThumbnails.wantsCover(baseName)) return null
+        val libretro = libretro(consoleId, baseName)
+        if (libretro?.url != null && libretro.fits) return libretro.url.also { urls[key] = it }
+        // Asked again until the console's media index is imported: the store imports it as its shelves show up.
+        val imported = meta.importOf(consoleId) != null
+        val box = if (imported) boxOf(consoleId, baseName) else null
+        val url = CoverPick.pick(libretro?.url, libretro?.fits == true, box)
+        // Remember misses only when the lists were there to say so.
+        if (imported && (libretro == null || libretro.indexed)) urls[key] = url ?: ""
+        return url
+    }
+
+    /** libretro's box art URL for [baseName] alone, whatever its region (its snap and title screen share its name). */
+    suspend fun libretroUrl(consoleId: String, baseName: String): String? =
+        if (LibretroThumbnails.wantsCover(baseName)) libretro(consoleId, baseName)?.url else null
+
+    private class Libretro(val url: String?, val fits: Boolean, val indexed: Boolean)
+
+    private suspend fun libretro(consoleId: String, baseName: String): Libretro? {
         val system = locator.platformFor(consoleId)?.libretroSystem ?: return null
         val index = index(system)
         val name = if (index != null) LibretroThumbnails.bestMatch(baseName, index) else LibretroThumbnails.thumbnailName(baseName)
-        val url = name?.let { LibretroThumbnails.githubUrl(system, it) }
-        // Remember misses only when the list was there to say so.
-        if (url != null || index != null) urls[key] = url ?: ""
-        return url
+        val fits = index == null || name == null || LibretroThumbnails.regionFits(baseName, name)
+        return Libretro(name?.let { LibretroThumbnails.githubUrl(system, it) }, fits, index != null)
+    }
+
+    /** The media index's box front of the game [baseName] is a version of (store games are keyed by title). */
+    private suspend fun boxOf(consoleId: String, baseName: String): String? {
+        val titleKey = VersionGrouper.titleKey(RomName.parse("$baseName.x").title)
+        return meta.meta(consoleId, titleKey)?.toMeta()?.box
     }
 
     private suspend fun index(system: String): ThumbnailIndex? {

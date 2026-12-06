@@ -24,6 +24,6 @@ data class MediaMeta(
     val shots: List<String>,
     /** The title screen. */
     val titleShot: String?,
-    /** A box front, for games without a libretro box (PS Vita). */
+    /** A box front: the cover of games libretro has no box of, or only an Asian one for a western game (PS Vita). */
     val box: String?,
 )

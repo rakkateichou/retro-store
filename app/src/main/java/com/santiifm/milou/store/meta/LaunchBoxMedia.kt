@@ -29,7 +29,7 @@ class LaunchBoxMedia internal constructor(
     override val changes: Flow<Unit>,
 ) : StoreMediaSource {
     @Inject constructor(dao: GameMetaDao, videos: VideoCheck, covers: CoverRepository, db: MilouDatabase) : this(
-        dao, videos, covers::coverUrl, db.invalidationTracker.createFlow(GAME_META).map { },
+        dao, videos, covers::libretroUrl, db.invalidationTracker.createFlow(GAME_META).map { },
     )
 
     override suspend fun media(key: GameKey, coverName: String): GameMedia? {
