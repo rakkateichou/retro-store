@@ -35,6 +35,16 @@ class MediumLiftTest {
         assertTrue(a in 0f..b && b < full)
     }
 
+    @Test fun `a nudge of a degree or two barely lifts it`() {
+        // The first touch turns it a little; it must not jump out of its seat (or toward the camera).
+        val most = 60f
+        for (deg in listOf(0.5f, 1f, 2f)) {
+            val need = 60f * sin(Math.toRadians(deg.toDouble())).toFloat() + 0.6f
+            assertTrue("$deg°: ${disc.of(Orient.IDENTITY.turned(deg, 0f))}", disc.of(Orient.IDENTITY.turned(deg, 0f)) <= need * 1.1f)
+            assertTrue(MediumLift.pose(Orient.IDENTITY.turned(deg, 0f), 0f, 0f, 0f, 120f, 60f, 14f) < most * 0.06f)
+        }
+    }
+
     @Test fun `no turn ever lets the disc's rim below its seat`() {
         for (deg in 1..180 step 3) for (o in listOf(Orient.IDENTITY.turned(deg.toFloat(), 0f), Orient.IDENTITY.turned(deg * 0.6f, deg * 0.8f))) {
             val lift = disc.of(o)

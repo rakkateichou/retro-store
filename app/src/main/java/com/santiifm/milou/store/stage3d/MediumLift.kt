@@ -8,7 +8,7 @@ import kotlin.math.sqrt
 
 /**
  * How far a case's medium rises out of its seat as it is turned ([Orient]), so that no part of it goes below where
- * its back lay. It rises as the turn starts, all the way by [RAMP] radians of turn ([ramp]), to as high as any turn
+ * its back lay. It rises as the turn grows, all the way by [RAMP] radians of turn ([ramp]), to as high as any turn
  * could need; from there it only turns, about its own centre (rising and sinking with every angle would make it bob).
  * Under [RAMP], never less than the turn needs: a disc tipped by an angle dips its radius times that angle's sine, a
  * rectangle its half sizes times how far each of its sides tips. Flat (no turn) it stays where it lies. Pure.
@@ -47,13 +47,16 @@ data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, 
             return max(low(turned) - low(rest), most * ramp(o)) * (1f + MARGIN)
         }
 
-        /** How far into its rise a turn of [o] is: 0 unturned, 1 from [RAMP] radians on, quickly at first. */
+        /**
+         * How far into its rise a turn of [o] is: 0 unturned, 1 from [RAMP] radians on. Slowly at first: the first
+         * touch nudges the turn by a degree or so, and that must not lift the medium visibly (only what the turn needs).
+         */
         fun ramp(o: Orient): Float {
             val x = (2f * acos(min(1f, abs(o.w))) / RAMP).coerceIn(0f, 1f)
-            return x * (2f - x)
+            return x * x * (3f - 2f * x)
         }
 
         /** The turn (radians) by which a turned medium has risen all the way. */
-        const val RAMP = 0.5f
+        const val RAMP = 0.6f
     }
 }
