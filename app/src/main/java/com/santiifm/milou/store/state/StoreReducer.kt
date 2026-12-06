@@ -457,6 +457,7 @@ object StoreReducer {
                     val games = if (d.from == 0) d.games else had.take(d.from) + d.games
                     data.copy(consolePages = data.consolePages + (d.consoleId to ConsoleGames(games, d.complete)))
                 }
+                is StoreInput.ConsolesStale -> data.copy(consolePages = data.consolePages - d.consoleIds)
                 is StoreInput.SearchLoaded -> data.copy(search = SearchResults(d.query, d.items))
             },
         )

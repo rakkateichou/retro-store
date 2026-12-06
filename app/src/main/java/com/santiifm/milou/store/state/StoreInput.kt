@@ -55,6 +55,9 @@ sealed interface StoreInput {
 
     data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean) : DataChanged
 
+    /** The catalog or the library changed: the games loaded for these consoles' pages are loaded again when they open. */
+    data class ConsolesStale(val consoleIds: Set<String>) : DataChanged
+
     data class SearchLoaded(val query: String, val items: List<StoreItem>) : DataChanged
 }
 

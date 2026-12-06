@@ -285,7 +285,8 @@ launcher entry yet, and the old screens are unchanged.
   download folder; nothing for a PS Vita game, which its emulator installs, nor when library install is off or lacks
   storage access, as downloads then go to the download folder). An install, a removal or a scan reloads
   the open pages' and the cursor's versions at once and the rest when they show again, so a removal shows without
-  a restart.
+  a restart; the same goes for the console pages (as many games as were loaded) and an open search's results, so
+  Refresh catalog's new games show on a console page already loaded.
 - Library: one shelf per console, the library's files that aren't store games (Apotris) as objects of their own.
   Downloads: Downloading, Up next (in line order), Didn't finish (when there are some), Finished; X cancels.
 - Remove (`store/state/RemoveFlow.kt`, through the library's `LibraryRemover`): on a game's page one press right of its

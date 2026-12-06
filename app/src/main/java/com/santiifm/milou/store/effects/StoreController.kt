@@ -64,6 +64,7 @@ class StoreController(
         scope.launch {
             backend.changes.onStart { emit(Unit) }.conflate().collect {
                 loadStore()
+                refreshPages()
                 // A library scan or a catalog update changes the tables many times: one reload per half second.
                 delay(RELOAD_GAP_MS)
             }
@@ -162,6 +163,24 @@ class StoreController(
         for (key in shown.filter { it in loaded }) loadVersions(key)
     }
 
+    /**
+     * After a change (an install, a removal, Refresh catalog), the console pages and the search results loaded are
+     * what the catalog and the library were: the open ones load again at once (as many games as they had, the cursor
+     * staying on its game), the other consoles' when they open again.
+     */
+    private fun refreshPages() {
+        val s = state()
+        val open = s.stack.filterIsInstance<Page.ConsolePage>().map { it.consoleId }.toSet()
+        val stale = s.data.consolePages.keys - open
+        if (stale.isNotEmpty()) dispatch(StoreInput.ConsolesStale(stale))
+        for (consoleId in open) {
+            val had = s.data.consolePages[consoleId] ?: continue
+            reloadConsole(consoleId, had.games.size)
+        }
+        val query = s.stack.filterIsInstance<Page.SearchPage>().lastOrNull()?.query
+        if (!query.isNullOrBlank() && s.data.search != null) search(query)
+    }
+
     /** Every game the store shows: the tabs' shelves, the console pages and the search loaded, the open game pages. */
     private fun shownGames(s: StoreState): List<GameKey> {
         val d = s.data
@@ -238,6 +257,22 @@ class StoreController(
                     val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
                     dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
                     loadMeta(games.map { it.key })
+                }
+            }
+        }
+    }
+
+    /** A console page's [count] games loaded again from the start (in whole pages), instead of any page on its way. */
+    private fun reloadConsole(consoleId: String, count: Int) {
+        val limit = ((count + CONSOLE_PAGE - 1) / CONSOLE_PAGE).coerceAtLeast(1) * CONSOLE_PAGE
+        synchronized(jobs) {
+            consoleJobs[consoleId]?.cancel()
+            consoleJobs[consoleId] = scope.launch {
+                guard("console") {
+                    val games = backend.consolePage(consoleId, 0, limit)
+                    dispatch(StoreInput.ConsoleLoaded(consoleId, 0, games, complete = games.size < limit))
+                    val known = state().data.meta.keys
+                    loadMeta(games.map { it.key }.filter { it !in known })
                 }
             }
         }

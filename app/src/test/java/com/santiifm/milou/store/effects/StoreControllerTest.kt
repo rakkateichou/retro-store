@@ -25,6 +25,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -291,6 +292,42 @@ class StoreControllerTest {
         advanceTimeBy(StoreController.FOCUS_SETTLE_MS + 1)
         runCurrent()
         assertEquals(false, state.data.versions[loco.key]?.default?.inLibrary)
+    }
+
+    @Test
+    fun `after a change, the open console page and search load again, the other consoles' pages when they open`() = runTest {
+        val ape = StoreFixtures.game(PSX, "Ape Escape")
+        val patapon = StoreFixtures.game(PSP, "Patapon")
+        // PlayStation has more games than a page: two pages are loaded.
+        var psx = listOf(ape) + (1..129).map { StoreFixtures.game(PSX, "Game %03d".format(it)) }
+        var found = listOf(ape)
+        backend.consoleGames = { when (it) { PSX -> psx; PSP -> listOf(patapon); else -> emptyList() } }
+        backend.searchResults = { found }
+        val c = controller()
+        c.run(Effect.LoadConsole(PSP, 0))
+        c.run(Effect.LoadConsole(PSX, 0))
+        runCurrent()
+        c.run(Effect.LoadConsole(PSX, StoreController.CONSOLE_PAGE))
+        c.run(Effect.Search("ape"))
+        advanceTimeBy(StoreController.SEARCH_SETTLE_MS + 1)
+        runCurrent()
+        assertEquals(2 * StoreController.CONSOLE_PAGE, state.data.consolePages[PSX]?.games?.size)
+        state = state.copy(stack = listOf(Page.SearchPage("ape"), Page.ConsolePage(PSX)))
+
+        // Ape Escape is installed, and Refresh catalog brings a game that sorts first.
+        val owned = ape.copy(owned = true)
+        val abe = StoreFixtures.game(PSX, "Abe's Oddysee")
+        psx = listOf(abe, owned) + psx.drop(1)
+        found = listOf(owned)
+        backend.changeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS * 3)
+        runCurrent()
+
+        val page = state.data.consolePages[PSX]!!
+        assertEquals("as many games as it had, from the start", psx.take(2 * StoreController.CONSOLE_PAGE), page.games)
+        assertFalse(page.complete)
+        assertEquals(listOf(owned), state.data.search?.items?.map { (it as StoreItem.OfGame).game })
+        assertFalse("PlayStation Portable's page loads again when it opens", PSP in state.data.consolePages)
     }
 
     private fun console(id: String) = StoreConsole(id, id, id, 10)
