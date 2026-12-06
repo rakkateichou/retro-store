@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -49,7 +50,9 @@ fun MediaColumn(item: StoreItem, media: List<MediaItem>, onTile: (Int) -> Unit, 
     key(item.id) {
         val scroll = rememberScrollState()
         Column(
-            modifier.fillMaxSize().verticalScroll(scroll).testTag("bottom:media"),
+            // It runs from the screen's top edge to its bottom one: at rest its first tile lines up with the details'
+            // title, and its last scrolls up clear of the bottom edge.
+            modifier.fillMaxSize().testTag("bottom:media").verticalScroll(scroll).padding(top = TURNTABLE_Y.dp, bottom = END_ROOM.dp),
             verticalArrangement = Arrangement.spacedBy(GAP.dp),
         ) {
             if (media.isEmpty()) {
@@ -91,4 +94,7 @@ private fun ColumnTile(m: MediaItem, shape: Float, pixel: Boolean, onTap: () -> 
 }
 
 private const val GAP = 10f
+
+/** Room under the last tile, over the screen's bottom edge (dp). */
+private const val END_ROOM = 16f
 private const val VIDEO_SHAPE = 16f / 9f

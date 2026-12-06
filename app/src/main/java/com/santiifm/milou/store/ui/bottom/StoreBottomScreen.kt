@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -47,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.model.StoreSize
@@ -84,6 +86,9 @@ import java.util.Locale
  * (see CompanionWindowRulesTest). Anything that starts or stops a download acts after a 600 ms hold.
  */
 
+/** The bottom screen's margin at its bottom edge (dp). */
+private const val EDGE_MARGIN = 16f
+
 /** The whole bottom screen for [state] (538 x 468 dp on the Thor). */
 @Composable
 fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
@@ -103,10 +108,14 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     }
     Box(Modifier.fillMaxSize().background(Retro.bg)) {
         CounterMat(shown)
-        Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
+        // The game's media column runs from the screen's top edge to its bottom one (the details keep their
+        // margins), unless the download strip is under it.
+        val head = if (turntable) TURNTABLE_Y.dp else 0.dp
+        val foot = if (turntable && strip == null) EDGE_MARGIN.dp else 0.dp
+        Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp - head, end = 16.dp, bottom = EDGE_MARGIN.dp - foot)) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (view) {
-                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove, { ShopMedia(state, view.details.item, dispatch) }) {
+                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove, head, foot, { ShopMedia(state, view.details.item, dispatch) }) {
                         val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
                         TurntableHost(game, view.details.item, state.turn, dispatch)
                     }
@@ -114,7 +123,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                     is BottomView.Remove -> RemoveCard(view.card, tap)
                     is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
                     is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
+                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap, head, foot, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
                         val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
                         TurntableHost(game, g.item, state.turn, dispatch)
                     }
@@ -180,10 +189,11 @@ private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput)
  * the inspected medium's place ([turntable], [TurntableHost]): zoomed, it comes over the details (drawn after them).
  */
 @Composable
-private fun MediaSide(dim: () -> Float, media: @Composable () -> Unit, turntable: @Composable () -> Unit) {
+private fun MediaSide(dim: () -> Float, head: Dp, media: @Composable () -> Unit, turntable: @Composable () -> Unit) {
+    // From the screen's top edge: the inspected medium's place [head] under it, where it stood.
     Box(Modifier.width(TurntableZoom.W.dp).fillMaxHeight().zIndex(1f)) {
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim() }) { media() }
-        Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).testTag("bottom:turntable")) { turntable() }
+        Box(Modifier.offset(y = head).size(TurntableZoom.W.dp, TurntableZoom.H.dp).testTag("bottom:turntable")) { turntable() }
     }
 }
 
@@ -193,12 +203,14 @@ private fun DetailsPanel(
     dim: () -> Float,
     tap: (TapTarget) -> Unit,
     remove: RemoveOffer?,
+    head: Dp,
+    foot: Dp,
     media: @Composable () -> Unit,
     turntable: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxSize().testTag("bottom:details"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        MediaSide(dim, media, turntable)
-        Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
+        MediaSide(dim, head, media, turntable)
+        Column(Modifier.fillMaxHeight().weight(1f).padding(top = head, bottom = foot).graphicsLayer { alpha = dim() }) {
             Text(d.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
             Spacer(Modifier.height(4.dp))
             Text(d.title, color = Retro.text, fontSize = 22.sp, lineHeight = 26.sp, fontWeight = FontWeight.Bold, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -459,12 +471,14 @@ private fun ConsolePanel(
     c: ConsolePanelModel,
     dim: () -> Float,
     tap: (TapTarget) -> Unit,
+    head: Dp,
+    foot: Dp,
     media: @Composable (DetailsModel) -> Unit,
     turntable: @Composable (DetailsModel) -> Unit,
 ) {
     Row(Modifier.fillMaxSize().testTag("bottom:console"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        c.game?.let { g -> MediaSide(dim, { media(g) }, { turntable(g) }) }
-        Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
+        c.game?.let { g -> MediaSide(dim, head, { media(g) }, { turntable(g) }) }
+        Column(Modifier.fillMaxHeight().weight(1f).padding(top = head, bottom = foot).graphicsLayer { alpha = dim() }) {
             Text(c.name.uppercase(), style = Retro.eyebrow)
             Text("${c.count} games", color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             (c.game?.installsTo ?: c.folder)?.let { FactRow(RetroIcons.folder, "Installs to $it") }

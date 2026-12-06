@@ -124,6 +124,8 @@ class TurntableHostTest {
         val b = rule.onNodeWithTag("bottom:media").fetchSemanticsNode().boundsInRoot
         assertEquals(TURNTABLE_X, b.left / rule.density.density, 0.5f)
         assertEquals(TurntableZoom.W, b.width / rule.density.density, 0.5f)
+        assertEquals("from the screen's top edge", 0f, b.top / rule.density.density, 0.5f)
+        assertEquals("down to the screen's bottom edge", 468f, b.bottom / rule.density.density, 0.5f)
         assertTrue("nothing built while the cursor moves", made.single().shown.isEmpty())
         press(Button.RIGHT)
         assertTrue(made.single().shown.isEmpty())
@@ -221,6 +223,7 @@ class TurntableHostTest {
         val video = rule.onNodeWithTag("bottom:media:video", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val shot = rule.onAllNodesWithTag("bottom:media:shot", useUnmergedTree = true)[0].fetchSemanticsNode().boundsInRoot
         assertTrue("top to bottom", shot.top >= video.bottom)
+        assertEquals("at rest the first lines up with the details' title", TURNTABLE_Y, video.top / rule.density.density, 0.5f)
         rule.onAllNodesWithTag("bottom:media:shot", useUnmergedTree = true)[0].performClick()
         rule.waitForIdle()
         assertEquals(item.id, (state.top as Page.GamePage).item.id)
