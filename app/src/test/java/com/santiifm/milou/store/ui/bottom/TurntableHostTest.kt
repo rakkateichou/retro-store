@@ -1,5 +1,10 @@
 package com.santiifm.milou.store.ui.bottom
 
+import org.robolectric.RuntimeEnvironment
+import org.junit.Before
+import coil3.serviceLoaderEnabled
+import coil3.SingletonImageLoader
+import coil3.ImageLoader
 import android.content.Context
 import android.view.View
 import androidx.compose.runtime.CompositionLocalProvider
@@ -81,6 +86,13 @@ class TurntableHostTest {
     private val sent = mutableListOf<StoreInput>()
     private var state by mutableStateOf(StoreState())
 
+    @Before
+    fun noImages() {
+        // No image loads (no network fetcher): every picture fails at once, wherever the tests run (CI's DNS fails at
+        // once, a stalled one never: either way, not in the middle of a test).
+        SingletonImageLoader.setUnsafe(ImageLoader.Builder(RuntimeEnvironment.getApplication()).serviceLoaderEnabled(false).build())
+    }
+
     private fun show(start: StoreState) {
         state = start
         rule.setContent {
@@ -88,7 +100,8 @@ class TurntableHostTest {
                 CompositionLocalProvider(LocalTurntable provides factory) {
                     StoreBottomScreen(state) { input ->
                         sent += input
-                        state = StoreReducer.reduce(state, input).state
+                        // Pictures are kept: a failed one would take its tile away.
+                        if (input !is MediaInput.ImageFailed) state = StoreReducer.reduce(state, input).state
                     }
                 }
             }
