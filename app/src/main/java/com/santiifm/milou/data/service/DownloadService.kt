@@ -370,7 +370,8 @@ class DownloadService @Inject constructor(
         // NoPayStation's list has most PS Vita PKGs' SHA-256; the other catalogs have no hashes.
         val expected = RangeDownload.Expected(file.fileSize, vita?.sha256Of(file))
         val part = rangeDownload.fetch(file.downloadUrl, httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
-            streamWithProgress(input, output, file, total, offset)
+            // The speed limit is the shared budget's (streamWithProgress): no limit of this download's own.
+            streamWithProgress(input, output, file, Float.POSITIVE_INFINITY, total, offset)
         }
         if (queue.isStopped()) return
         installIntoLibrary(file, part)
@@ -381,6 +382,9 @@ class DownloadService @Inject constructor(
         val downloadDirUri = downloadFileManager.getDownloadDirectoryUri(file)
         if (downloadDirUri == android.net.Uri.EMPTY)
             throw Exception("Download directory not configured or no longer accessible.")
+
+        var speedLimit = settingsRepository.limitSpeed.first()
+        val speedLimitJob = downloadSpeedController.createSpeedLimiter { speedLimit = it }
 
         var inputStream: InputStream? = null
         var outputStream: OutputStream? = null
@@ -397,7 +401,7 @@ class DownloadService @Inject constructor(
             outputStream = downloadFileManager.getOutputStream(documentFile)
                 ?: throw Exception("Failed to open output stream for ${documentFile.uri}")
 
-            streamWithProgress(inputStream, outputStream, file, contentLength)
+            streamWithProgress(inputStream, outputStream, file, speedLimit, contentLength)
             handlePostDownload(file, documentFile, subPath)
 
         } catch (e: kotlinx.coroutines.CancellationException) {
@@ -409,6 +413,7 @@ class DownloadService @Inject constructor(
             updateStatus(file, DownloadStatus.FAILED)
             throw e
         } finally {
+            speedLimitJob.cancel()
             inputStream?.close()
             outputStream?.close()
         }
@@ -418,23 +423,35 @@ class DownloadService @Inject constructor(
         input: InputStream,
         output: OutputStream,
         file: DownloadableFileEntity,
+        initialSpeedLimit: Float,
         contentLength: Long,
         offset: Long = 0L // Milou r: the bytes a resumed download already had
     ) {
         val buffer = ByteArray(Constants.BUFFER_SIZE)
         var downloaded = 0L
+        var bytesSinceCheck = 0L
         val startTime = System.currentTimeMillis()
         var lastUpdateTime = startTime
         var lastDownloaded = 0L
+        var lastSpeedCheckTime = startTime
 
         // Milou r: a stopped download ends in an exception (the queue marks it STOPPED), not a normal return, or the
         // half file would be taken for the whole one.
         copyUntilStopped(input, output, buffer, isStopped = { queue.isStopped() }) { bytesRead ->
             downloaded += bytesRead
-            // Milou r: the speed limit's budget, shared with the other HTTP downloads (it was this download's own).
+            bytesSinceCheck += bytesRead
+            // Milou r: the speed limit is one budget the HTTP downloads share; the check below (a download's own, with
+            // the setting's KB/s taken for MB/s) never comes near it.
             speedBudget.take(bytesRead)
 
             val now = System.currentTimeMillis()
+            val timeSinceCheck = (now - lastSpeedCheckTime) / 1000f
+            if (timeSinceCheck >= Constants.SPEED_CHECK_INTERVAL_MS / 1000f) {
+                val spd = downloadSpeedController.calculateSpeed(bytesSinceCheck, timeSinceCheck)
+                downloadSpeedController.applySpeedThrottling(spd, initialSpeedLimit, bytesSinceCheck, timeSinceCheck)
+                lastSpeedCheckTime = now
+                bytesSinceCheck = 0L
+            }
 
             val progress = if (contentLength > 0)
                 ArchiveExtractionUtils.calculateProgress(offset + downloaded, contentLength) else 0f
