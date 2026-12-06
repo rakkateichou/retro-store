@@ -193,7 +193,7 @@ jobs:
           {
             if [ -n "$LAST" ]; then echo "Since $LAST:"; else echo "The first release."; fi
             echo
-            git log --format='- %s (%h)' --no-merges ${LAST:+"$LAST..HEAD"} | head -n 100
+            git log --max-count=100 --format='- %s (%h)' --no-merges ${LAST:+"$LAST..HEAD"}
             echo
             echo "Built from $GITHUB_SHA."
           } > notes.md
