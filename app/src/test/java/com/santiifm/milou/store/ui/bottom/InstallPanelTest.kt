@@ -77,9 +77,11 @@ class InstallPanelTest {
         }
     }
 
-    private fun page(game: Game, versions: GameVersions): StoreState {
+    /** [game]'s page with its [versions], and [similar] games like it once found (null: still being found). */
+    private fun page(game: Game, versions: GameVersions, similar: List<Game>? = emptyList()): StoreState {
         val s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(game))))
-        return StoreReducer.reduce(s, StoreInput.VersionsLoaded(game.key, versions, null)).state
+        val loaded = StoreReducer.reduce(s, StoreInput.VersionsLoaded(game.key, versions, null)).state
+        return if (similar == null) loaded else StoreReducer.reduce(loaded, StoreInput.SimilarLoaded(game.key, similar)).state
     }
 
     @Test
@@ -105,6 +107,25 @@ class InstallPanelTest {
         }
         rule.onAllNodesWithTag("bottom:media").assertCountEquals(0)
         rule.onAllNodesWithTag("bottom:turntable").assertCountEquals(0)
+    }
+
+    @Test
+    fun `while the similar games are being found their half is kept, so Get never comes up across the whole screen`() {
+        show(page(ct, ctVersions, similar = null))
+        val pending = (BottomView.of(state) as BottomView.Install).panel
+        assertEquals(1, pending.cols)
+        val beside = rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot.width
+
+        // None found: the column takes the whole screen.
+        state = StoreReducer.reduce(state, StoreInput.SimilarLoaded(ct.key, emptyList())).state
+        rule.waitForIdle()
+        assertEquals(2, (BottomView.of(state) as BottomView.Install).panel.cols)
+        assertTrue(rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot.width > beside)
+
+        // Some found: as wide as while they were being found.
+        state = StoreReducer.reduce(page(ct, ctVersions, similar = null), StoreInput.SimilarLoaded(ct.key, listOf(ff7))).state
+        rule.waitForIdle()
+        assertEquals(beside, rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot.width, 0.5f)
     }
 
     @Test

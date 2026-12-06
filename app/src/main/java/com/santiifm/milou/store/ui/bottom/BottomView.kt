@@ -142,9 +142,17 @@ data class InstallPanelModel(
     val dlc: DlcListModel? = null,
     /** Games like it ([com.santiifm.milou.store.catalog.GameCatalog.similar]): with some, they fall down the left half. */
     val similar: List<StoreItem> = emptyList(),
+    /**
+     * The similar games are still being found: their half is kept for them meanwhile, so the column beside them (the
+     * Get button) doesn't come up across the whole screen and then shrink as they come.
+     */
+    val similarPending: Boolean = false,
 ) {
+    /** Whether the left half is the similar games' (some, or still being found). */
+    val besideSimilar: Boolean get() = similar.isNotEmpty() || similarPending
+
     /** The version tiles' columns: two across the screen, one beside the similar games. */
-    val cols: Int get() = if (similar.isEmpty()) 2 else 1
+    val cols: Int get() = if (besideSimilar) 1 else 2
 
     companion object {
         /** Version tile rows on the screen at once. */
@@ -183,6 +191,7 @@ data class InstallPanelModel(
                 action = Actions.of(data, item, selected),
                 dlc = DlcListModel.of(state, page, DlcListModel.BOTTOM_ROWS),
                 similar = item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) },
+                similarPending = item.gameKey?.let { it !in data.similar } ?: false,
             )
         }
     }

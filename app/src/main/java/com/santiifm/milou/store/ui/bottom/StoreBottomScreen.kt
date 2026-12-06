@@ -210,11 +210,12 @@ private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove:
             else (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320)) { it / 14 }) togetherWith fadeOut(tween(140))
         },
     ) { q ->
-        if (q.similar.isEmpty()) {
+        if (!q.besideSimilar) {
             Box(Modifier.fillMaxSize().testTag("bottom:install")) { InstallColumn(q, tap, remove, Modifier.fillMaxSize()) }
         } else {
             Row(Modifier.fillMaxSize().testTag("bottom:install"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                SimilarFall(q.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
+                if (q.similar.isEmpty()) Spacer(Modifier.width(TurntableZoom.W.dp)) // still being found
+                else SimilarFall(q.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
                 InstallColumn(q, tap, remove, Modifier.fillMaxHeight().weight(1f))
             }
         }
