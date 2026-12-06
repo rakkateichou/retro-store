@@ -37,7 +37,7 @@ interface StoreBackend {
     suspend fun featured(): List<Game>
 
     /** The Store tab's shelves, the Featured shelf holding [featured]. */
-    suspend fun shelves(featured: List<GameKey>): List<Shelf>
+    suspend fun shelves(featured: List<GameKey>, seed: Long = 0L): List<Shelf>
 
     suspend fun consoles(): List<StoreConsole>
 
@@ -123,7 +123,7 @@ class CatalogBackend @Inject constructor(
         return pickFeatured(catalog.games((curated + rated).distinct()))
     }
 
-    override suspend fun shelves(featured: List<GameKey>): List<Shelf> = catalog.shelves(featured)
+    override suspend fun shelves(featured: List<GameKey>, seed: Long): List<Shelf> = catalog.shelves(featured, seed = seed)
 
     /** The consoles, each with where its games go as the library maps it. */
     override suspend fun consoles(): List<StoreConsole> =

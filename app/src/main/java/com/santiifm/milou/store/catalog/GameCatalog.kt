@@ -42,31 +42,76 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
 
     /**
      * The Store tab's shelves, as in the mockup: Featured ([featured], in that order; the ones the catalog doesn't
-     * have are left out), two consoles, With achievements (a few of every console in turn), a third console, In your
-     * library (its games, then the files that aren't catalog games), then the other consoles. Empty shelves are left
-     * out. A console shelf starts with the games out in USA or World.
+     * have are left out), Discover, two consoles, a genre, With achievements (a few of every console in turn), a third
+     * console, a genre, In your library (its games, then the files that aren't catalog games), a console, a genre, then
+     * the other consoles. Empty shelves are left out.
+     *
+     * [seed] picks what the shelves show ([Discovery]): a console's shelf, some of its best known games (the rest, A to
+     * Z with USA and World releases first, before its media index is there); Discover, rated games of every console
+     * that aren't in the library; a genre's, its best known games of every console.
      */
-    suspend fun shelves(featured: List<GameKey> = emptyList(), perShelf: Int = SHELF_SIZE): List<Shelf> = io {
+    suspend fun shelves(featured: List<GameKey> = emptyList(), perShelf: Int = SHELF_SIZE, seed: Long = 0L): List<Shelf> = io {
         val start = SystemClock.elapsedRealtime()
         val consoles = consoles()
+        val picks = picks(seed, perShelf)
+        val picked = games(picks.consoles.values.flatten() + picks.genres.flatMap { it.second } + picks.discover)
+            .associateBy { it.key }
+        fun shelf(keys: List<GameKey>) = keys.mapNotNull { picked[it] }
         val shelfGames = dao.consoleShelves(perShelf).groupBy { it.game.consoleId }
         val consoleShelves = consoles.map { c ->
-            Shelf(ShelfKind.CONSOLE, c.name, c.id, shelfGames[c.id].orEmpty().map { it.toGame() })
+            val games = (shelf(picks.consoles[c.id].orEmpty()) + shelfGames[c.id].orEmpty().map { it.toGame() })
+                .distinctBy { it.key }.take(perShelf)
+            Shelf(ShelfKind.CONSOLE, c.name, c.id, games)
         }
+        val genreShelves = picks.genres.map { (genre, keys) -> Shelf(ShelfKind.GENRE, genre.title, null, shelf(keys)) }
         val achievements = games(achievementShelf(consoles, perShelf))
         val libraryGames = dao.owned(perShelf).map { it.toGame() }
         // The library's other files only fill what its games leave of the shelf: finding them reads every entry.
         val libraryFiles = if (libraryGames.size < perShelf) libraryFiles().take(perShelf - libraryGames.size) else emptyList()
         val shelves = buildList {
             add(Shelf(ShelfKind.FEATURED, "Featured", null, games(featured)))
+            add(Shelf(ShelfKind.DISCOVER, "Discover", null, shelf(picks.discover)))
             addAll(consoleShelves.take(2))
+            addAll(genreShelves.take(1))
             add(Shelf(ShelfKind.ACHIEVEMENTS, "With achievements", null, achievements))
             addAll(consoleShelves.drop(2).take(1))
+            addAll(genreShelves.drop(1).take(1))
             add(Shelf(ShelfKind.LIBRARY, "In your library", null, libraryGames, libraryFiles))
-            addAll(consoleShelves.drop(3))
+            addAll(consoleShelves.drop(3).take(1))
+            addAll(genreShelves.drop(2))
+            addAll(consoleShelves.drop(4))
         }.filter { it.games.isNotEmpty() || it.files.isNotEmpty() }
         Log.d(TAG, "shelves: ${shelves.size} in ${SystemClock.elapsedRealtime() - start} ms")
         shelves
+    }
+
+    /** What [seed] picks for the shelves, and what it was picked from: the store reloads its shelves after every change. */
+    private class Picks(
+        val consoles: Map<String, List<GameKey>>,
+        val discover: List<GameKey>,
+        val genres: List<Pair<Discovery.Genre, List<GameKey>>>,
+    )
+
+    @Volatile private var picked: Pair<Any, Picks>? = null
+
+    /**
+     * The discovery shelves' games for [seed], picked again only when a console is built or its media index imported
+     * again: picking reads every rated game a few times, about as long as the rest of the shelves. Discover leaves out
+     * the games in the library when it picks, and keeps them after (a game got from it stays where it was).
+     */
+    private suspend fun picks(seed: Long, perShelf: Int): Picks {
+        val stamp = Triple(seed, perShelf, dao.metaStamps())
+        picked?.let { (at, picks) -> if (at == stamp) return picks }
+        val consoles = Discovery.distinct(dao.ratedPools(1, CONSOLE_POOL)).groupBy { it.consoleId }
+            .mapValues { (id, keys) -> Discovery.shuffled(keys, seed, id).take(perShelf) }
+        val (mul, add) = Discovery.order(seed)
+        val discover = games(Discovery.distinct(dao.discover(DISCOVER_MIN, mul, add, perShelf * 4)))
+            .filter { !it.owned }.take(perShelf).map { it.key }
+        val genres = Discovery.genres(seed, GENRE_SHELVES).map { genre ->
+            genre to Discovery.shuffled(Discovery.distinct(dao.genrePool(Discovery.pattern(genre.name), GENRE_POOL)), seed, genre.name)
+                .take(perShelf)
+        }.filter { it.second.size >= perShelf / 2 }
+        return Picks(consoles, discover, genres).also { picked = stamp to it }
     }
 
     /**
@@ -188,6 +233,13 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
     companion object {
         private const val TAG = "GameCatalog"
         const val SHELF_SIZE = 20
+        /** A console's shelf picks from its this many best known games. */
+        const val CONSOLE_POOL = 100
+        /** A genre's shelf picks from its this many best known games, of every console. */
+        const val GENRE_POOL = 150
+        /** Discover picks from the games rated at least this many times: most of the store's, not its oddities. */
+        const val DISCOVER_MIN = 30
+        const val GENRE_SHELVES = 3
         const val PAGE_SIZE = 60
         const val SEARCH_LIMIT = 100
         /** SQLite's limit on bound arguments is 999 on older Androids. */

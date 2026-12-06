@@ -40,7 +40,7 @@ class FakeBackend : StoreBackend {
     var searches = ArrayList<String>()
 
     override suspend fun featured() = featuredGames
-    override suspend fun shelves(featured: List<GameKey>) = shelfList
+    override suspend fun shelves(featured: List<GameKey>, seed: Long) = shelfList
     override suspend fun consoles() = consoleList
     override suspend fun library() = libraryGames
     override suspend fun libraryFiles() = libraryFileList
