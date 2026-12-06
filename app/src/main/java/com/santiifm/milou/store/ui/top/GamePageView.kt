@@ -2,6 +2,8 @@ package com.santiifm.milou.store.ui.top
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -24,20 +26,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.santiifm.milou.store.input.PageFinger
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneObject
 import com.santiifm.milou.store.stage.SizeMode
+import com.santiifm.milou.store.stage3d.TurnDrag
 import com.santiifm.milou.store.state.MediaInput
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.theme.Retro
+import kotlin.math.abs
 
 /** The page column's left edge and top (the mockup's game page), its width, and its bottom (the media strip's). */
 private const val COL_X = 410f
@@ -45,6 +51,39 @@ private const val COL_TOP = 62f
 private const val COL_W = SceneLayout.W - COL_X - SceneLayout.PX
 private const val COL_BOTTOM = 432f
 private const val MAX_DESCRIPTION_LINES = 12
+/** The top of where a finger turns the game: under the B pill. */
+private const val TURN_TOP = 80f
+
+/**
+ * A finger here turns the open game ([PageFinger]); once it has moved past a tap ([TurnDrag.SLOP]) its moves are
+ * taken, so the page's tap (back) doesn't come of it.
+ */
+private fun Modifier.turnsTheGame(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        val p0 = down.position / density
+        PageFinger.down(p0.x, p0.y, down.uptimeMillis)
+        var turning = false
+        var done = false
+        try {
+            while (!done) {
+                val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                    done = true
+                    PageFinger.up(change?.uptimeMillis)
+                    if (turning) change?.consume()
+                } else {
+                    val p = change.position / density
+                    if (abs(p.x - p0.x) >= TurnDrag.SLOP || abs(p.y - p0.y) >= TurnDrag.SLOP) turning = true
+                    PageFinger.move(p.x, p.y, change.uptimeMillis)
+                    if (turning) change.consume()
+                }
+            }
+        } finally {
+            if (!done) PageFinger.up(null)
+        }
+    }
+}
 
 /**
  * A game's page over the dimmed world: the game standing on the left, the text column on the right. Taps outside the
@@ -75,6 +114,9 @@ fun GamePageView(
                 )
             }
             Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
+        } else {
+            // A finger on the 3D game turns it (a tap there still goes back).
+            Box(Modifier.offset(0.dp, TURN_TOP.dp).size((COL_X - 20f).dp, (COL_BOTTOM - TURN_TOP).dp).testTag("page:turn").turnsTheGame())
         }
         // Where B goes back to (the mockup's "B Store"): a solid pill, so it stands out from the game's screenshot
         // behind it.

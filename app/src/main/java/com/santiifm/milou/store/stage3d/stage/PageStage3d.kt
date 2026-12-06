@@ -1,7 +1,7 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import com.santiifm.milou.store.input.PageFinger
 import com.santiifm.milou.store.input.RightStick
-import com.santiifm.milou.store.stage3d.Coast
 import com.santiifm.milou.store.stage3d.Orient
 import android.os.Handler
 import android.os.Looper
@@ -92,8 +92,9 @@ class PageStage3d(
         val placeInv = placeM.inverted() ?: Mat4()
     }
 
-    /** Stops the right stick telling the page of its moves (at [destroy]). */
+    /** Stops the right stick and the finger telling the page of their moves (at [destroy]). */
     private var unlisten: () -> Unit = {}
+    private var unfinger: () -> Unit = {}
 
     init {
         view.scene = scene
@@ -104,9 +105,20 @@ class PageStage3d(
         view.setShadowingEnabled(true)
         screen.add(this)
         room.stepBack = { now -> back.value(now) }
-        unlisten = RightStick.listen {
-            if (open?.closing == false) { screen.invalidate(); screen.requestFrame() }
-        }
+        unlisten = RightStick.listen { if (open?.closing == false) wake() }
+        unfinger = PageFinger.attach(object : PageFinger.Target {
+            override fun down(x: Float, y: Float, timeMs: Long) {
+                if (open?.closing == false) turn.down(x, y, timeMs)
+            }
+            override fun move(x: Float, y: Float, timeMs: Long) {
+                if (open?.closing == false && turn.move(x, y, timeMs)) wake()
+            }
+            override fun up(timeMs: Long?) {
+                if (open?.closing != false) return
+                turn.up(timeMs, mode.motion)
+                wake()
+            }
+        })
     }
 
     /**
@@ -135,29 +147,24 @@ class PageStage3d(
     private fun openLook(page: SceneObject) =
         ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED, turnable = true)
 
-    /** The right stick's turn of the open game ([RightStick]; a case turns its medium), and its coast once let go. */
-    private var stickTurn = Orient.IDENTITY
-    private val stickCoast = Coast()
-    private var stickAt = 0L
+    /** The open game's turn ([RightStick], a finger, its own; a case turns its medium). */
+    private val turn = PageTurn()
 
-    /** The right stick's turn this frame: whether the game still turns. */
-    private fun stick(o: Open, now: Long): Boolean {
-        val dt = if (stickAt == 0L) 0f else ((now - stickAt) / 1e9f).coerceIn(0f, 0.05f)
-        stickAt = now
-        val d = if (RightStick.held) {
-            stickCoast.set(RightStick.x * STICK_DEG_S, RightStick.y * STICK_DEG_S)
-            floatArrayOf(stickCoast.vx * dt, stickCoast.vy * dt)
-        } else if (mode.motion) stickCoast.step(dt) else null
-        if (d == null) { stickCoast.stop(); stickAt = 0L; return false }
-        stickTurn = stickTurn.turned(d[0], d[1])
-        o.obj.orient(stickTurn, now, instant = true)
-        return true
+    private fun wake() {
+        screen.invalidate()
+        screen.requestFrame()
+    }
+
+    /** The turn this frame: whether the game still turns. */
+    private fun turnFrame(o: Open, now: Long): Boolean {
+        val was = turn.orient
+        val moving = turn.frame(now, RightStick.x, RightStick.y, mode.motion)
+        if (turn.orient != was) o.obj.orient(turn.orient, now, instant = true)
+        return moving
     }
 
     private fun start(page: SceneObject, now: Long) {
-        stickTurn = Orient.IDENTITY
-        stickCoast.stop()
-        stickAt = 0L
+        turn.open(now, spin = mode.motion)
         val item = page.item
         val format = ObjectFormat.of(item.consoleId)
         val px = SceneLayout.pxFor(item.consoleId, SizeMode.PAGE)
@@ -198,6 +205,7 @@ class PageStage3d(
 
     private fun reopen(o: Open, page: SceneObject, now: Long) {
         o.closing = false
+        turn.open(now, spin = mode.motion)
         o.landPose = null
         o.finishAt = Long.MAX_VALUE
         o.finishing = false
@@ -212,8 +220,8 @@ class PageStage3d(
     private fun close(o: Open, now: Long) {
         o.closing = true
         // The stick's turn goes back as the game flies home.
-        stickCoast.stop(); stickAt = 0L
-        if (!stickTurn.identity) { stickTurn = Orient.IDENTITY; o.obj.orient(Orient.IDENTITY, now, instant = !mode.motion) }
+        if (!turn.orient.identity) o.obj.orient(Orient.IDENTITY, now, instant = !mode.motion)
+        turn.close()
         room.cover(false)
         // Where it lands: the shelf object as it is now (it may have moved, or gone).
         val src = room.find(o.id)?.takeIf { it.obj != null }
@@ -322,7 +330,7 @@ class PageStage3d(
         kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
         if (o.flight.running(now)) moving = true
         if (!o.closing) {
-            if (stick(o, now)) moving = true
+            if (turnFrame(o, now)) moving = true
             if (now >= o.coverAt && a >= 1f) room.cover(true) else moving = true
         } else if (now >= o.finishAt) {
             // Not inside a frame: the copy leaves the screen's list of moving things.
@@ -335,6 +343,7 @@ class PageStage3d(
         if (destroyed) return
         destroyed = true
         unlisten()
+        unfinger()
         handler.removeCallbacksAndMessages(null)
         open?.let { finish(it) }
         screen.remove(this)
@@ -351,8 +360,6 @@ class PageStage3d(
     private companion object {
         const val MS = 1_000_000L
         const val SHOT_PX = 1024
-        /** How fast the right stick turns the open game at its rim (degrees per second). */
-        const val STICK_DEG_S = 160f
         /** The backdrop is a blurred or busy picture under scrims: 1.5 px per dp is plenty. */
         const val BACKDROP_SCALE = 1.5f
     }
