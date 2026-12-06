@@ -101,6 +101,7 @@ class PlatformCatalogTest {
         assertEquals("NEC - PC Engine CD - TurboGrafx-CD", cd?.libretroSystem)
         assertEquals(ArchivePolicy.EXTRACT, cd?.archivePolicy)
         assertEquals(true, cd?.discBased)
+        assertEquals("PCE CD", cd?.shortName)
         for (name in listOf("TurboGrafx-CD", "PC Engine CD", "CD-ROM2", "Turbo Duo")) {
             assertEquals(name, "pcenginecd", PlatformCatalog.forConsole("custom_1", name)?.id)
         }

@@ -1,6 +1,7 @@
 package com.santiifm.milou.data.service
 
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -20,5 +21,11 @@ class TorrentHandleRegistryTest {
         val registry = TorrentHandleRegistry(RuntimeEnvironment.getApplication()) { error("no fetch here") }
 
         assertNull(registry.getCachedHandle("magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567"))
+    }
+
+    @Test
+    fun `a big set's metadata is allowed, past libtorrent4j's 2 MB`() {
+        // The Wii set's (3847 games) is over 2 MB: under libtorrent4j's limit its metadata never came in.
+        assertTrue(com.santiifm.milou.util.TorrentConstants.MAX_METADATA_BYTES >= 32 * 1024 * 1024)
     }
 }

@@ -41,6 +41,9 @@ class TorrentHandleRegistry @Inject constructor(
     fun start() {
         if (!session.isRunning) {
             session.start()
+            // Milou r: libtorrent4j allows a torrent 2 MB of metadata, and a big set's is more: the Wii set's (3847
+            // games) never came in, with hundreds of peers; with this it comes in 10 s.
+            session.applySettings(session.settings().also { it.maxMetadataSize = TorrentConstants.MAX_METADATA_BYTES })
             TorrentConstants.DHT_BOOTSTRAP_NODES.forEach { (host, port) ->
                 try { session.swig().add_dht_node(org.libtorrent4j.swig.string_int_pair(host, port)) }
                 catch (e: Exception) { Log.w(TAG, "DHT node $host:$port failed: ${e.message}") }
