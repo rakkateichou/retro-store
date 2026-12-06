@@ -1,13 +1,17 @@
 package com.santiifm.milou.store.stage3d
 
 import kotlin.math.abs
+import kotlin.math.acos
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sqrt
 
 /**
  * How far a case's medium rises out of its seat as it is turned ([Orient]), so that no part of it goes below where
- * its back lay: a disc tipped by an angle dips its radius times that angle's sine, a rectangle its half sizes times
- * how far each of its sides tips. Flat (no turn) it stays where it lies. Pure.
+ * its back lay. It rises as the turn starts, all the way by [RAMP] radians of turn ([ramp]), to as high as any turn
+ * could need; from there it only turns, about its own centre (rising and sinking with every angle would make it bob).
+ * Under [RAMP], never less than the turn needs: a disc tipped by an angle dips its radius times that angle's sine, a
+ * rectangle its half sizes times how far each of its sides tips. Flat (no turn) it stays where it lies. Pure.
  */
 data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, val round: Boolean) {
 
@@ -21,11 +25,35 @@ data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, 
         val face = if (round) halfW * sqrt(zx * zx + zy * zy) else halfW * abs(zx) + halfH * abs(zy)
         // Its back sat at -thickness/2; now its lowest point is at -(face + thickness/2 |zz|).
         val dip = face + thickness / 2f * abs(zz) - thickness / 2f
-        return max(0f, dip) * (1f + MARGIN)
+        val most = sqrt(halfW * halfW + (if (round) 0f else halfH * halfH) + thickness * thickness / 4f) - thickness / 2f
+        return max(dip, most * ramp(o)) * (1f + MARGIN)
     }
 
-    private companion object {
+    companion object {
         /** A little more than just clear, so the shell's walls don't graze it. */
-        const val MARGIN = 0.06f
+        private const val MARGIN = 0.06f
+
+        /**
+         * How far a whole object ([w] x [h] x [d], turned about its centre) rises when [o] turns it on top of its pose's
+         * turn ([rx], [ry], [rz] degrees, as [KitObject3d] applies them): as much as its lowest corner goes below
+         * where it was without [o], so it stays above what it stood on.
+         */
+        fun pose(o: Orient, rx: Float, ry: Float, rz: Float, w: Float, h: Float, d: Float): Float {
+            if (o.identity) return 0f
+            fun low(m: Mat4) = abs(m.m[1]) * w / 2f + abs(m.m[5]) * h / 2f + abs(m.m[9]) * d / 2f
+            val rest = Mat4().rotateX(-rx).rotateY(ry).rotateZ(-rz)
+            val turned = o.applyTo(Mat4()).rotateX(-rx).rotateY(ry).rotateZ(-rz)
+            val most = sqrt(w * w + h * h + d * d) / 2f - low(rest)
+            return max(low(turned) - low(rest), most * ramp(o)) * (1f + MARGIN)
+        }
+
+        /** How far into its rise a turn of [o] is: 0 unturned, 1 from [RAMP] radians on, quickly at first. */
+        fun ramp(o: Orient): Float {
+            val x = (2f * acos(min(1f, abs(o.w))) / RAMP).coerceIn(0f, 1f)
+            return x * (2f - x)
+        }
+
+        /** The turn (radians) by which a turned medium has risen all the way. */
+        const val RAMP = 0.5f
     }
 }

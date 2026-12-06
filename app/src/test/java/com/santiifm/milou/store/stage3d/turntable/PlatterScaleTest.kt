@@ -4,14 +4,8 @@ import com.santiifm.milou.store.stage3d.StageSet
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The platter keeps the size it shows at in place while the zoomed turntable shows an inspected medium. */
+/** The platter keeps the size it shows at in place while the turntable zooms (the host sets one over the zoom). */
 class PlatterScaleTest {
-    @Test
-    fun `inspected, the platter shrinks as much as the turntable zooms, otherwise it is as it was`() {
-        assertEquals(1f, TurntableZoom.platterScale(inspect = true) * TurntableZoom.SIDE, 1e-6f)
-        assertEquals(1f, TurntableZoom.platterScale(inspect = false), 0f)
-    }
-
     @Test
     fun `the platter scales about its middle, its rim with it`() {
         val cx = 106f; val line = 197f; val t = 5f; val r = 90f

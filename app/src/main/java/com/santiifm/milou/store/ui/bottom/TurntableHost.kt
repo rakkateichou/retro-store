@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
@@ -89,6 +91,8 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
     val scale = animateFloatAsState(zoom.scale, spec, label = "turntable scale")
     val tx = animateFloatAsState(zoom.tx, spec, label = "turntable x")
     val ty = animateFloatAsState(zoom.ty, spec, label = "turntable y")
+    // The platter keeps its size through every zoom: one over the view's, frame by frame.
+    LaunchedEffect(host) { snapshotFlow { scale.value }.collect { host.renderer.platter(1f / it) } }
     // One view per renderer: AndroidView makes its view once.
     key(host) { TurntableView(host, scale, tx, ty, dispatch) }
 }

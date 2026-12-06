@@ -167,7 +167,11 @@ abstract class KitObject3d(
     /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first. */
     protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY) {
         m.identity().translate(p.tx, -p.ty, p.tz)
-        if (!o.identity) o.applyTo(m)
+        if (!o.identity) {
+            // Turned, it rises by as much as its lowest corner dips: it never goes into its stand or its shadow.
+            m.translate(0f, MediumLift.pose(o, p.rx, p.ry, p.rz, w, h, d), 0f)
+            o.applyTo(m)
+        }
         tm.setTransform(tm.getInstance(pose), m.rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
     }
 
