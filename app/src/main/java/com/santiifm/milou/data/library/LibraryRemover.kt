@@ -81,8 +81,18 @@ sealed interface RemovalResult {
     /** Nothing was removed. */
     data class Failed(val reason: String) : RemovalResult
 
-    /** Gone from the library, but [left] couldn't be deleted yet (hidden until the next start tries again). */
-    data class Partial(val left: List<String>, val reason: String) : RemovalResult
+    /**
+     * Gone from the library, but [left] couldn't be deleted yet: the library's files are hidden until the next start
+     * tries again; a PS Vita game's folders Vita3K's storage kept ("Vita3K: ux0/patch/PCSA00011") stay there, as
+     * nothing tries them again.
+     */
+    data class Partial(val left: List<String>, val reason: String) : RemovalResult {
+        /** Of [left], the folders in Vita3K's storage. */
+        val vitaLeft: Int get() = left.count { it.startsWith(LibraryRemover.VITA_LEFT) }
+
+        /** Of [left], the library's files: the next start deletes them. */
+        val filesLeft: Int get() = left.size - vitaLeft
+    }
 }
 
 /**
@@ -143,21 +153,25 @@ class LibraryRemover internal constructor(
         val install = dao.install(file.consoleId, file.fileName)
         if (install == null || install.state != InstallEntity.INSTALLED) return@withContext locator.libraryModeActive()
         val scope = RemovalScope.Install(file.consoleId, file.fileName)
-        val result = remove(planNow(scope))
-        if (result is RemovalResult.Changed) remove(result.plan)
+        // No plan is shown here: a PS Vita game's own data in Vita3K stays (only its stub goes), as before #26.
+        val result = remove(planNow(scope, vita = false), vita = false)
+        if (result is RemovalResult.Changed) remove(result.plan, vita = false)
         true
     }
 
-    suspend fun remove(plan: RemovalPlan): RemovalResult = withContext(Dispatchers.IO) {
+    suspend fun remove(plan: RemovalPlan): RemovalResult = remove(plan, vita = true)
+
+    /** [vita]: a PS Vita game's folders in Vita3K's storage are planned (false: only the library's stub). */
+    private suspend fun remove(plan: RemovalPlan, vita: Boolean): RemovalResult = withContext(Dispatchers.IO) {
         if (!locator.hasAllFilesAccess()) return@withContext RemovalResult.Failed(NO_ACCESS)
         if (plan.blocked == Blocked.INSTALLING) return@withContext RemovalResult.Failed(INSTALLING)
 
         val result = lock.withLock {
             // Nothing is touched, the title's downloads included, unless what the owner confirmed still holds.
-            refusal(plan, planNow(plan.scope)) ?: run {
+            refusal(plan, planNow(plan.scope, vita)) ?: run {
                 // Now they stop (one waiting for this lock to install gives up), and the plan is made once more.
                 for (d in plan.cancels) downloads.discard(DownloadKey(d.consoleId, d.fileName, d.source))
-                val now = planNow(plan.scope)
+                val now = planNow(plan.scope, vita)
                 // The downloads cancelled are no longer listed: their queue rows go too.
                 refusal(plan, now) ?: withContext(NonCancellable) { execute(now, plan.downloads.map { it.fileName }) }
             }
@@ -221,18 +235,21 @@ class LibraryRemover internal constructor(
 
     // Planning
 
-    private suspend fun planNow(scope: RemovalScope): RemovalPlan {
+    private suspend fun planNow(scope: RemovalScope, vita: Boolean = true): RemovalPlan {
         val installs = when (scope) {
             is RemovalScope.Title -> titleFiles(scope).map { it.fileName }.distinct()
                 .chunked(MAX_ARGS).flatMap { dao.installsOf(scope.consoleId, it) }
             is RemovalScope.Install -> listOfNotNull(dao.install(scope.consoleId, scope.fileName))
             is RemovalScope.Local -> emptyList()
         }.filter { it.state == InstallEntity.INSTALLED }
-        return RemovalPlanner.plan(inputFor(scope, installs, journal = false), fs)
+        return RemovalPlanner.plan(inputFor(scope, installs, journal = false, vita = vita), fs)
     }
 
-    /** The plan's input from the database: [installs] are the scope's (or, for [journal], the one journal). */
-    private suspend fun inputFor(scope: RemovalScope, installs: List<InstallEntity>, journal: Boolean): RemovalInput {
+    /**
+     * The plan's input from the database: [installs] are the scope's (or, for [journal], the one journal). [vita]: a
+     * PS Vita game's folders in Vita3K's storage are looked for.
+     */
+    private suspend fun inputFor(scope: RemovalScope, installs: List<InstallEntity>, journal: Boolean, vita: Boolean = true): RemovalInput {
         val root = locator.root()
         val platform = locator.platformFor(scope.consoleId)
         val consoleName = consoleDao.getConsoleById(scope.consoleId)?.name ?: scope.consoleId
@@ -294,8 +311,8 @@ class LibraryRemover internal constructor(
         val bios = if (journal) recorded.any { r -> r.files.any { it.kind == FileKind.BIOS } }
         else catalog.isNotEmpty() && catalog.all { it.flags and RomFlags.BIOS != 0 }
 
-        val vitaFolders = if (journal || RemovalCapability.of(platform?.id) != RemovalCapability.VITA) emptyList()
-        else vitaFolders(catalog, recorded.flatMap { r -> r.files.map { it.path } } + handCopied)
+        val vitaFolders = if (journal || !vita || RemovalCapability.of(platform?.id) != RemovalCapability.VITA) emptyList()
+        else vitaFolders(catalog.filter { c -> recorded.any { it.fileName == c.fileName } }, recorded.flatMap { r -> r.files.map { it.path } } + handCopied)
 
         return RemovalInput(
             scope = scope,
@@ -332,15 +349,16 @@ class LibraryRemover internal constructor(
     }
 
     /**
-     * A PS Vita removal's folders in Vita3K's storage: the app, patch and add-ons of the title ids of the scope's
-     * catalog files and of the stubs among [paths] (a stub put in by hand names its game only inside). Null without
-     * the grant.
+     * A PS Vita removal's folders in Vita3K's storage: the app, patch and add-ons of the title ids of the stubs among
+     * [paths] (a stub put in by hand names its game only inside) and of [installed], the scope's catalog files the
+     * library has an install of (its stub may be gone). Never of a catalog file the library has nothing of: another
+     * region's game, put into Vita3K some other way, isn't this removal's. Null without the grant.
      */
-    private suspend fun vitaFolders(catalog: List<DownloadableFileEntity>, paths: List<String>): List<VitaFolder>? {
+    private suspend fun vitaFolders(installed: List<DownloadableFileEntity>, paths: List<String>): List<VitaFolder>? {
         val vita = vita?.takeIf { it.storage.granted() } ?: return null
         val fromStubs = paths.filter { DptStub.isStub(File(it).name) }
             .mapNotNull { fs.readText(File(it), DptStub.MAX_BYTES.toLong())?.let(DptStub::titleIdOf) }
-        val titleIds = (catalog.mapNotNull { vita.titleIdOf(it.id) } + fromStubs).filter(DptStub::isTitleId).distinct()
+        val titleIds = (installed.mapNotNull { vita.titleIdOf(it.id) } + fromStubs).filter(DptStub::isTitleId).distinct()
         return titleIds.flatMap(VitaDocIds::removable).mapNotNull { path ->
             vita.storage.stat(path)?.let { VitaFolder(path, vita.storage.sizeOf(path)) }
         }
@@ -411,12 +429,17 @@ class LibraryRemover internal constructor(
         }
         finish(plan, plan.delete.map { it.path })
 
-        // A PS Vita game: its app, patch and add-ons in Vita3K's storage (never ux0/user, its saves).
+        // A PS Vita game: its app, patch and add-ons in Vita3K's storage (never ux0/user, its saves). An app's
+        // param.sfo goes first: a folder this leaves half there (the app killed, the provider failing) never looks
+        // installed (VitaInstaller), so a Get installs it again.
+        val vitaKept = ArrayList<String>()
         for (folder in plan.vitaFolders) {
             val storage = vita?.storage
-            if (storage == null || !VitaDocIds.isRemovable(folder.path) || !storage.delete(folder.path)) {
-                left += "Vita3K: ${folder.path}"
-                reason = "Vita3K's storage kept it"
+            val marker = VitaDocIds.markerOf(folder.path)
+            if (storage == null || !VitaDocIds.isRemovable(folder.path) || (marker != null && !storage.delete(marker)) ||
+                !storage.delete(folder.path)
+            ) {
+                vitaKept += folder.path
                 Log.w(TAG, "Could not delete ${folder.path} in Vita3K's storage")
             }
         }
@@ -424,8 +447,14 @@ class LibraryRemover internal constructor(
         // 7. Close the journal.
         val deleteKeys = plan.delete.mapTo(HashSet()) { RemovalPlan.keyOf(it.path) }
         journaled.forEach { close(it, deleteKeys, hiddenOnly = true) }
-        return if (left.isEmpty()) RemovalResult.Removed(plan.present.sumOf { it.size } + plan.vitaFolders.sumOf { it.size }, plan.present.size)
-        else RemovalResult.Partial(left, "Couldn't delete ${left.size} files: $reason")
+        if (left.isEmpty() && vitaKept.isEmpty()) {
+            return RemovalResult.Removed(plan.present.sumOf { it.size } + plan.vitaFolders.sumOf { it.size }, plan.present.size)
+        }
+        val why = listOfNotNull(
+            if (left.isEmpty()) null else "Couldn't delete ${left.size} ${if (left.size == 1) "file" else "files"}: $reason",
+            if (vitaKept.isEmpty()) null else "Vita3K's storage kept ${vitaKept.joinToString(" and ")}",
+        ).joinToString("; ")
+        return RemovalResult.Partial(left + vitaKept.map { "$VITA_LEFT$it" }, why)
     }
 
     /** After the files: the folders left empty go, the playlists change. */
@@ -517,6 +546,9 @@ class LibraryRemover internal constructor(
 
         /** The file name of a game put in by hand, adopted into the journal for its removal. */
         const val ADOPTED = "rs-adopted:"
+
+        /** How [RemovalResult.Partial.left] names a folder Vita3K's storage kept. */
+        const val VITA_LEFT = "Vita3K: "
 
         /** The states of an unfinished removal. */
         private val JOURNALS = setOf(InstallEntity.REMOVING, InstallEntity.HIDDEN)

@@ -315,7 +315,8 @@ class StoreController(
         }
         when (result) {
             is RemovalResult.Removed -> dispatch(RemoveInput.Finished(scope))
-            is RemovalResult.Partial -> dispatch(RemoveInput.Finished(scope, RemoveText.partial(result.reason)))
+            is RemovalResult.Partial ->
+                dispatch(RemoveInput.Finished(scope, RemoveText.partial(result.reason, result.filesLeft > 0, result.vitaLeft > 0)))
             is RemovalResult.Changed -> planned(scope, changed = true) { result.plan }
             is RemovalResult.Failed -> dispatch(RemoveInput.Failed(scope, result.reason))
         }

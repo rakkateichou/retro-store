@@ -132,7 +132,17 @@ object RemoveText {
     fun failed(reason: String): String =
         if (reason.startsWith("Couldn't")) reason else "Couldn't remove: ${reason.replaceFirstChar { it.lowercaseChar() }}"
 
-    /** After a partial removal: the remover's reason ("Couldn't delete 2 files: ..."), and when they go. */
-    fun partial(reason: String): String =
-        "${reason.trimEnd('.')}. It's out of the library; they go the next time the app starts."
+    /**
+     * After a partial removal: the remover's reason ("Couldn't delete 2 files: ..."), and what becomes of what it
+     * left. The library's files ([filesLeft]) go the next time the app starts; what Vita3K's storage kept
+     * ([vitaKept]) stays in Vita3K: nothing tries it again.
+     */
+    fun partial(reason: String, filesLeft: Boolean = true, vitaKept: Boolean = false): String {
+        val head = "${reason.trimEnd('.')}. It's out of the library"
+        return when {
+            vitaKept && filesLeft -> "$head; the files go the next time the app starts, what Vita3K kept stays in Vita3K."
+            vitaKept -> "$head, but that stays in Vita3K."
+            else -> "$head; they go the next time the app starts."
+        }
+    }
 }

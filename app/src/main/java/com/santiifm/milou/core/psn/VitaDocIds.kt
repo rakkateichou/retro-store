@@ -40,6 +40,13 @@ object VitaDocIds {
     /** Whether a removal may delete [path]: exactly an app's, patch's or add-ons' folder of a title, nothing else. */
     fun isRemovable(path: String): Boolean = REMOVABLE.matches(path)
 
+    /**
+     * What a removal of the folder [path] deletes first: an app's `param.sfo`, by which an installed title is known,
+     * so that a folder a removal leaves half there never looks installed. Null for a patch's or add-ons' folder.
+     */
+    fun markerOf(path: String): String? =
+        REMOVABLE.matchEntire(path)?.takeIf { it.groupValues[1] == "app" }?.let { paramSfo(it.groupValues[2]) }
+
     /** The inbox file of the PKG of [contentId] ("UP9000-PCSA00011_00-PDUSAP1648614961"). */
     fun inboxPkg(contentId: String): String = "$INBOX/${contentId.replace(Regex("""[^A-Za-z0-9_-]"""), "_")}.pkg"
 

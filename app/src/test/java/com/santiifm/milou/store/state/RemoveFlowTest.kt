@@ -212,6 +212,18 @@ class RemoveFlowTest {
     }
 
     @Test
+    fun `a partial removal says what goes at the next start, and what stays in Vita3K, which nothing tries again`() {
+        val files = RemoveText.partial("Couldn't delete 1 file: busy")
+        assertEquals("Couldn't delete 1 file: busy. It's out of the library; they go the next time the app starts.", files)
+        val vita = RemoveText.partial("Vita3K's storage kept ux0/patch/PCSA00011", filesLeft = false, vitaKept = true)
+        assertFalse(vita, vita.contains("next time the app starts"))
+        assertTrue(vita, vita.startsWith("Vita3K's storage kept ux0/patch/PCSA00011. It's out of the library"))
+        val both = RemoveText.partial("Couldn't delete 1 file: busy; Vita3K's storage kept ux0/patch/PCSA00011", filesLeft = true, vitaKept = true)
+        assertTrue(both, both.contains("the files go the next time the app starts"))
+        assertTrue(both, both.contains("stays in Vita3K"))
+    }
+
+    @Test
     fun `what comes for another removal is left alone`() {
         val s = page(dante, installed = true).go(Button.RIGHT, Button.A)
         val other = RemovalScope.Title(PSP, "Patapon")

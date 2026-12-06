@@ -2,6 +2,7 @@ package com.santiifm.milou.data.library
 
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.core.psn.VitaDocIds
+import com.santiifm.milou.store.state.RemoveText
 import com.santiifm.milou.ui.screens.details.removalSummary
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -158,5 +159,74 @@ class VitaRemovalTest {
         val plan = runBlocking { remover.plan(RemovalScope.Install(VITA_CONSOLE, file.fileName)) }
 
         assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+    }
+
+    @Test
+    fun `a removal of the game leaves another region's install in Vita3K that the library has no stub of`() {
+        val usa = installed()
+        val europe = kit.vitaCatalog("Gravity Rush (Europe).pkg", "PCSF00024", "EP9000-PCSF00024_00-GRAVITYRUSHEU000")
+        assertEquals("one title", usa.title, europe.title)
+        storage.installed("PCSF00024") // put into Vita3K by the owner, never through the store: no stub
+
+        val plan = plan(usa)
+
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertTrue(runBlocking { remover.remove(plan) } is RemovalResult.Removed)
+        assertNotNull("the other region's game stays", storage.stat(VitaDocIds.eboot("PCSF00024")))
+        assertTrue(storage.deleted.none { "PCSF00024" in it })
+    }
+
+    @Test
+    fun `a recorded install whose stub was deleted by hand still takes its game in Vita3K along`() {
+        val file = installed()
+        File(kit.roms, "psvita/Gravity Rush (USA).dpt").delete()
+
+        val plan = plan(file)
+
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+    }
+
+    @Test
+    fun `Downloads' Delete File takes only the stub, and the game stays in Vita3K, as nothing showed it would go`() {
+        val file = installed()
+
+        assertTrue(runBlocking { remover.removeInstall(file) })
+
+        assertFalse(File(kit.roms, "psvita/Gravity Rush (USA).dpt").exists())
+        assertNull(runBlocking { kit.db.libraryDao().install(VITA_CONSOLE, file.fileName) })
+        assertTrue("nothing asked of Vita3K's storage: ${storage.deleted}", storage.deleted.isEmpty())
+        assertNotNull(storage.stat(VitaDocIds.eboot("PCSA00011")))
+        assertNotNull(storage.stat("ux0/patch/PCSA00011"))
+        assertNotNull(storage.stat("ux0/addcont/PCSA00011"))
+    }
+
+    @Test
+    fun `a folder Vita3K's storage keeps isn't promised to go at the next start, which doesn't try it`() {
+        val file = installed()
+        storage.stuck += "ux0/patch/PCSA00011"
+
+        val result = runBlocking { remover.remove(plan(file)) } as RemovalResult.Partial
+
+        assertEquals("Vita3K's storage kept ux0/patch/PCSA00011", result.reason)
+        assertEquals(0, result.filesLeft)
+        assertEquals(1, result.vitaLeft)
+        val said = RemoveText.partial(result.reason, result.filesLeft > 0, result.vitaLeft > 0)
+        assertFalse(said, said.contains("next time the app starts"))
+        assertTrue(said, said.contains("Vita3K"))
+        // Nothing tries it again: the store's message must not say otherwise.
+        storage.stuck.clear()
+        runBlocking { remover.recover() }
+        assertNotNull(storage.stat("ux0/patch/PCSA00011"))
+    }
+
+    @Test
+    fun `an app folder goes param sfo first, so one a removal cut short never looks installed`() {
+        val file = installed()
+
+        runBlocking { remover.remove(plan(file)) }
+
+        val sfo = storage.deleted.indexOf(VitaDocIds.paramSfo("PCSA00011"))
+        assertTrue("param.sfo was deleted on its own: ${storage.deleted}", sfo >= 0)
+        assertTrue("before its folder: ${storage.deleted}", sfo < storage.deleted.indexOf("ux0/app/PCSA00011"))
     }
 }
