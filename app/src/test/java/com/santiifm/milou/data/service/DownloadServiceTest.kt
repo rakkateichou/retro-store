@@ -539,9 +539,11 @@ class DownloadServiceTest {
         assertEquals(listOf("UP9000-PCSA00011_00-PDUSAP1648614961.pkg"), vitaJobs.list()!!.filter { it.endsWith(".pkg") })
 
         service.deleteDownload(DownloadKey.of(game), deleteFile = true)
-        waitFor("the job to go") { runBlocking { vitaInstaller!!.jobs() }.isEmpty() }
+        // VitaInstaller.drop writes the job list before it deletes the staged PKG: the list empty alone raced the check.
+        waitFor("the job to go, and its PKG too") {
+            runBlocking { vitaInstaller!!.jobs() }.isEmpty() && vitaJobs.list()!!.none { it.endsWith(".pkg") }
+        }
 
-        assertEquals("its PKG went too", emptyList<String>(), vitaJobs.list()!!.filter { it.endsWith(".pkg") })
         vitaStorage.grant = true
         vitaDevice.inFront.value = true
         runBlocking { vitaInstaller!!.process() }
