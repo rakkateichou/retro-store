@@ -243,7 +243,9 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 // The case opens and steps back, low and out of the way; a cartridge comes forward, facing the viewer.
                 if (cart) { ptz = h * INSPECT_CART_Z; pty = -h * INSPECT_LIFT }
                 else { ptx = w * 0.42f; ptz = -max(h * INSPECT_BACK, w * 2f); pty = h * 0.3f; lidA = -150f }
-                sO = 0.3f; sS = 1.4f
+                // No shadow: the object moves off the platter (which keeps its size under the zoom), where it would hang
+                // in the air.
+                sO = 0f; sS = 1.4f
             } else {
                 if (cart) { ptz = h * 0.3f; pty = -h * 0.1f; prx = -7f; pry = 360f - 16f }
                 else { ptx = w * 0.42f; ptz = h * 0.16f; pty = -h * 0.02f; prx = -3f; pry = -16f; lidA = -150f }

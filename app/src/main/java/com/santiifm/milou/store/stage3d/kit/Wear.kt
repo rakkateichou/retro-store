@@ -171,8 +171,8 @@ object Wear {
                 while (ly < r.bottom - 2f) { c.drawLine(r.left, ly, r.right, ly, line); ly += h * 0.15f }
                 c.drawLine(r.left + w * 0.12f, r.top, r.left + w * 0.12f, r.bottom, Paint().apply { color = 0x66E04848; strokeWidth = max(1f, mm * 0.12f) })
                 val lines = CODES[v % CODES.size]
-                val t = hand(h * 0.12f, 0xFF1B2A6E.toInt())
-                lines.forEachIndexed { i, s2 -> c.drawText(s2, r.left + w * 0.16f, r.top + h * 0.18f + i * h * 0.15f, t) }
+                val t = hand(min(h * 0.12f, w * 0.11f), 0xFF1B2A6E.toInt())
+                lines.forEachIndexed { i, s2 -> fit(c, s2, r.left + w * 0.16f, r.top + h * 0.18f + i * h * 0.15f, w * 0.8f, t) }
             }
             Note.TAPE -> {
                 val w = man.width() * 0.66f
@@ -200,15 +200,16 @@ object Wear {
                 paper(c, r, 0xFFFBFAF4.toInt(), curl = false)
                 c.drawLine(r.left, r.top + h * 0.24f, r.right, r.top + h * 0.24f, Paint().apply { color = 0x88E04848.toInt(); strokeWidth = max(1f, mm * 0.14f) })
                 val t = hand(h * 0.13f, 0xFF15151A.toInt())
-                c.drawText(SCORE_HEADS[v % SCORE_HEADS.size], r.left + w * 0.07f, r.top + h * 0.19f, t)
+                fit(c, SCORE_HEADS[v % SCORE_HEADS.size], r.left + w * 0.07f, r.top + h * 0.19f, w * 0.86f, t)
                 val rows = 4
                 val rr = Random(s.seed xor 0x5C0)
                 repeat(rows) { i ->
                     val score = if (v % 2 == 0) "%d:%02d.%02d".format(1 + rr.nextInt(2), rr.nextInt(60), rr.nextInt(100)) else "%,d".format((rows - i) * (8000 + rr.nextInt(4000)) * 10)
                     val who = INITIALS[(v + i * 3) % INITIALS.size]
                     val ly = r.top + h * (0.4f + i * 0.17f)
-                    c.drawText("${i + 1}. $who", r.left + w * 0.07f, ly, t)
-                    c.drawText(score, r.right - w * 0.07f - t.measureText(score), ly, t)
+                    fit(c, "${i + 1}. $who", r.left + w * 0.07f, ly, w * 0.4f, t)
+                    val sw = min(t.measureText(score), w * 0.44f)
+                    fit(c, score, r.right - w * 0.07f - sw, ly, w * 0.44f, t)
                 }
             }
         }
@@ -256,6 +257,16 @@ object Wear {
             c.drawText(s, r.centerX() - w / 2, top + i * lh, t)
             c.restore()
         }
+    }
+
+    /** [s] from ([x], [y]) (its baseline), squeezed across to [maxW] if it is wider. */
+    private fun fit(c: Canvas, s: String, x: Float, y: Float, maxW: Float, t: Paint) {
+        val w = t.measureText(s)
+        if (w <= maxW) { c.drawText(s, x, y, t); return }
+        c.save()
+        c.scale(maxW / w, 1f, x, y)
+        c.drawText(s, x, y, t)
+        c.restore()
     }
 
     private fun hand(size: Float, ink: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {

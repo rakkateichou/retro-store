@@ -358,13 +358,14 @@ class ShelfPlanner {
         for (r in 0 until n) {
             val top = SceneLayout.gridBayTop(r)
             if (!sees(span, top - 20f, top + G_LINE + 86f)) continue
-            rows += gridRow(s.world, g, r, top + G_LINE, fi, s.fast)
+            // A row above the focused one shows only its games' feet under the header: its labels would peek out there.
+            rows += gridRow(s.world, g, r, top + G_LINE, fi, s.fast, labelsCut = fi >= 0 && r < focusRow)
         }
         pads(rows, SceneLayout.gridBayTop(n), G_P, G_LINE, camY, span)
         return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
     }
 
-    private fun gridRow(world: World, g: SceneGrid, r: Int, line: Float, fi: Int, fast: Boolean): PlacedRow {
+    private fun gridRow(world: World, g: SceneGrid, r: Int, line: Float, fi: Int, fast: Boolean, labelsCut: Boolean = false): PlacedRow {
         val first = r * COLS
         val list = g.objects.subList(first, min(g.objects.size, first + COLS))
         var focusAt = -1
@@ -384,7 +385,7 @@ class ShelfPlanner {
         }
         return PlacedRow(
             "${g.key}:$r", line, G_P, null, null, 0f, PX, 0f, focusAt >= 0, focusAt, focusW, fast && focusAt >= 0,
-            objects, null, labelsCut = false,
+            objects, null, labelsCut = labelsCut,
         )
     }
 
