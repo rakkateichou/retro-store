@@ -92,6 +92,9 @@ class PageStage3d(
         val placeInv = placeM.inverted() ?: Mat4()
     }
 
+    /** Stops the right stick telling the page of its moves (at [destroy]). */
+    private var unlisten: () -> Unit = {}
+
     init {
         view.scene = scene
         view.camera = camera
@@ -101,7 +104,7 @@ class PageStage3d(
         view.setShadowingEnabled(true)
         screen.add(this)
         room.stepBack = { now -> back.value(now) }
-        RightStick.listener = {
+        unlisten = RightStick.listen {
             if (open?.closing == false) { screen.invalidate(); screen.requestFrame() }
         }
     }
@@ -331,7 +334,7 @@ class PageStage3d(
     fun destroy() {
         if (destroyed) return
         destroyed = true
-        RightStick.listener = null
+        unlisten()
         handler.removeCallbacksAndMessages(null)
         open?.let { finish(it) }
         screen.remove(this)

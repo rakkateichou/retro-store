@@ -69,8 +69,8 @@ class CoverTonesTest {
                 .filter { f -> f.readLines().any { re.containsMatchIn(it.substringBefore("//")) } }
                 .map { it.name }.sorted().toList()
         }
-        // One cache on the file: CoverTones'. The top screen's stage and the bottom screen's turntable both take it.
+        // One cache on the file: CoverTones'. The top screen's stage, the bottom screen's turntable and its counter mat all take it.
         assertEquals(listOf("CoverTones.kt"), using("CoverColorCache("))
-        assertEquals(listOf("FilamentStage.kt", "Turntable3d.kt"), using("CoverTones.of("))
+        assertEquals(listOf("CounterMat.kt", "FilamentStage.kt", "Turntable3d.kt"), using("CoverTones.of("))
     }
 }

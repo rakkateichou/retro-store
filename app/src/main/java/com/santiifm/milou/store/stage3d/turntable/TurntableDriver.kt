@@ -18,7 +18,8 @@ import kotlin.math.abs
  * A touch that never moved is a tap, which inspects the game ([StoreInput.Inspect]): its case opens and the medium
  * comes out, large. While it is inspected a finger turns the medium every way, [INSPECT_K] degrees per dp it moves
  * (sideways about the screen's vertical, up and down about its horizontal); let go while moving, it coasts on a little
- * and slows to a stop ([Coast]), and it stays where it stops; the store doesn't hear of that turn. Another tap puts the game back. Positions are in dp on the screen, times in ms. Main
+ * and slows to a stop ([Coast]), and it stays where it stops; the store doesn't hear of that turn. The right stick
+ * turns it too ([stick]), [STICK_DEG_S] at its rim, and it coasts the same when let go. Another tap puts the game back. Positions are in dp on the screen, times in ms. Main
  * thread only; pure apart from the renderer.
  */
 class TurntableDriver(
@@ -56,6 +57,19 @@ class TurntableDriver(
         coasting = false
     }
 
+    /** The right stick, -1..1 each way past its dead zone. */
+    private var sx = 0f
+    private var sy = 0f
+
+    /** The right stick is at ([x], [y]): while the game is inspected (and no finger is on it) it turns the medium. */
+    fun stick(x: Float, y: Float) {
+        sx = x; sy = y
+        if ((x == 0f && y == 0f) || game == null || !state.inspect || free != null || coasting) return
+        coastAt = 0L
+        coasting = true
+        frames.post(::coastFrame)
+    }
+
     private fun coastFrame(nowNanos: Long) {
         coasting = false
         val g = game ?: return
@@ -63,7 +77,11 @@ class TurntableDriver(
         // The first frame only starts the clock (the frames' clock is the scheduler's own).
         val dt = if (coastAt == 0L) 0f else ((nowNanos - coastAt) / 1e9f).coerceIn(0f, 0.05f)
         coastAt = nowNanos
-        val d = coast.step(dt) ?: return
+        val d = if (sx != 0f || sy != 0f) {
+            coast.set(sx * STICK_DEG_S, sy * STICK_DEG_S)
+            floatArrayOf(coast.vx * dt, coast.vy * dt)
+        } else if (reduced) null else coast.step(dt)
+        if (d == null) { coast.stop(); return }
         orient = orient.turned(d[0], d[1])
         renderer.show(g, turn, instant = true, reduced = reduced, inspect = orient)
         coasting = true
@@ -180,5 +198,8 @@ class TurntableDriver(
     companion object {
         /** Degrees an inspected medium turns per dp the finger moves. */
         const val INSPECT_K = 0.6f
+
+        /** How fast the right stick turns the inspected medium at its rim (degrees per second), as on the game page. */
+        const val STICK_DEG_S = 160f
     }
 }

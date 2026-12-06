@@ -128,6 +128,28 @@ class TurntableGestureTest {
     }
 
     @Test
+    fun `inspected, the right stick turns the medium while held and it coasts on when let go`() {
+        driver.update(game, TurnState(), reduced = false)
+        driver.stick(1f, 0f)
+        assertNull("not inspected: the stick does nothing here", frames.pending)
+        driver.stick(0f, 0f)
+        driver.update(game, TurnState(inspect = true), reduced = false)
+        driver.stick(1f, 0f)
+        var t = 1_000_000_000L
+        repeat(20) { assertTrue(frames.run(t)); t += 16_000_000 }
+        val held = renderer.inspects.last()!!
+        assertTrue("turned right about the vertical: $held", held.y > 0.1f)
+        driver.stick(0f, 0f)
+        var n = 0
+        while (frames.run(t)) { t += 16_000_000; n++ }
+        assertTrue("it coasted for some frames: $n", n in 3..200)
+        assertTrue(kotlin.math.abs(renderer.inspects.last()!!.y) > kotlin.math.abs(held.y))
+        driver.stick(1f, 0f)
+        driver.update(game, TurnState(), reduced = false)
+        assertNull("put back, it stops", frames.pending)
+    }
+
+    @Test
     fun `inspected, a finger turns the medium every way and it stays, the store hears only a tap that puts it back`() {
         driver.update(game, TurnState(), reduced = false)
         driver.update(game, TurnState(inspect = true), reduced = false)

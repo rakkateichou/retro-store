@@ -3,6 +3,7 @@ package com.santiifm.milou.store.stage3d
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Texture
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
+import com.santiifm.milou.store.stage3d.kit.KitShapes
 import com.santiifm.milou.store.stage3d.kit.ProgressRing
 
 /**
@@ -105,6 +106,14 @@ class GameObject3d(
     /** A disc's data side, apart from the disc: it doesn't spin, its rainbow turns with the light ([DiscSheen]). */
     private var sheen = 0
     private var sheenZ = 0f
+
+    /** How far the medium rises out of its seat as it is turned, so it never goes through the case. */
+    private val lift = when (format.medium) {
+        MediumKind.DISC -> (format.discMm * geo.mpx / 2).let { MediumLift(it, it, geo.discThickness(), round = true) }
+        MediumKind.UMD -> MediumLift(KitShapes.UMD_W * geo.mpx / 2, KitShapes.UMD_H * geo.mpx / 2, geo.umdThickness(), round = false)
+        MediumKind.CARD -> (format.card ?: CardKind.DS).let { MediumLift(it.w * geo.mpx / 2, it.h * geo.mpx / 2, geo.cardThickness(), round = false) }
+        MediumKind.NONE -> null
+    }
     private val world = FloatArray(16)
     private var cardFace = 0
     private var cardEdge = 0
@@ -326,8 +335,10 @@ class GameObject3d(
         tm.setTransform(tm.getInstance(lid), m.identity().translate(-w / 2, 0f, d / 2).rotateY(p.lid).m)
         if (full) {
             if (medium != 0) {
+                val o = orientAt(frameTimeNanos)
+                val rise = (lift?.of(o) ?: 0f) * p.msc
                 tm.setTransform(tm.getInstance(medium),
-                    m.identity().translate(p.mx, -p.my, p.mz).also { orientAt(frameTimeNanos).takeUnless { o -> o.identity }?.applyTo(it) }
+                    m.identity().translate(p.mx, -p.my, p.mz + rise).also { if (!o.identity) o.applyTo(it) }
                         .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
             }
             if (spin != 0) tm.setTransform(tm.getInstance(spin), m.identity().rotateZ(-p.spin).m)
