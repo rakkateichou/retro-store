@@ -2,6 +2,7 @@ package com.santiifm.milou.store.effects
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
@@ -12,11 +13,14 @@ import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.core.platform.PlatformCatalog
+import com.santiifm.milou.core.psn.Vita3k
 import com.santiifm.milou.data.library.LibraryLocator
 import com.santiifm.milou.data.library.LibraryOptions
 import com.santiifm.milou.data.library.LibraryRemover
 import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.data.library.RemovalResult
+import com.santiifm.milou.data.library.VitaGrant
+import com.santiifm.milou.data.library.VitaInstaller
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.InstallEntity
@@ -72,7 +76,16 @@ interface SettingsBackend {
     /** Keeps the grant of the tree the picker gave, for frontend refresh; [root]: and makes it the library folder. */
     suspend fun takeTree(uri: String, root: String?)
 
-    /** Reads again what no setting announces: all files access, the consoles a refresh would repair, the system files. */
+    /**
+     * Keeps the grant of the tree picked for Vita3K's storage, if it is the whole of it, and moves the waiting PS Vita
+     * installs on; returns why it isn't kept, or null.
+     */
+    suspend fun takeVita3kTree(uri: String): String?
+
+    /**
+     * Reads again what no setting announces: all files access, Vita3K and its grant, the consoles a refresh would
+     * repair, the system files.
+     */
     suspend fun check()
 
     /** Refresh catalog for [consoleIds], one after the other; it goes on when the store is left. */
@@ -98,6 +111,8 @@ class AppSettings @Inject constructor(
     private val remover: LibraryRemover,
     private val libraryDao: LibraryDao,
     private val consoleDao: ConsoleDao,
+    /** Lazily: made with the library installer anyway, only kicked here after a grant. */
+    private val vita: dagger.Lazy<VitaInstaller>,
 ) : SettingsBackend {
     /** Refreshes and removals outlive the store's screens. */
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -107,6 +122,8 @@ class AppSettings @Inject constructor(
     private val repair = MutableStateFlow<Set<String>>(emptySet())
     private val refreshing = MutableStateFlow<Set<String>>(emptySet())
     private val systemFiles = MutableStateFlow<List<SystemFile>>(emptyList())
+    /** Vita3K ZX installed, and the grant on its storage kept: read at each [check]. */
+    private val vita3k = MutableStateFlow(false to false)
     private val credits by lazy {
         runCatching { context.assets.open("${MusicTracks.DIR}/CREDITS.txt").bufferedReader().use { it.readText() } }
             .map { Credits.of(it) }.getOrDefault(Credits.SOURCES)
@@ -128,7 +145,9 @@ class AppSettings @Inject constructor(
         )
     }
 
-    private val found = combine(access, repair, refreshing, systemFiles) { a, r, busy, bios -> Found(a, r, busy, bios) }
+    private val found = combine(access, repair, refreshing, systemFiles, vita3k) { a, r, busy, bios, vita ->
+        Found(a, r, busy, bios, vita.first, vita.second)
+    }
 
     override val values: Flow<SettingsValues> = combine(music, library, options.folders, found) { (on, volume, bottom), lib, folders, f ->
         lib.copy(
@@ -137,6 +156,8 @@ class AppSettings @Inject constructor(
             musicVolume = volume,
             bottomScreen = bottom,
             allFilesAccess = f.access == true,
+            vita3kInstalled = f.vita3kInstalled,
+            vita3kGranted = f.vita3kGranted,
             consoles = folders.map { c ->
                 ConsoleSetting(c.consoleId, c.consoleName, c.folder, c.overridden, PlatformCatalog.forConsole(c.consoleId, c.consoleName)?.id)
             },
@@ -148,7 +169,14 @@ class AppSettings @Inject constructor(
         )
     }
 
-    private data class Found(val access: Boolean?, val repair: Set<String>, val refreshing: Set<String>, val systemFiles: List<SystemFile>)
+    private data class Found(
+        val access: Boolean?,
+        val repair: Set<String>,
+        val refreshing: Set<String>,
+        val systemFiles: List<SystemFile>,
+        val vita3kInstalled: Boolean,
+        val vita3kGranted: Boolean,
+    )
 
     override fun setMusicOn(on: Boolean) = storePrefs.setMusicOn(on)
 
@@ -176,7 +204,26 @@ class AppSettings @Inject constructor(
         if (root != null && root != settings.libraryRoot.first()) options.setRoot(root)
     }
 
+    override suspend fun takeVita3kTree(uri: String): String? = withContext(Dispatchers.IO) {
+        val why = VitaGrant.accept(context.contentResolver, Uri.parse(uri))
+        readVita3k()
+        // The installs waiting for the grant go on at once.
+        if (why == null) vita.get().kick()
+        why
+    }
+
+    private fun readVita3k() {
+        val installed = try {
+            context.packageManager.getPackageInfo(Vita3k.ZX, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
+        }
+        vita3k.value = installed to (VitaGrant.tree(context.contentResolver) != null)
+    }
+
     override suspend fun check() = withContext(Dispatchers.IO) {
+        readVita3k()
         repair.value = bootstrap.needingRefresh()
         systemFiles.value = systemFiles()
         val now = options.hasAllFilesAccess()

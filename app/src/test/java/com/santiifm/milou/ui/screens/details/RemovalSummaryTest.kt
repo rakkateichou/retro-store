@@ -81,6 +81,19 @@ class RemovalSummaryTest {
     }
 
     @Test
+    fun `the Vita game's note points to where its card's settings have the grant`() {
+        val plan = plan(listOf(nds), vita = true)
+        assertTrue(
+            "The game itself stays in Vita3K: allow Vita3K's storage in Settings (Start) > Access to remove it too." in
+                removalSummary(plan, root, cocoon = false, vitaGrantAt = "Settings (Start) > Access").notes,
+        )
+        assertTrue(
+            "The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too." in
+                removalSummary(plan, root, cocoon = false).notes,
+        )
+    }
+
+    @Test
     fun `a Vita game's folders in Vita3K are shown with its stub, and count in the size`() {
         val stub = PlannedFile("$root/psvita/Gravity Rush (USA).dpt", 24, FileKind.ROM, "g")
         val folders = listOf("app", "patch", "addcont").map { VitaFolder("ux0/$it/PCSA00011", 1_000) }

@@ -32,6 +32,8 @@ class SettingsControllerTest {
         override suspend fun setDiscLayout(layout: DiscLayout) { calls += "discs $layout" }
         override suspend fun setFolder(consoleId: String, folder: String) { calls += "folder $consoleId=$folder" }
         override suspend fun takeTree(uri: String, root: String?) { calls += "tree $uri $root" }
+        var vitaRefusal: String? = null
+        override suspend fun takeVita3kTree(uri: String): String? { calls += "vita3k $uri"; return vitaRefusal }
         override suspend fun check() { calls += "check" }
         override fun refresh(consoleIds: List<String>) { calls += "refresh $consoleIds" }
         override suspend fun planRemoval(file: SystemFile) = RemovalAsk(listOf(file.paths.first() to file.size), emptyList())
@@ -109,5 +111,20 @@ class SettingsControllerTest {
         c.run(SettingsEffect.Remove(bios))
         runCurrent()
         assertEquals(SettingsInput.Notice(SettingsRow.Bios(bios).key, "No access to all files"), inputs.last())
+    }
+
+    @Test
+    fun `Vita3K's storage picked is handed to the backend, and a refusal says why on its row`() = runTest {
+        val c = controller()
+        inputs.clear()
+        c.run(SettingsEffect.Vita3kTree("content://vita/tree/VitaRoot"))
+        runCurrent()
+        assertEquals(listOf("vita3k content://vita/tree/VitaRoot"), backend.calls)
+        assertEquals("nothing to say when it is kept: the values bring the grant", emptyList<StoreInput>(), inputs)
+
+        backend.vitaRefusal = "That isn't Vita3K's storage"
+        c.run(SettingsEffect.Vita3kTree("content://vita/tree/VitaRoot%3Aux0"))
+        runCurrent()
+        assertEquals(listOf<StoreInput>(SettingsInput.Notice(SettingsRow.Vita3k.key, "That isn't Vita3K's storage")), inputs)
     }
 }

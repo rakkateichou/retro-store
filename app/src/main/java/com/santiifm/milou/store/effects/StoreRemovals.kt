@@ -18,7 +18,8 @@ import javax.inject.Singleton
 /**
  * Milou r: the store's removals (#24), through the library's [LibraryRemover]: the plan, the removal the owner
  * confirmed, and the confirmation's text, which is the Details page's ([removalSummary]): what goes, "Saves stay." and
- * what else stays and why, the downloads it cancels, and Cocoon's line when Cocoon is installed.
+ * what else stays and why, the downloads it cancels, and Cocoon's line when Cocoon is installed; a PS Vita game left in
+ * Vita3K for want of the grant points to the store's own settings for it.
  */
 @Singleton
 class StoreRemovals @Inject constructor(
@@ -32,6 +33,11 @@ class StoreRemovals @Inject constructor(
 
     /** Asked each time: Cocoon may have come or gone since the last removal. */
     suspend fun summary(plan: RemovalPlan): RemovalSummary = withContext(Dispatchers.IO) {
-        removalSummary(plan, locator.root().absolutePath, Cocoon.isInstalled(context))
+        removalSummary(plan, locator.root().absolutePath, Cocoon.isInstalled(context), VITA_GRANT_IN_STORE)
+    }
+
+    companion object {
+        /** The store's settings page (Start) has the grant on Vita3K's storage, in Access. */
+        const val VITA_GRANT_IN_STORE = "Settings (Start) > Access"
     }
 }

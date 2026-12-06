@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.santiifm.milou.data.library.FrontendNotifier
+import com.santiifm.milou.data.library.VitaGrant
 import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.SettingsInput
 import com.santiifm.milou.store.state.StoreInput
@@ -22,10 +23,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
 /**
- * What the store's settings page asks of its activity ([SettingsEffect.Ask]): Android's folder picker and the system's
- * all files access page. Both open from the store's activity, so on its screen (the top one), and come back to the
- * page, which is in the view model's state all along: the picked folder as [SettingsInput.Picked], and at every
- * return to the front [SettingsInput.Resumed], which reads the grants again.
+ * What the store's settings page asks of its activity ([SettingsEffect.Ask]): Android's folder picker (at the storage
+ * or at Vita3K's) and the system's all files access page. Both open from the store's activity, so on its screen (the
+ * top one), and come back to the page, which is in the view model's state all along: the picked folder as
+ * [SettingsInput.Picked], and at every return to the front [SettingsInput.Resumed], which reads the grants again.
  */
 object SettingsAsks {
     /** Call in onCreate (the picker's result is registered then). */
@@ -45,6 +46,13 @@ object SettingsAsks {
                             dispatch(SettingsInput.Picked(null, null))
                         }
                         SettingsEffect.AllFilesAccess -> allFilesAccess(activity)
+                        // Vita3K ZX's storage: the picker opens at its root, which is the folder to pick.
+                        SettingsEffect.PickVita3k -> try {
+                            picker.launch(VitaGrant.initialUri())
+                        } catch (e: ActivityNotFoundException) {
+                            Log.w(TAG, "No folder picker: ${e.message}")
+                            dispatch(SettingsInput.Picked(null, null))
+                        }
                     }
                 }
             }

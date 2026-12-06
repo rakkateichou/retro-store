@@ -324,7 +324,8 @@ launcher entry yet, and the old screens are unchanged.
   multi-disc layout, each console's folder (Left/Right step through ES-DE's folders, A picks one of the owner's in the
   library folder; written once the choice rests 600 ms), the same settings as the old screen's
   (`data/library/LibraryOptions.kt`, shared with `LibrarySettingsViewModel`). Access: all files access (A opens the
-  system's page; read again when the store is back in front) and the folder Cocoon is told about. Android's folder
+  system's page; read again when the store is back in front), the folder Cocoon is told about, and Vita3K's storage (A
+  opens the picker at `VitaRoot` once Vita3K ZX is installed; a refusal says why on the row). Android's folder
   picker opens from the store's activity and comes back to the page; only the storage's own folders count (not the
   Downloads provider's or a cloud's). Music and screens: music on/off and its volume (0 to 10, into `StorePrefs` at
   once, so the music hears it before the next press) and the bottom screen on/off. Catalog: Refresh every console or
@@ -400,8 +401,9 @@ a URL (`ZrifNotLoggedTest`). `consoles_r.json` adds the console with NoPayStatio
 
 Installs (`data/library/VitaInstaller.kt`) go into Vita3K ZX (`org.vita3k.emulator.ikhoeyZX`), the only build with a
 DocumentsProvider: Android 11+ keeps every app out of another's `Android/data`, all files access included. They need
-the owner's grant on its storage once (Settings > ROM library > Vita3K storage; the picker opens at `VitaRoot`, and a
-folder in it is refused); the grant is Android's persisted permission, nothing else is stored.
+the owner's grant on its storage once (Settings > ROM library > Vita3K storage, or the store's Settings > Access; the
+picker opens at `VitaRoot`, and a folder in it is refused); the grant is Android's persisted permission, nothing else
+is stored.
 - The PKG downloads over plain http from Sony's CDN (`res/xml/network_security_config.xml` allows cleartext for
   `zeus.dl.playstation.net`, `ares.dl.playstation.net` and `gs.ww.np.dl.playstation.net` only), resumes like the
   other HTTP downloads, and must have the list's SHA-256.
@@ -424,8 +426,9 @@ The library scan files a stub under the catalog game of the title id it names, w
 its name when the catalog doesn't have the title. A removal (`RemovalCapability.VITA`) deletes the stub and, with the
 grant, the title's `ux0/app`, `ux0/patch` and `ux0/addcont` folders in Vita3K's storage (title ids from the catalog
 and from the stubs, so games put in by hand too); never `ux0/user`, the saves, which `VitaDocIds.isRemovable` checks
-again before each delete. Without the grant only the stub goes, and the confirmation says so. Vita3K's folders have no
-journal: one that can't be deleted is reported and stays.
+again before each delete. Without the grant only the stub goes, and the confirmation says so (and where the grant is:
+the store's own settings when the store's card asks). Vita3K's folders have no journal: one that can't be deleted is
+reported and stays.
 
 ### Database
 

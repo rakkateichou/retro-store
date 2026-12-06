@@ -68,6 +68,10 @@ data class SettingsValues(
     val allFilesAccess: Boolean = false,
     /** The folder granted for frontend refresh, as its tree's document id; null: none. */
     val romsTree: String? = null,
+    /** Vita3K ZX is installed: PS Vita games install into it. */
+    val vita3kInstalled: Boolean = false,
+    /** The grant on Vita3K's storage is kept: installs and removals reach it. */
+    val vita3kGranted: Boolean = false,
     val consoles: List<ConsoleSetting> = emptyList(),
     /** The folders a console can be mapped to (ES-DE's platform folders), in order. */
     val folderChoices: List<String> = emptyList(),
@@ -100,6 +104,8 @@ sealed interface SettingsRow {
 
     data object AllFiles : SettingsRow { override val key = "all_files" }
     data object RomsTree : SettingsRow { override val key = "roms_tree" }
+    /** The grant on Vita3K ZX's storage, which PS Vita installs and removals need. */
+    data object Vita3k : SettingsRow { override val key = "vita3k" }
 
     data object Music : SettingsRow { override val key = "music" }
     data object Volume : SettingsRow { override val key = "volume" }
@@ -116,7 +122,7 @@ sealed interface SettingsRow {
         /** A section's rows for [v]. */
         fun of(section: SettingsSection, v: SettingsValues): List<SettingsRow> = when (section) {
             SettingsSection.LIBRARY -> listOf(LibraryMode, Root, KeepZip, Discs) + v.consoles.map { Folder(it.id) }
-            SettingsSection.ACCESS -> listOf(AllFiles, RomsTree)
+            SettingsSection.ACCESS -> listOf(AllFiles, RomsTree, Vita3k)
             SettingsSection.SOUND -> listOf(Music, Volume, BottomScreen)
             SettingsSection.CATALOG -> listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
             SettingsSection.SYSTEM -> v.systemFiles.map { Bios(it) }
@@ -203,6 +209,9 @@ sealed interface SettingsEffect : Effect {
     /** A tree the picker granted: kept, and made the library folder ([root]) or the frontend refresh folder. */
     data class Tree(val uri: String, val docId: String, val root: String?) : SettingsEffect
 
+    /** The tree picked for Vita3K's storage: kept if it is the whole of it (the waiting PS Vita installs go on). */
+    data class Vita3kTree(val uri: String) : SettingsEffect
+
     /** The page opened, or the store came back: grants, consoles to repair and system files are read again. */
     data object Check : SettingsEffect
 
@@ -218,4 +227,7 @@ sealed interface SettingsEffect : Effect {
 
     /** The system's "All files access" page for the app. */
     data object AllFilesAccess : Ask
+
+    /** The folder picker, opening at Vita3K ZX's storage. */
+    data object PickVita3k : Ask
 }

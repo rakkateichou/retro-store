@@ -98,6 +98,9 @@ object SettingsReducer {
             SettingsRow.Root, SettingsRow.RomsTree, is SettingsRow.Folder ->
                 with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickFolder(v.rootDocId)))
             SettingsRow.AllFiles -> Result(state, listOf(SettingsEffect.AllFilesAccess))
+            // Nothing to allow without Vita3K ZX (the row says so).
+            SettingsRow.Vita3k -> if (!v.vita3kInstalled) Result(state)
+            else with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickVita3k))
             SettingsRow.RefreshAll -> refresh(state, page, v.consoles.map { it.id })
             is SettingsRow.Refresh -> refresh(state, page, listOf(row.consoleId))
             is SettingsRow.Bios -> {
@@ -216,6 +219,8 @@ object SettingsReducer {
         if (p.uri == null) return with(state, done) // cancelled
         val v = values(state)
         fun notice(text: String) = with(state, done.copy(notice = SettingsNotice(row.key, text)))
+        // Vita3K's own provider's folder: the grant is kept (or refused, with why) by the backend.
+        if (row == SettingsRow.Vita3k) return with(state, done, listOf(SettingsEffect.Vita3kTree(p.uri)))
         // Another provider's folder (Downloads, a cloud's): not one of the storage's.
         val docId = p.docId?.takeIf { LibraryPaths.pathOfDocId(it) != null } ?: return notice("Pick a folder on the device's storage")
         return when (row) {

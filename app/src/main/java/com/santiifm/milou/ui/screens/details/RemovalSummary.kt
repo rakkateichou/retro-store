@@ -23,7 +23,16 @@ data class RemovalSummary(
     val canRemove: Boolean,
 )
 
-internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Boolean): RemovalSummary {
+/**
+ * [vitaGrantAt]: where the grant on Vita3K's storage is given, for a PS Vita game that stays in Vita3K without it (the
+ * old Settings' row, or the store's own settings page).
+ */
+internal fun removalSummary(
+    plan: RemovalPlan,
+    libraryRoot: String,
+    cocoon: Boolean,
+    vitaGrantAt: String = VITA_GRANT_IN_SETTINGS,
+): RemovalSummary {
     val shownRoot = libraryRoot.replace('\\', '/').trimEnd('/').substringBeforeLast('/') + "/"
     fun shown(path: String) = path.replace('\\', '/').removePrefix(shownRoot)
     val present = plan.present
@@ -49,7 +58,7 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
     if (plan.cancels.isNotEmpty()) {
         notes += "Also cancels: " + plan.cancels.joinToString { RomName.parse(it.fileName.substringAfterLast('/')).baseName }
     }
-    if (plan.appDataStays) notes += "The game itself stays in Vita3K: allow Vita3K's storage in Settings > ROM library to remove it too."
+    if (plan.appDataStays) notes += "The game itself stays in Vita3K: allow Vita3K's storage in $vitaGrantAt to remove it too."
     notes += if (plan.inStore) "You can get it again anytime." else "This file isn't in the store."
     if (cocoon) notes += Cocoon.REMOVAL_NOTE
     when (plan.blocked) {
@@ -67,6 +76,9 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
         canRemove = plan.blocked == null && !plan.isEmpty,
     )
 }
+
+/** The old Settings' row for the grant on Vita3K's storage. */
+internal const val VITA_GRANT_IN_SETTINGS = "Settings > ROM library"
 
 /** "WarioWare - D.I.Y. (USA).sav, .ml1": files of one name by their extensions after the first. Up to four, then "+N more". */
 private fun names(files: List<KeptFile>): String {

@@ -240,6 +240,36 @@ class SettingsReducerTest {
     }
 
     @Test
+    fun `Vita3K's storage is allowed from Access, the picker at Vita3K's, once Vita3K ZX is installed`() {
+        assertEquals(
+            listOf(SettingsRow.AllFiles, SettingsRow.RomsTree, SettingsRow.Vita3k),
+            SettingsRow.of(SettingsSection.ACCESS, values),
+        )
+        // Without Vita3K ZX there is nothing to allow: A does nothing.
+        val none = at(SettingsSection.ACCESS, SettingsRow.Vita3k.key).press(Button.A)
+        assertEquals(emptyList<Effect>(), effects)
+        assertNull(none.settings!!.picking)
+
+        val zx = values.copy(vita3kInstalled = true)
+        val pick = at(SettingsSection.ACCESS, SettingsRow.Vita3k.key, zx).press(Button.A)
+        assertEquals(listOf<Effect>(SettingsEffect.PickVita3k), effects)
+        assertEquals(SettingsRow.Vita3k, pick.settings!!.picking)
+
+        // Vita3K's folder is its own provider's, not the storage's: the backend keeps the grant or says why not.
+        val tree = "content://org.vita3k.emulator.ikhoeyZX.provider/tree/VitaRoot"
+        val picked = pick.on(SettingsInput.Picked(tree, "VitaRoot"))
+        assertEquals(listOf<Effect>(SettingsEffect.Vita3kTree(tree)), effects)
+        assertNull(picked.settings!!.picking)
+        assertNull(picked.settings!!.notice)
+        val refused = picked.on(SettingsInput.Notice(SettingsRow.Vita3k.key, "That isn't Vita3K's storage"))
+        assertEquals(SettingsNotice(SettingsRow.Vita3k.key, "That isn't Vita3K's storage"), refused.settings!!.notice)
+
+        val cancelled = pick.on(SettingsInput.Picked(null, null))
+        assertEquals(emptyList<Effect>(), effects)
+        assertNull(cancelled.settings!!.picking)
+    }
+
+    @Test
     fun `Refresh catalog takes one console or every one, never one twice at once`() {
         val one = at(SettingsSection.CATALOG, SettingsRow.Refresh(psx.id).key).press(Button.A)
         assertEquals(listOf<Effect>(SettingsEffect.Refresh(listOf(psx.id))), effects)

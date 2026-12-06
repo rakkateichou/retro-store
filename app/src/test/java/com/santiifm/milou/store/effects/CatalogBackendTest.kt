@@ -1,6 +1,8 @@
 package com.santiifm.milou.store.effects
 
 import android.content.pm.PackageInfo
+import com.santiifm.milou.core.install.RemovalPlan
+import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.data.library.Cocoon
 import com.santiifm.milou.data.library.LibraryTestKit
 import com.santiifm.milou.data.library.RemovalResult
@@ -197,6 +199,18 @@ class CatalogBackendTest {
         assertTrue(backend.remove(plan) is RemovalResult.Removed)
         assertFalse(File(kit.roms, "psp/$name.iso").exists())
         assertFalse(backend.versions(game.key).default!!.inLibrary)
+    }
+
+    @Test
+    fun `a PS Vita game left in Vita3K for want of the grant points to the store's own settings for it`() = runBlocking {
+        val plan = RemovalPlan(
+            RemovalScope.Title(VITA, "Gravity Rush"), "Gravity Rush", listOf("Gravity Rush (USA).zip"),
+            emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), null, inStore = true, appDataStays = true,
+        )
+        assertTrue(
+            "The game itself stays in Vita3K: allow Vita3K's storage in Settings (Start) > Access to remove it too." in
+                backend.removalSummary(plan).notes,
+        )
     }
 
     private fun key(consoleId: String, titleKey: String) = GameKey(consoleId, titleKey)

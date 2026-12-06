@@ -49,6 +49,9 @@ class SettingsController(
                 }
             }
             is SettingsEffect.Tree -> launch("folder grant") { backend.takeTree(effect.uri, effect.root) }
+            is SettingsEffect.Vita3kTree -> launch("Vita3K grant") {
+                backend.takeVita3kTree(effect.uri)?.let { dispatch(SettingsInput.Notice(SettingsRow.Vita3k.key, it)) }
+            }
             SettingsEffect.Check -> launch("check") { backend.check() }
             is SettingsEffect.Refresh -> backend.refresh(effect.consoleIds)
             is SettingsEffect.PlanRemoval -> launch("removal plan") {

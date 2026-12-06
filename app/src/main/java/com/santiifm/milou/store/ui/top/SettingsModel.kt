@@ -6,6 +6,7 @@ import com.santiifm.milou.store.state.SettingsRow
 import com.santiifm.milou.store.state.SettingsSection
 import com.santiifm.milou.store.state.SettingsValues
 import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.ui.screens.settings.vita3kRowState
 import java.io.File
 
 /** What a row's right side is. */
@@ -111,6 +112,22 @@ data class SettingsModel(
                 mark = if (v.treeGranted) SettingMark.OK else SettingMark.ATTENTION,
                 help = "Pick the library folder once, and Cocoon shows a new game about 15 seconds after it is " +
                     "installed (otherwise at its next scan, which can take hours).",
+            )
+            SettingsRow.Vita3k -> SettingRowModel(
+                row.key, "Vita3K storage",
+                when {
+                    !v.vita3kInstalled -> "Vita3K ZX isn't installed"
+                    v.vita3kGranted -> "Allowed"
+                    else -> "Not allowed"
+                },
+                SettingKind.ACTION,
+                mark = when {
+                    !v.vita3kInstalled -> null
+                    v.vita3kGranted -> SettingMark.OK
+                    else -> SettingMark.ATTENTION
+                },
+                help = vita3kRowState(v.vita3kInstalled, v.vita3kGranted, problem = null).text +
+                    if (v.vita3kInstalled) " A opens the list." else "",
             )
             SettingsRow.Music -> SettingRowModel(
                 row.key, "Music", null, SettingKind.TOGGLE, on = v.musicOn,
