@@ -2,6 +2,8 @@ package com.santiifm.milou.store.catalog
 
 import android.os.SystemClock
 import android.util.Log
+import com.santiifm.milou.core.media.MediaIndexFile
+import com.santiifm.milou.store.meta.MediaRepository
 import com.santiifm.milou.store.model.CatalogFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -21,9 +23,19 @@ import javax.inject.Singleton
  * after the start-up scrape of a console ([com.santiifm.milou.store.boot.CatalogBootstrap]), after every rescan or
  * refresh in Sources ([watchRescans]), and at every start for whatever those missed ([rebuildStale]). The first start
  * after the database got the store tables builds every console. Nothing here runs inside the upstream scrapers.
+ *
+ * Titles that the console's media index finds as one LaunchBox game are one game ([SameGames]): [index] gives the
+ * index as last fetched, and [MediaRepository] builds a console again when a new index groups its titles otherwise.
  */
 @Singleton
-class StoreGamesBuilder @Inject constructor(private val dao: StoreGamesDao) {
+class StoreGamesBuilder(
+    private val dao: StoreGamesDao,
+    /** A console's media index as last fetched, without its games; null when it has none (yet). */
+    private val index: suspend (consoleId: String) -> MediaIndexFile? = { null },
+) {
+    @Inject constructor(dao: StoreGamesDao, media: dagger.Lazy<MediaRepository>) :
+        this(dao, { media.get().lastIndex(it) })
+
     private val mutex = Mutex()
 
     /** Builds [consoleId]'s games from its catalog now. False (and logged) if that failed. */
@@ -89,7 +101,9 @@ class StoreGamesBuilder @Inject constructor(private val dao: StoreGamesDao) {
         // check builds the console again.
         val counted = dao.consoleFiles(consoleId)
         val files = dao.catalogFiles(consoleId)
-        val (games, keys) = summarize(consoleId, files)
+        val index = index(consoleId)
+        val idOf: (String) -> Long? = if (index != null) index::idOf else { _ -> null }
+        val (games, keys) = summarize(consoleId, files, idOf)
         dao.replaceConsole(
             consoleId, games, keys,
             StoreBuildEntity(consoleId, counted.fileCount, counted.maxFileId, RULES, System.currentTimeMillis()),
@@ -107,16 +121,27 @@ class StoreGamesBuilder @Inject constructor(private val dao: StoreGamesDao) {
          * database keeps the values its build computed, and nothing else rebuilds it; the tests build fresh tables, so
          * they can't tell. [GameCatalog]'s prefix search checks its names against [SearchRank] anyway.
          */
-        const val RULES = 1
+        const val RULES = 2 // 2: titles of one LaunchBox game are one game ([SameGames])
 
-        /** The store games of one console's catalog [files], and their keys. */
-        fun summarize(consoleId: String, files: List<CatalogFile>): Pair<List<StoreGameEntity>, List<StoreGameKeyEntity>> {
+        /**
+         * The store games of one console's catalog [files], and their keys. Titles [idOf] finds as one LaunchBox game
+         * are one game ([SameGames]), keyed by its default version's title; each of its other titles' keys is a key
+         * of it too, so a game key made from one of them ([VersionGrouper.titleKey]) still finds it.
+         */
+        fun summarize(
+            consoleId: String,
+            files: List<CatalogFile>,
+            idOf: (title: String) -> Long? = { null },
+        ): Pair<List<StoreGameEntity>, List<StoreGameKeyEntity>> {
             val games = ArrayList<StoreGameEntity>()
             val keys = ArrayList<StoreGameKeyEntity>()
-            for ((titleKey, titleFiles) in files.groupBy { VersionGrouper.titleKey(it.title) }) {
+            val byTitle = files.groupBy { VersionGrouper.titleKey(it.title) }
+            for (members in SameGames.group(byTitle.mapValues { it.value.first().title }, idOf)) {
+                val titleFiles = if (members.size == 1) byTitle.getValue(members[0]) else members.flatMap { byTitle.getValue(it) }
                 val grouped = VersionGrouper.group(titleFiles)
                 val default = grouped.default ?: continue // nothing but hidden files and rom packs: not a store game
                 val first = default.files.first()
+                val titleKey = VersionGrouper.titleKey(first.title)
                 games += StoreGameEntity(
                     consoleId = consoleId,
                     titleKey = titleKey,
@@ -137,6 +162,7 @@ class StoreGamesBuilder @Inject constructor(private val dao: StoreGamesDao) {
                     names += f.nameKey
                     names += VersionGrouper.versionKey(f.name) // a game folder or playlist is named like this
                 }
+                if (members.size > 1) names += members
                 names.mapTo(keys) { StoreGameKeyEntity(consoleId, it, titleKey) }
             }
             return games to keys

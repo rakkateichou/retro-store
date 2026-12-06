@@ -41,7 +41,10 @@ data class MediaIndexFile(
     val games: Map<Long, MediaRecord>,
 ) {
     /** The game of a catalog title ([MediaKey.find]), or null. */
-    fun find(title: String): MediaRecord? = MediaKey.find(title, keys, overrides)?.let { games[it] }
+    fun find(title: String): MediaRecord? = idOf(title)?.let { games[it] }
+
+    /** The LaunchBox id of a catalog title ([MediaKey.find]), or null: also in an index read without its games. */
+    fun idOf(title: String): Long? = MediaKey.find(title, keys, overrides)
 
     fun write(out: OutputStream) {
         val w = JsonWriter(OutputStreamWriter(out, Charsets.UTF_8))
@@ -87,10 +90,14 @@ data class MediaIndexFile(
 
         const val IMAGE_BASE = "https://images.launchbox-app.com/"
 
-        fun readGz(input: InputStream): MediaIndexFile = GZIPInputStream(input).use { read(it) }
+        fun readGz(input: InputStream, withGames: Boolean = true): MediaIndexFile =
+            GZIPInputStream(input).use { read(it, withGames) }
 
-        /** Reads an index; throws [IOException] when it isn't one, or is of a newer [VERSION]. */
-        fun read(input: InputStream): MediaIndexFile {
+        /**
+         * Reads an index; throws [IOException] when it isn't one, or is of a newer [VERSION]. Without [withGames] its
+         * games are skipped (none in [games]): enough to tell which LaunchBox game a title is ([find] gives null).
+         */
+        fun read(input: InputStream, withGames: Boolean = true): MediaIndexFile {
             val r = JsonReader(InputStreamReader(input, Charsets.UTF_8))
             var version = -1
             var platform: String? = null
@@ -109,7 +116,7 @@ data class MediaIndexFile(
                         "img" -> imageBase = r.nextString()
                         "keys" -> keys = r.ids()
                         "overrides" -> overrides = r.ids()
-                        "games" -> games = r.games()
+                        "games" -> if (withGames) games = r.games() else r.skipValue()
                         else -> r.skipValue()
                     }
                 }

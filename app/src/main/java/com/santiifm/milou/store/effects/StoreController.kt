@@ -24,9 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 
@@ -80,9 +78,21 @@ class StoreController(
             }
         }
         scope.launch {
-            backend.downloads.map { GameDownload.fold(it) to GameDownload.dlc(it) }.distinctUntilChanged().conflate().collect {
-                dispatch(StoreInput.DownloadsChanged(it.first, it.second))
-                delay(DOWNLOADS_GAP_MS)
+            // A download of a game's version under another title ([GameCatalog.canonicalKeys]) is that game's.
+            val canonical = HashMap<GameKey, GameKey>()
+            val checked = HashSet<GameKey>()
+            var last: Pair<List<GameDownload>, Map<String, GameDownload>>? = null
+            backend.downloads.conflate().collect { items ->
+                val unchecked = items.mapTo(HashSet(), GameDownload::keyOf) - checked
+                if (unchecked.isNotEmpty()) {
+                    guard("download games") { canonical += backend.canonicalKeys(unchecked); checked += unchecked }
+                }
+                val folded = GameDownload.fold(items, canonical) to GameDownload.dlc(items)
+                if (folded != last) {
+                    last = folded
+                    dispatch(StoreInput.DownloadsChanged(folded.first, folded.second))
+                    delay(DOWNLOADS_GAP_MS)
+                }
             }
         }
     }

@@ -154,12 +154,27 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
 
     suspend fun game(key: GameKey): Game? = games(listOf(key)).firstOrNull()
 
-    /** The games of [keys], in that order; keys the catalog doesn't have are left out. One query for most lists. */
+    /**
+     * The games of [keys], in that order, each once; keys the catalog doesn't have are left out. A key of one of a
+     * game's other titles (a name it has elsewhere, [SameGames]) gives that game. One query for most lists.
+     */
     suspend fun games(keys: List<GameKey>): List<Game> = io {
         if (keys.isEmpty()) return@io emptyList()
         val wanted = keys.distinct()
-        val consoleIds = wanted.map { it.consoleId }.distinct()
+        val found = find(wanted)
+        val missing = wanted.filter { it !in found }
+        if (missing.isNotEmpty()) {
+            val canonical = canonicalKeys(missing)
+            val games = find(canonical.values.distinct())
+            for ((key, game) in canonical) games[game]?.let { found[key] = it }
+        }
+        wanted.mapNotNull { found[it] }.distinctBy { it.key }
+    }
+
+    private suspend fun find(wanted: List<GameKey>): HashMap<GameKey, Game> {
         val found = HashMap<GameKey, Game>()
+        if (wanted.isEmpty()) return found
+        val consoleIds = wanted.map { it.consoleId }.distinct()
         val wantedSet = wanted.toHashSet()
         wanted.map { it.titleKey }.distinct().chunked(MAX_ARGS - consoleIds.size).forEach { titleKeys ->
             for (row in dao.games(consoleIds, titleKeys)) {
@@ -167,7 +182,23 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
                 if (key in wantedSet) found[key] = row.toGame()
             }
         }
-        wanted.mapNotNull { found[it] }
+        return found
+    }
+
+    /**
+     * The game each of [keys] is a key of, when that is another game's: a key made from one of a game's other titles
+     * ([VersionGrouper.titleKey] of a file's title, a download's or the featured list's) to the game's own key.
+     */
+    suspend fun canonicalKeys(keys: Collection<GameKey>): Map<GameKey, GameKey> = io {
+        val out = HashMap<GameKey, GameKey>()
+        for ((consoleId, same) in keys.groupBy { it.consoleId }) {
+            same.map { it.titleKey }.distinct().chunked(MAX_ARGS - 1).forEach { titleKeys ->
+                for (k in dao.keysOf(consoleId, titleKeys)) {
+                    if (k.titleKey != k.nameKey) out[GameKey(consoleId, k.nameKey)] = GameKey(consoleId, k.titleKey)
+                }
+            }
+        }
+        out
     }
 
     /**
@@ -226,7 +257,9 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
 
     /** A game's versions (the default first) and its hidden files, each marked when the library has it. */
     suspend fun versions(key: GameKey): GameVersions = io {
-        val files = dao.gameFiles(key.consoleId, key.titleKey).filter { VersionGrouper.titleKey(it.title) == key.titleKey }
+        // Only the files of its titles: its own and its other titles' ([SameGames]).
+        val titleKeys = dao.gameKeys(key.consoleId, key.titleKey).toHashSet().apply { add(key.titleKey) }
+        val files = dao.gameFiles(key.consoleId, key.titleKey).filter { VersionGrouper.titleKey(it.title) in titleKeys }
         val inLibrary = dao.libraryKeys(key.consoleId, key.titleKey).toSet()
         val grouped = VersionGrouper.group(files)
         fun mark(v: Version) = v.copy(

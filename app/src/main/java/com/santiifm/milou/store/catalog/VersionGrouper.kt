@@ -22,7 +22,8 @@ import java.util.Locale
  * - **Default:** USA first ([RomName.REGION_ORDER] through `regionRank`), an original before a re-release, then the
  *   newest revision.
  * - **Labels:** the regions, plus the revision when two versions share the regions, or the rest of the name when that
- *   isn't enough.
+ *   isn't enough. A version under another title than the default's (the name the game has there: [SameGames]) is
+ *   "Japan · Super Mario Collection", its regions first (a tile cuts a long label at its end).
  */
 object VersionGrouper {
     /** What goes behind "+N other files". Unlicensed and aftermarket games and re-releases stay versions. */
@@ -39,7 +40,10 @@ object VersionGrouper {
     /** The key of the version a file belongs to: its name without disc groups, in lower case. */
     fun versionKey(name: String): String = RomName.multiDiscBaseName(name).lowercase(Locale.ROOT)
 
-    /** Groups [files], the catalog files of one title on one console. Rom packs (MISCELLANEOUS) are not games. */
+    /**
+     * Groups [files], the catalog files of one game on one console: one title's, or the titles of one game
+     * ([SameGames]). Rom packs (MISCELLANEOUS) are not games.
+     */
     fun group(files: List<CatalogFile>): GameVersions {
         val candidates = files.asSequence()
             .filter { it.contentType != CatalogFile.MISCELLANEOUS }
@@ -101,7 +105,11 @@ object VersionGrouper {
         .thenBy { it.key }
 
     private fun labels(listed: List<Candidate>): List<String> {
-        val base = listed.map { c -> c.regions.joinToString(", ").ifEmpty { extraTags(c).joinToString(", ").ifEmpty { "Other" } } }
+        val title = listed.firstOrNull()?.let { titleKey(it.first.title) }
+        val base = listed.map { c ->
+            val where = c.regions.joinToString(", ").ifEmpty { extraTags(c).joinToString(", ").ifEmpty { "Other" } }
+            if (titleKey(c.first.title) == title) where else "$where · ${c.first.displayTitle}"
+        }
         val withRevision = disambiguate(base) { i -> listed[i].info.revision?.let { "${base[i]} ($it)" } }
         return disambiguate(withRevision) { i ->
             val extra = extraTags(listed[i])
