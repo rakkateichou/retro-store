@@ -1,6 +1,8 @@
 package com.santiifm.milou.store.model
 
 import com.santiifm.milou.core.naming.RomName
+import com.santiifm.milou.data.library.VitaInstaller
+import com.santiifm.milou.data.library.VitaLine
 import com.santiifm.milou.data.model.DownloadItemModel
 import com.santiifm.milou.data.model.DownloadStatus
 import com.santiifm.milou.data.service.DownloadKey
@@ -27,9 +29,15 @@ data class GameDownload(
     /** MB/s over the files downloading. */
     val speed: Float,
     val files: List<DownloadKey>,
+    /**
+     * A PS Vita game downloaded and on its way into Vita3K ([DownloadPhase.INSTALLING]): nothing of the app's runs for
+     * it any more, so there is nothing to cancel.
+     */
+    val inVita3k: Boolean = false,
 ) {
     /** In the list and not finished: what Cancel stops. */
-    val open: Boolean get() = phase == DownloadPhase.QUEUED || phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.INSTALLING
+    val open: Boolean get() = !inVita3k &&
+        (phase == DownloadPhase.QUEUED || phase == DownloadPhase.DOWNLOADING || phase == DownloadPhase.INSTALLING)
 
     val parts: TitleParts get() = TitleParts.of(RomName.parse("$name.x").displayTitle.ifBlank { name })
 
@@ -65,6 +73,9 @@ data class GameDownload(
         private fun of(key: GameKey, files: List<DownloadItemModel>): GameDownload {
             val statuses = files.map { it.status }
             fun any(vararg s: DownloadStatus) = statuses.any { it in s }
+            // Milou r (#26): a PS Vita game is installed once Vita3K has it. Until then its finished download says
+            // how far it has got: under way, or stuck until the owner allows the storage or gets the game again.
+            val vita = files.filter { it.status == DownloadStatus.COMPLETED }.mapNotNull { VitaInstaller.lineOf(it.message) }
             val phase = when {
                 any(DownloadStatus.DOWNLOADING) -> DownloadPhase.DOWNLOADING
                 any(DownloadStatus.UNZIPPING, DownloadStatus.COPYING) -> DownloadPhase.INSTALLING
@@ -73,6 +84,8 @@ data class GameDownload(
                 any(DownloadStatus.QUEUED) -> DownloadPhase.QUEUED
                 any(DownloadStatus.FAILED) -> DownloadPhase.FAILED
                 any(DownloadStatus.STOPPED) -> DownloadPhase.STOPPED
+                VitaLine.STUCK in vita -> DownloadPhase.FAILED
+                VitaLine.UNDER_WAY in vita -> DownloadPhase.INSTALLING
                 else -> DownloadPhase.DONE
             }
             var done = 0L
@@ -104,6 +117,7 @@ data class GameDownload(
                 position = if (phase == DownloadPhase.QUEUED) position else 0,
                 speed = files.filter { it.status == DownloadStatus.DOWNLOADING }.sumOf { it.downloadSpeed.toDouble() }.toFloat(),
                 files = files.map { it.key },
+                inVita3k = phase == DownloadPhase.INSTALLING && vita.isNotEmpty() && !any(DownloadStatus.UNZIPPING, DownloadStatus.COPYING),
             )
         }
     }

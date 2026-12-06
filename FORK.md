@@ -421,7 +421,9 @@ is stored.
   `GRAVITY RUSH.dpt`) is kept and nothing is written or recorded; a name another game's stub has gets " [<TID>]".
 - Nothing installed 2 minutes after the hand-off, or not done after 20, fails: the job waits for a Get of the game.
   A Get of a game Vita3K already has downloads nothing and only writes its stub.
-- The finished download's line in the list says where the install has got to.
+- The finished download's line in the list says where the install has got to. The store reads it
+  (`VitaInstaller.lineOf`): until Vita3K has the game it shows the install under way (with nothing to cancel), or Get
+  while it waits for the owner (the grant, a failed hand-off), which moves it on without downloading it again.
 
 The library scan files a stub under the catalog game of the title id it names, whatever the stub is called, and by
 its name when the catalog doesn't have the title. A removal (`RemovalCapability.VITA`) deletes the stub and, with the

@@ -188,7 +188,7 @@ class VitaInstaller internal constructor(
         }
         if (storage.granted() && storage.stat(VitaDocIds.paramSfo(row.titleId)) != null) {
             val where = lock.withLock { placeStub(file.consoleId, file.fileName, row.titleId) }
-            return "Already in Vita3K: $where"
+            return already(where)
         }
         return null
     }
@@ -238,7 +238,7 @@ class VitaInstaller internal constructor(
                     throw e
                 } catch (e: Exception) {
                     Log.w(TAG, "PS Vita install of ${job.fileName}: ${e.message}")
-                    note(job, "Couldn't install it into Vita3K: ${e.message ?: e.javaClass.simpleName}")
+                    note(job, couldNot(e.message ?: e.javaClass.simpleName))
                     job
                 }
                 if (next != job) jobsMutex.withLock {
@@ -271,42 +271,42 @@ class VitaInstaller internal constructor(
             return job
         }
         val vita3k = Vita3k.installer(device.installed()) ?: run {
-            note(job, "Vita3K ZX isn't installed: it installs PS Vita games")
+            note(job, NO_ZX)
             return job
         }
         return when (job.stage) {
             STAGED -> {
                 val staged = stagedFile(job.contentId)
                 if (!staged.isFile) {
-                    note(job, "The download is gone: get the game again")
+                    note(job, GONE)
                     return null
                 }
                 val needed = staged.length() + SPACE_MARGIN
                 if (device.freeSpace() < needed) {
-                    note(job, "Not enough space for Vita3K's copy: needs ${FileSizeFormat.format(needed)}")
+                    note(job, noSpace(needed))
                     return job
                 }
-                note(job, "Copying into Vita3K's storage")
+                note(job, COPYING)
                 storage.write(VitaDocIds.inboxPkg(job.contentId), staged)
                 staged.delete()
                 step(job.copy(stage = INBOX), handing)
             }
             INBOX -> {
                 when {
-                    handing -> note(job, "Waits for Vita3K to finish another game")
+                    handing -> note(job, WAITS_FOR_ANOTHER)
                     job.failures > 0 -> note(job, HANDOFF_FAILED)
                     !device.inFront.value -> note(job, READY)
                     else -> {
                         val zrif = psn.byTitleId(job.titleId).firstOrNull { it.contentId == job.contentId }?.zrif
                         if (zrif == null) {
-                            note(job, "No licence for it in the catalog: refresh PS Vita's catalog in Sources")
+                            note(job, NO_LICENCE)
                             return job
                         }
                         val path = VitaDocIds.absolutePath(device.storageRoot, VitaDocIds.inboxPkg(job.contentId))
                         device.start(Vita3k.installIntent(vita3k, path, zrif))
                         Log.i(TAG, "Vita3K started to install ${job.titleId}")
                         ebootSizes.remove(job.titleId)
-                        note(job, "Installing in Vita3K")
+                        note(job, INSTALLING)
                         return job.copy(stage = HANDED, handedAt = clock())
                     }
                 }
@@ -330,7 +330,7 @@ class VitaInstaller internal constructor(
             storage.delete(VitaDocIds.inboxPkg(job.contentId))
             val where = lock.withLock { placeStub(job.consoleId, job.fileName, tid) }
             Log.i(TAG, "Vita3K installed $tid")
-            note(job, "Installed in Vita3K: $where")
+            note(job, installed(where))
             return null
         }
         val since = clock() - job.handedAt
@@ -429,9 +429,40 @@ class VitaInstaller internal constructor(
         const val GIVE_UP_AFTER_MS = 20 * 60_000L
         private const val SPACE_MARGIN = 256L shl 20
 
+        // What a game's finished download says of its install ([onMessage]), by how far it has got.
+        // Under way: the app or Vita3K goes on by itself.
         const val READY = "Ready for Vita3K: it installs the game while this app is open"
+        const val COPYING = "Copying into Vita3K's storage"
+        const val WAITS_FOR_ANOTHER = "Waits for Vita3K to finish another game"
+        const val INSTALLING = "Installing in Vita3K"
+        private val UNDER_WAY = setOf(READY, COPYING, WAITS_FOR_ANOTHER, INSTALLING)
+
+        // Stuck until the owner does something: allows the storage, installs Vita3K ZX, frees space, gets it again.
         const val NEEDS_GRANT = "Downloaded. To install it, allow Vita3K's storage in Settings > ROM library"
         const val HANDOFF_FAILED = "Vita3K didn't install it. Close Vita3K if a game runs there, then Get it again"
+        const val NO_ZX = "Vita3K ZX isn't installed: it installs PS Vita games"
+        const val GONE = "The download is gone: get the game again"
+        const val NO_LICENCE = "No licence for it in the catalog: refresh PS Vita's catalog in Sources"
+        private const val NO_SPACE = "Not enough space for Vita3K's copy: needs "
+        private const val COULD_NOT = "Couldn't install it into Vita3K: "
+        fun noSpace(needed: Long) = NO_SPACE + FileSizeFormat.format(needed)
+        fun couldNot(why: String) = COULD_NOT + why
+        private val STUCK = setOf(NEEDS_GRANT, HANDOFF_FAILED, NO_ZX, GONE, NO_LICENCE)
+
+        // Done: Vita3K has the game, and its stub is in the library.
+        fun installed(where: String) = "Installed in Vita3K: $where"
+        fun already(where: String) = "Already in Vita3K: $where"
+
+        /**
+         * How far the install of a PS Vita game has got, by what its finished download says ([onMessage]): null when
+         * it is done, or when [message] isn't one of the installer's.
+         */
+        fun lineOf(message: String?): VitaLine? = when {
+            message == null -> null
+            message in UNDER_WAY -> VitaLine.UNDER_WAY
+            message in STUCK || message.startsWith(NO_SPACE) || message.startsWith(COULD_NOT) -> VitaLine.STUCK
+            else -> null
+        }
 
         /** The title ids of the stubs directly in [folder]. */
         fun stubsIn(folder: File): Map<String, File> = folder.listFiles().orEmpty()
@@ -439,4 +470,13 @@ class VitaInstaller internal constructor(
             .mapNotNull { f -> runCatching { DptStub.titleIdOf(f.readText()) }.getOrNull()?.let { it to f } }
             .toMap()
     }
+}
+
+/** How far a PS Vita game's install has got after its download ([VitaInstaller.lineOf]), until Vita3K has it. */
+enum class VitaLine {
+    /** The app or Vita3K goes on with it by itself. */
+    UNDER_WAY,
+
+    /** It waits for the owner: the grant, Vita3K ZX, space, or a Get of the game. */
+    STUCK,
 }
