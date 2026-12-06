@@ -2,9 +2,9 @@ package com.santiifm.milou.store.stage3d.turntable
 
 import android.view.View
 import com.santiifm.milou.store.stage3d.KitFormats
+import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.kit.BackFacts
 import com.santiifm.milou.store.state.StoreInput
-import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.state.TurnState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,16 +14,18 @@ import org.junit.Test
 
 /**
  * A finger on the turntable (plan #22): 0.75° for each dp sideways, shown at once; on release a quarter turn, carried
- * at most 120° further; the store hears of the start and of the turn it settles on; a touch that never moved opens
- * the game.
+ * at most 120° further; the store hears of the start and of the turn it settles on; a touch that never moved
+ * inspects the game, and while it is inspected a finger turns its medium every way.
  */
 class TurntableGestureTest {
     /** What the turntable was asked to show: (game, turn, instant). */
     private class FakeRenderer : TurntableRenderer {
         val shown = mutableListOf<Triple<String, Float, Boolean>>()
+        val inspects = mutableListOf<Orient?>()
         override val view: View get() = error("no view on the JVM")
-        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean) {
+        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient?) {
             shown += Triple(game.id, turn, instant)
+            inspects += inspect
         }
         override fun release() = Unit
     }
@@ -81,11 +83,11 @@ class TurntableGestureTest {
     }
 
     @Test
-    fun `a touch that never moved opens the game, a slide or a cancelled touch does nothing`() {
+    fun `a touch that never moved inspects the game, a slide or a cancelled touch does nothing`() {
         driver.update(game, TurnState(), reduced = false)
         driver.down(100f, 100f, 0)
         driver.move(103f, 102f, 50)
-        assertEquals(StoreInput.Tap(TapTarget.OpenGame(game.id)), driver.up())
+        assertEquals(StoreInput.Inspect(game.id, on = true), driver.up())
 
         driver.down(100f, 100f, 100)
         driver.move(101f, 130f, 150) // up the screen: no turn and no tap
@@ -94,6 +96,37 @@ class TurntableGestureTest {
         driver.down(100f, 100f, 200)
         assertNull(driver.cancel())
         assertNull(driver.up())
+    }
+
+    @Test
+    fun `inspected, a finger turns the medium every way and it stays, the store hears only a tap that puts it back`() {
+        driver.update(game, TurnState(), reduced = false)
+        driver.update(game, TurnState(inspect = true), reduced = false)
+        assertEquals(Orient.IDENTITY, renderer.inspects.last())
+        assertFalse("the inspection opens with motion", last.third)
+
+        driver.down(100f, 100f, 0)
+        assertNull(driver.move(103f, 104f, 16)) // within a tap's 6 dp
+        assertEquals(Orient.IDENTITY, renderer.inspects.last())
+        assertNull(driver.move(100f, 150f, 32)) // straight down: no slide, it tips
+        val tipped = renderer.inspects.last()!!
+        assertEquals(Orient.IDENTITY.turned(0f, 50f * TurntableDriver.INSPECT_K), tipped)
+        assertTrue("at once", last.third)
+        assertTrue(driver.turning)
+        assertNull(driver.move(160f, 150f, 48)) // then sideways
+        assertEquals(tipped.turned(60f * TurntableDriver.INSPECT_K, 0f), renderer.inspects.last())
+        assertNull(driver.up())
+        assertFalse(driver.turning)
+
+        driver.update(game, TurnState(inspect = true), reduced = false) // the store's next frame
+        assertEquals("it stays as the finger left it", tipped.turned(60f * TurntableDriver.INSPECT_K, 0f), renderer.inspects.last())
+
+        driver.down(100f, 100f, 100)
+        assertEquals(StoreInput.Inspect(game.id, on = false), driver.up())
+        driver.update(game, TurnState(), reduced = false)
+        assertNull("put back", renderer.inspects.last())
+        driver.update(game, TurnState(inspect = true), reduced = false)
+        assertEquals("the next inspection starts facing the viewer", Orient.IDENTITY, renderer.inspects.last())
     }
 
     @Test

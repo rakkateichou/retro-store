@@ -144,9 +144,31 @@ abstract class KitObject3d(
         screen.invalidate()
     }
 
-    /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity. */
-    protected fun placePose(p: RigPose) {
-        tm.setTransform(tm.getInstance(pose), m.identity().translate(p.tx, -p.ty, p.tz).rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
+    /**
+     * A finger's turn of the inspected object, on top of its pose: a case turns its medium, a cartridge itself
+     * ([orientAt]). It comes back to none with motion when the inspection ends.
+     */
+    private val orientTween = OrientTween()
+
+    /** The object takes the turn [o] ([instant]: a finger turns it; else with motion, as when it goes back to none). */
+    fun orient(o: Orient, nowNanos: Long = System.nanoTime(), instant: Boolean = false) {
+        if (destroyed || o == orientTween.target) return
+        orientTween.set(o, nowNanos, if (instant || rig.reduced) 0L else ORIENT_MS)
+        screen.invalidate()
+        screen.requestFrame()
+    }
+
+    /** The finger's turn at [nowNanos]. */
+    protected fun orientAt(nowNanos: Long): Orient = orientTween.value(nowNanos)
+
+    /** Whether the finger's turn still moves (going back to none). */
+    protected fun orienting(nowNanos: Long): Boolean = orientTween.running(nowNanos)
+
+    /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first. */
+    protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY) {
+        m.identity().translate(p.tx, -p.ty, p.tz)
+        if (!o.identity) o.applyTo(m)
+        tm.setTransform(tm.getInstance(pose), m.rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
     }
 
     /** The shadow stays on the shelf, under the object, toward the viewer as it lifts; it turns with the pose. */
@@ -265,6 +287,9 @@ abstract class KitObject3d(
     }
 
     companion object {
+        /** How long an inspected object takes to turn back to the front when the inspection ends. */
+        const val ORIENT_MS = 520L
+
         /** The plain colour of a grey copy's slot until its print arrives. */
         val GREY_PLAIN = linearRgba(0xFF2A2A2E.toInt())
 

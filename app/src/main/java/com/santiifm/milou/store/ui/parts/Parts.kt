@@ -129,7 +129,7 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp) 
 }
 
 /** The action pill's sizes: the featured display's, the bottom screen's, the game page's. */
-enum class ActionSize(val height: Dp, val text: Int) { HERO(38.dp, 14), PANEL(54.dp, 16), PAGE(46.dp, 16) }
+enum class ActionSize(val height: Dp, val text: Int) { PANEL(54.dp, 16), PAGE(46.dp, 16) }
 
 /** Get (with the size), Installed, the download's progress, the place in line, or an empty pill while it checks. */
 @Composable

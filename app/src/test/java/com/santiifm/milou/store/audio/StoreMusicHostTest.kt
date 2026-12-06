@@ -93,6 +93,32 @@ class StoreMusicHostTest {
     }
 
     @Test
+    fun `music that goes quiet right after the start was the launcher's, and the store's music plays`() {
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        audio.setIsMusicActive(true) // Cocoon's menu music, paused a moment ago but still reported
+        open()
+        idleFor(StoreMusicHost.RECHECK_MS * 2)
+        assertTrue(players.isEmpty())
+
+        audio.setIsMusicActive(false)
+        idleFor(StoreMusicHost.RECHECK_MS)
+        assertTrue(player.playing)
+        idleFor(StoreMusic.FADE_IN_MS)
+        assertEquals(FadeCurve.userGain(StorePrefs.MUSIC_VOLUME_DEFAULT), player.volume, 1e-6f)
+    }
+
+    @Test
+    fun `music that keeps playing past the start's grace keeps the store silent until it next opens`() {
+        val audio = shadowOf(app.getSystemService(AudioManager::class.java))
+        audio.setIsMusicActive(true)
+        open()
+        idleFor(StoreMusicHost.START_GRACE_MS + StoreMusicHost.RECHECK_MS)
+        audio.setIsMusicActive(false)
+        idleFor(StoreMusicHost.START_GRACE_MS)
+        assertTrue(players.isEmpty())
+    }
+
+    @Test
     fun `back to the store before its fade-out ends, the music still playing is its own`() {
         open()
         idleFor(StoreMusic.FADE_IN_MS)

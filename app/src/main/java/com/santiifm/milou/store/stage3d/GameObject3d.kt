@@ -58,8 +58,8 @@ class GameObject3d(
     private val greyMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, GREY_PLAIN))
     private val edgeMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
     private val veilMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null, VEIL))
-    private val ringFMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
-    private val ringSMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
+    private val ringFMi = mi(core.focusRingMaterial())
+    private val ringSMi = mi(core.focusRingMaterial())
     private val lidMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, linearRgba(tones.back)))
     private val wallMi = mi(core.material(Store3dCore.Finish.PLASTIC, null)) // vertex-coloured
     private val floorMi = mi(core.material(Store3dCore.Finish.PLASTIC, core.white, linearRgba(GameObject3d.mixWhite(format.shell, 0.07f))))
@@ -314,7 +314,8 @@ class GameObject3d(
         if (full) {
             if (medium != 0) {
                 tm.setTransform(tm.getInstance(medium),
-                    m.identity().translate(p.mx, -p.my, p.mz).rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
+                    m.identity().translate(p.mx, -p.my, p.mz).also { orientAt(frameTimeNanos).takeUnless { o -> o.identity }?.applyTo(it) }
+                        .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
             }
             if (spin != 0) tm.setTransform(tm.getInstance(spin), m.identity().rotateZ(-p.spin).m)
             if (p.interior != interiorOn) {
@@ -340,7 +341,7 @@ class GameObject3d(
         ringSMi.setParameter("baseColorFactor", 1f, 1f, 1f, p.ringSpine)
         setVisible(ringF, p.ringFront > 0f)
         setVisible(ringS, p.ringSpine > 0f)
-        return moving
+        return moving || orienting(frameTimeNanos)
     }
 
     companion object {

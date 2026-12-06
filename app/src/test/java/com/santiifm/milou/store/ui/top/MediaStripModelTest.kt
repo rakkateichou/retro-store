@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.top
 
+import com.santiifm.milou.store.model.ScreenShape
 import android.content.Context
 import androidx.room.Room
 import com.santiifm.milou.data.local.MilouDatabase
@@ -166,7 +167,7 @@ class MediaStripModelTest {
     fun `pixel consoles' shots scale without smoothing, at their screen's shape`() = runBlocking {
         index(SNES, row("chrono trigger", video = VIDEO, shots = listOf("a.png", "b.png")))
         val m = strip(SNES, "Chrono Trigger")!!
-        assertEquals(82f, m.tiles[1].width)
+        assertEquals("a TV's 4:3 until the shot has loaded", 96f, m.tiles[1].width)
         assertTrue(m.tiles[1].pixel)
         assertFalse("YouTube's thumbnail is smoothed", m.tiles[0].pixel)
     }
@@ -174,10 +175,24 @@ class MediaStripModelTest {
     @Test
     fun `screenshot tiles take the console's screen shape`() {
         val widths = mapOf(
-            SNES to 82f, "nintendo_gameboy_advance" to 108f, PSP to 127f, "nintendo_nintendo_ds" to 48f,
+            SNES to 96f, "nintendo_gameboy_advance" to 108f, PSP to 127f, "nintendo_nintendo_ds" to 48f,
             "nintendo_nintendo_3ds" to 60f, "sony_playstation" to 96f, "someone_unknown" to 96f,
         )
         for ((console, w) in widths) assertEquals(console, w, MediaStripModel.shotWidth(console))
+    }
+
+    @Test
+    fun `a loaded shot shows at the shape the game showed at`() {
+        // A TV console's capture at 4:3 whatever its pixels, or 16:9 when it is that wide.
+        assertEquals(4f / 3, ScreenShape.shot(SNES, 256, 224), 1e-4f)
+        assertEquals(4f / 3, ScreenShape.shot("sony_playstation_2", 640, 512), 1e-4f)
+        assertEquals(4f / 3, ScreenShape.shot("sony_playstation", 3072, 2520), 1e-4f)
+        assertEquals(16f / 9, ScreenShape.shot("sony_playstation_2", 1920, 1080), 1e-4f)
+        // A handheld's pixels are square: its own shape (a DS shot of one screen, of both).
+        assertEquals(256f / 192, ScreenShape.shot("nintendo_nintendo_ds", 256, 192), 1e-4f)
+        assertEquals(256f / 384, ScreenShape.shot("nintendo_nintendo_ds", 256, 384), 1e-4f)
+        assertEquals(400f / 240, ScreenShape.shot("nintendo_nintendo_3ds", 400, 240), 1e-4f)
+        assertEquals(480f / 272, ScreenShape.shot(PSP, 480, 272), 1e-4f)
     }
 
     @Test

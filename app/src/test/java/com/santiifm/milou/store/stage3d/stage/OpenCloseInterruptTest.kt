@@ -37,6 +37,21 @@ class OpenCloseInterruptTest {
     }
 
     @Test
+    fun `the flight home lands where the shelf object is at the end, not where it was at the press`() {
+        // The room steps forward again while the game flies home: the shelf object's place moves meanwhile.
+        val f = PageFlight()
+        f.snap(Mat4())
+        val stepped = Mat4().translate(0f, -20f, -120f).times(shelf)
+        f.set(stepped, 0L, StageTimes.PAGE_BACK_MS, StageTimes.PAGE_BACK_DELAY_MS, PageFlight.CLOSE)
+        val before = f.value(50 * ms)
+        f.retarget(shelf)
+        assertSame(before, f.value(50 * ms), "a retarget during the delay doesn't jump")
+        val end = (StageTimes.PAGE_BACK_DELAY_MS + StageTimes.PAGE_BACK_MS) * ms
+        assertSame(shelf, f.value(end), "landed on the shelf object's place now")
+        assertFalse(f.running(end))
+    }
+
+    @Test
     fun `A during the flight home flies back to the page from where the game is`() {
         val f = PageFlight()
         f.snap(Mat4())

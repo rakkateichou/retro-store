@@ -1,8 +1,6 @@
 package com.santiifm.milou.store.stage3d.stage
 
 import com.santiifm.milou.store.model.ObjectFormat
-import com.santiifm.milou.store.stage.HeroCard
-import com.santiifm.milou.store.stage.HeroRow
 import com.santiifm.milou.store.stage.ObjMark
 import com.santiifm.milou.store.stage.SceneGrid
 import com.santiifm.milou.store.stage.SceneLayout
@@ -15,8 +13,6 @@ import com.santiifm.milou.store.stage.SceneLayout.GAP
 import com.santiifm.milou.store.stage.SceneLayout.G_LINE
 import com.santiifm.milou.store.stage.SceneLayout.G_P
 import com.santiifm.milou.store.stage.SceneLayout.H
-import com.santiifm.milou.store.stage.SceneLayout.HERO_H
-import com.santiifm.milou.store.stage.SceneLayout.HERO_TOP
 import com.santiifm.milou.store.stage.SceneLayout.LINE
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
@@ -98,37 +94,19 @@ data class PlacedRow(
     val labelsCut: Boolean,
 )
 
-/** A featured card in its slot (dir-d.js `heroCard`): the game on its ledge, in [look]. */
-data class PlacedHeroCard(
-    val slot: Int,
-    val index: Int,
-    val card: HeroCard,
-    val current: Boolean,
-    val focused: Boolean,
-    val look: ObjLook,
-    val w: Float,
-    val h: Float,
-    val d: Float,
-    val px: Float,
-)
-
-/** The featured display: [pos] counts every step, so its track glides across the wrap. */
-data class PlacedHero(val pos: Int, val count: Int, val cards: List<PlacedHeroCard>)
-
 /** A game standing in a console's cubby: [x] its left in the cubby, [z] its depth. */
 data class PlacedTileObject(val key: String, val obj: SceneObject, val x: Float, val w: Float, val h: Float, val d: Float, val px: Float, val z: Float, val look: ObjLook)
 
 /** A console's cubby on Search: its top-left at ([x], [y]). */
 data class PlacedTile(val tile: SceneTile, val x: Float, val y: Float, val focused: Boolean, val objects: List<PlacedTileObject>)
 
-/** What the 3D stage shows for a scene: one world, its camera, shelves, featured display, cubbies. */
+/** What the 3D stage shows for a scene: one world, its camera, shelves, cubbies. */
 data class StagePlan(
     val worldKey: String,
     val world: World,
     val camY: Float,
     val fast: Boolean,
     val rows: List<PlacedRow>,
-    val hero: PlacedHero? = null,
     val tiles: List<PlacedTile>? = null,
     /** A line over the world ("Browse by console"). */
     val heading: String? = null,
@@ -142,9 +120,6 @@ interface GlideNow {
     /** A row's scroll offset now. */
     fun track(rowKey: String): Float? = null
 
-    /** The featured display's position now, in cards. */
-    fun hero(): Float? = null
-
     companion object {
         val AT_TARGET: GlideNow = object : GlideNow {}
     }
@@ -152,7 +127,7 @@ interface GlideNow {
 
 /**
  * The 3D stage's layout (pure): a [StageScene] as shelves, objects and cards with their places and looks, from the
- * mockup's `dir-d.js` (`syncStore`, `syncLib`, `syncDl`, `syncGrid`, `syncTiles`, `syncHero`). Remembers each shelf's
+ * mockup's `dir-d.js` (`syncStore`, `syncLib`, `syncDl`, `syncGrid`, `syncTiles`). Remembers each shelf's
  * scroll offset (a track moves only when it has to), and builds only what is on screen or on the way there, plus the
  * next shelf and the next object (their prints load before they show).
  */
@@ -181,29 +156,7 @@ class ShelfPlanner {
             ) { o -> TapTarget.ShelfItem(r.key, o.id) }
         }
         pads(rows, SceneLayout.storeRowTop(s.rows.size), BAY, LINE, camY, span)
-        val hero = s.hero?.takeIf { sees(span, HERO_TOP, HERO_TOP + HERO_H) }?.let { hero(it, s.row < 0, now) }
-        return StagePlan(s.worldKey, s.world, camY, s.fast, rows, hero = hero, empty = s.empty)
-    }
-
-    private fun hero(h: HeroRow, focused: Boolean, now: GlideNow): PlacedHero {
-        val n = h.cards.size
-        val slots = sortedSetOf<Int>()
-        for (slot in h.pos - 1..h.pos + 1) slots += slot
-        // The cards the track passes on its way from where it is now.
-        now.hero()?.let { at -> for (slot in kotlin.math.floor(at).toInt() - 1..kotlin.math.ceil(at).toInt() + 1) slots += slot }
-        val cards = if (n == 0) emptyList() else slots.map { slot ->
-            val i = ((slot % n) + n) % n
-            val card = h.cards[i]
-            val current = slot == h.pos
-            val f = current && focused
-            val (w, hh, px) = size(card.obj, SizeMode.HERO)
-            PlacedHeroCard(
-                slot, i, card, current, f,
-                look(card.obj, focused = f, aim = HERO_AIM, dim = !f),
-                w, hh, depth(card.obj, px), px,
-            )
-        }
-        return PlacedHero(h.pos, n, cards)
+        return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
     }
 
     // ---------- Library and Downloads ----------
@@ -433,7 +386,6 @@ class ShelfPlanner {
         const val PREFETCH_X = SceneLayout.OBJ_W + GAP
 
         /** The featured game turns toward the text (dir-d.js `aim: -0.55`); a cubby's toward the middle. */
-        const val HERO_AIM = -0.55f
         const val TILE_AIM = 0.4f
 
         /** (how many, mixed-shelf size) a cubby tries in turn until its games fit (dir-d.js `syncTiles`). */

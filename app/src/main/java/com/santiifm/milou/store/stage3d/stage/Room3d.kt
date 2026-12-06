@@ -4,10 +4,6 @@ import android.os.Handler
 import android.os.Looper
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
-import com.santiifm.milou.store.stage.SceneLayout.HERO_H
-import com.santiifm.milou.store.stage.SceneLayout.HERO_P
-import com.santiifm.milou.store.stage.SceneLayout.HERO_TOP
-import com.santiifm.milou.store.stage.SceneLayout.HERO_W
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
@@ -203,9 +199,6 @@ class Room3d(
             k.rig.sample(now, pose)
             boxes += PickBox(o.tap, worldOf(k.root) * PageLayout.poseMatrix(pose), V3(k.w / 2, k.h / 2, k.d / 2))
         }
-        w.hero?.cards?.values?.forEach { c ->
-            boxes += PickBox(TapTarget.Hero(c.index), worldOf(c.node) * Mat4().translate(HERO_W / 2, -HERO_H / 2, 0f), V3(HERO_W / 2, HERO_H / 2, 0.5f))
-        }
         w.tiles?.forEach { t ->
             boxes += PickBox(TapTarget.Console(t.consoleId), worldOf(t.node) * Mat4().translate(TILE_W / 2, -TILE_H / 2, 0f), V3(TILE_W / 2, TILE_H / 2, 0.5f))
         }
@@ -254,7 +247,6 @@ class Room3d(
         private val cam = kit.node(root)
         private val camGlide = Glide(0f)
         val rows = LinkedHashMap<String, Row3d>()
-        var hero: Hero3d? = null
         var tiles: List<Tile3d>? = null
         private var heading: Quad? = null
         private var empty: Quad? = null
@@ -266,12 +258,10 @@ class Room3d(
         fun glideNow(now: Long): GlideNow = object : GlideNow {
             override fun camera() = if (camGlide.running(now)) camGlide.value(now) else null
             override fun track(rowKey: String) = rows[rowKey]?.takeIf { it.glide.running(now) }?.glide?.value(now)
-            override fun hero() = hero?.takeIf { it.glide.running(now) }?.glide?.value(now)
         }
 
         fun objects(): Sequence<Obj3d> =
             rows.values.asSequence().flatMap { it.objs.values.asSequence() } +
-                (hero?.cards?.values?.asSequence()?.map { it.obj } ?: emptySequence()) +
                 (tiles?.asSequence()?.flatMap { it.objs.asSequence() } ?: emptySequence())
 
         fun place(at: Mat4) = kit.setTransform(root, at)
@@ -281,13 +271,11 @@ class Room3d(
             if (p == planned && !instant) return false
             planned = p
             val mode = if (instant) MotionMode.STILL else mode
-            StageGlides.retarget(camGlide, p.camY, now, StageGlides.cameraMs(p.fast), StageGlides.CAMERA_LAG, mode)
+            StageGlides.retarget(camGlide, p.camY, now, StageGlides.cameraMs(p.fast), StageGlides.CAMERA_LAG, mode, StageGlides.CAMERA_EASE)
             val wanted = p.rows.associateBy { it.key }
             val gone = rows.keys.filter { it !in wanted }
             for (k in gone) rows.remove(k)?.destroy()
             for (r in p.rows) (rows[r.key] ?: Row3d(this, cam, r).also { rows[r.key] = it }).update(r, now, mode)
-            val h = p.hero
-            if (h == null) { hero?.destroy(); hero = null } else (hero ?: Hero3d(this, cam).also { hero = it }).update(h, now, mode)
             if (p.tiles == null) { tiles?.forEach { it.destroy() }; tiles = null } else {
                 val ts = tiles ?: p.tiles.map { Tile3d(this, cam, it) }.also { tiles = it }
                 ts.forEachIndexed { i, t -> p.tiles.getOrNull(i)?.let { t.update(it, now, mode) } }
@@ -311,7 +299,6 @@ class Room3d(
             var moving = camGlide.running(now)
             kit.setTransform(cam, m.identity().translate(0f, camGlide.value(now), 0f))
             for (r in rows.values) if (r.advance(now)) moving = true
-            hero?.let { if (it.advance(now)) moving = true }
             return moving
         }
 
@@ -319,7 +306,6 @@ class Room3d(
             if (on == shown && !force) return
             shown = on
             rows.values.forEach { it.show(on) }
-            hero?.show(on)
             tiles?.forEach { it.show(on) }
             heading?.show(on)
             empty?.show(on)
@@ -329,7 +315,6 @@ class Room3d(
         fun destroy() {
             rows.values.forEach { it.destroy() }
             rows.clear()
-            hero?.destroy()
             tiles?.forEach { it.destroy() }
             heading?.destroy()
             empty?.destroy()
@@ -500,113 +485,6 @@ class Room3d(
             kit.destroyNode(plank, scene)
             if (back != 0) kit.destroyNode(back, scene)
             kit.destroyNode(track, null)
-            kit.destroyNode(node, null)
-        }
-    }
-
-    // ---------- the featured display ----------
-
-    inner class Hero3d(private val world: World3d, cam: Int) {
-        private val node = kit.node(cam)
-        val glide = Glide(Float.NaN)
-        val cards = HashMap<Int, Card3d>()
-        private var count = 0
-        private val m = Mat4()
-
-        fun update(h: PlacedHero, now: Long, mode: MotionMode) {
-            if (glide.target.isNaN()) glide.snap(h.pos.toFloat())
-            else StageGlides.retarget(glide, h.pos.toFloat(), now, StageTimes.HERO_MS, 0f, mode)
-            count = h.count
-            val wanted = h.cards.associateBy { it.slot }
-            val gone = cards.keys.filter { it !in wanted }
-            for (s in gone) cards.remove(s)?.destroy()
-            for (c in h.cards) {
-                val card = cards[c.slot]?.takeIf { it.index == c.index } ?: run {
-                    cards.remove(c.slot)?.destroy()
-                    Card3d(world, node, c).also { cards[c.slot] = it }
-                }
-                card.update(c, count, now, mode)
-            }
-        }
-
-        fun advance(now: Long): Boolean {
-            kit.setTransform(node, m.identity().translate(-glide.value(now) * HERO_P, 0f, 0f))
-            var moving = glide.running(now)
-            for (c in cards.values) if (c.advance(now)) moving = true
-            return moving
-        }
-
-        fun show(on: Boolean) = cards.values.forEach { it.show(on) }
-
-        fun destroy() {
-            cards.values.forEach { it.destroy() }
-            cards.clear()
-            kit.destroyNode(node, null)
-        }
-    }
-
-    inner class Card3d(world: World3d, track: Int, first: PlacedHeroCard) {
-        val index = first.index
-        val node = kit.node(track, Mat4().translate(PX + first.slot * HERO_P, -HERO_TOP, 0f))
-        private val poster = Quad(kit, node, scene).apply { place(-UiPrints.PAD, -UiPrints.PAD) }
-        private val ring = FocusRing(kit, node, scene, 0f, 0f, HERO_W, HERO_H, 0.5f)
-        private val ledge = kit.plank(node, Mat4().translate(26f + 82f, -(HERO_H - 26f), 12f), 164f, 24f, 10f)
-        val obj = Obj3d(world, node, first.card.obj.item, first.px, TapTarget.Hero(first.index), true)
-        private val dim = Glide(if (first.current) 0f else 1f)
-        private var posterKey: String? = null
-        private var dead = false
-        private var shown = true
-
-        init {
-            scene.addEntity(ledge)
-            obj.place(108f - first.w / 2, HERO_H - 26f, 21f - first.d / 2)
-        }
-
-        fun update(c: PlacedHeroCard, count: Int, now: Long, mode: MotionMode) {
-            obj.look(c.look, now, mode)
-            ring.show(shown && c.focused)
-            val target = if (c.current) 0f else 1f
-            if (mode.fades) { if (dim.target != target) dim.set(target, now, StageTimes.HERO_DIM_MS) } else dim.snap(target)
-            poster(c, count)
-        }
-
-        private fun poster(c: PlacedHeroCard, count: Int) {
-            val card = c.card
-            val key = "hero|${card.obj.id}|$index|$count|${card.title}|${card.subtitle}|${card.meta}|${card.action}|${card.versions}"
-            if (key == posterKey) return
-            posterKey = key
-            if (poster.has(key)) { poster.print(key, scale) { error("pooled") }; return }
-            val item = card.obj.item
-            scope.launch {
-                val art = loader.art(item).await()
-                val bmp = withContext(Dispatchers.Default) {
-                    UiPrints.heroPoster(card, index, count, art, loader.tonesOf(item), HERO_W, HERO_H, scale)
-                }
-                if (dead || posterKey != key || poster.has(key)) { bmp.recycle(); if (!dead && posterKey == key) poster.print(key, scale) { error("pooled") }; return@launch }
-                poster.print(key, scale) { bmp }
-                screen.invalidate()
-            }
-        }
-
-        fun advance(now: Long): Boolean {
-            poster.dim(1f - 0.62f * dim.value(now))
-            return dim.running(now)
-        }
-
-        fun show(on: Boolean) {
-            shown = on
-            poster.show(on)
-            ring.show(on && obj.look.state == ObjState.FOCUS)
-            if (on) scene.addEntity(ledge) else scene.removeEntity(ledge)
-            obj.show(on)
-        }
-
-        fun destroy() {
-            dead = true
-            obj.destroy()
-            poster.destroy()
-            ring.destroy()
-            kit.destroyNode(ledge, scene)
             kit.destroyNode(node, null)
         }
     }

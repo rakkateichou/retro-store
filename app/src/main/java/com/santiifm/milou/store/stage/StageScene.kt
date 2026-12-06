@@ -7,7 +7,7 @@ import com.santiifm.milou.store.state.ActionState
 enum class World { STORE, LIBRARY, DOWNLOADS, SEARCH, CONSOLE }
 
 /** How big an object stands in a place (the mockup's `pxFor` modes). */
-enum class SizeMode { CON, MIX, CELL, CCELL, HERO, DL, TT, PAGE }
+enum class SizeMode { CON, MIX, CELL, CCELL, DL, TT, PAGE }
 
 /** The sticker or fill an object shows: yours, waiting in line, downloading. */
 enum class ObjMark { NONE, OWNED, QUEUED }
@@ -41,22 +41,6 @@ data class SceneRow(
     val labels: Boolean = false,
 )
 
-/** A featured card: the game, and its text (the eyebrow is the console's name). */
-data class HeroCard(
-    val obj: SceneObject,
-    val eyebrow: String,
-    val title: String,
-    val subtitle: String?,
-    /** "Genre · 2005": what is known, nothing made up. */
-    val meta: String,
-    val action: ActionState,
-    /** How many versions the store has of it ("3 versions" next to Get), 1 when one. */
-    val versions: Int,
-)
-
-/** The featured display: one card per game, [pos] counting every step so it glides across the wrap. */
-data class HeroRow(val cards: List<HeroCard>, val index: Int, val pos: Int)
-
 /** A grid of objects (search results, a console's games), six to a row; [focus] -1 when the cursor is elsewhere. */
 data class SceneGrid(val key: String, val title: String, val objects: List<SceneObject>, val focus: Int, val mode: SizeMode)
 
@@ -78,7 +62,6 @@ data class StageScene(
     val world: World,
     /** Changes when the world does (a tab, a console's page): the stage swings to the new one. */
     val worldKey: String,
-    val hero: HeroRow? = null,
     val rows: List<SceneRow> = emptyList(),
     val row: Int = -1,
     val grid: SceneGrid? = null,

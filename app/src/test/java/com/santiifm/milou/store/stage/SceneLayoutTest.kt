@@ -71,7 +71,7 @@ class SceneLayoutTest {
             assertTrue("row $row: the lifted object is under the title", objectTop > titleY)
             assertTrue("row $row: the caption is on screen ($captionBottom)", captionBottom <= SceneLayout.H)
         }
-        assertEquals("the featured display: the camera at the top", 0f, SceneLayout.storeCamY(-1), 0f)
+        assertEquals("the first shelf: the camera at the top", 0f, SceneLayout.storeCamY(0), 0f)
     }
 
     @Test

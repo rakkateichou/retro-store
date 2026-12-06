@@ -16,7 +16,6 @@ import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
 import com.santiifm.milou.store.model.StoreSize
-import com.santiifm.milou.store.stage.HeroCard
 import com.santiifm.milou.store.stage.SceneTile
 import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.Tones
@@ -219,142 +218,12 @@ object UiPrints {
     }
 
     /**
-     * dir-d.css `.d-hcard`: a featured card's panel (the box art blurred behind, sharp on the right, the scrims and the
-     * stand's spotlight) and its text (dir-d A: eyebrow, title, subtitle, what is known, the action and the dots).
-     */
-    fun heroPoster(card: HeroCard, index: Int, count: Int, art: Bitmap?, tones: Tones, w: Float, h: Float, scale: Float): Bitmap {
-        val (bmp, c) = canvasFor(w, h, scale)
-        val r = RectF(0f, 0f, w * scale, h * scale)
-        val rad = 16f * scale
-        c.save()
-        val clip = android.graphics.Path().apply { addRoundRect(r, rad, rad, android.graphics.Path.Direction.CW) }
-        c.clipPath(clip)
-        c.drawColor(0xFF111111.toInt())
-        if (art != null) {
-            // .d-hblur: blur(24px) brightness(.5) saturate(1.4), 40 dp beyond the card.
-            val small = Bitmap.createScaledBitmap(art, max(1, art.width / 24), max(1, art.height / 24), true)
-            val blurred = PrintShop2.coverCrop(small, ((w + 80f) * scale).toInt(), ((h + 80f) * scale).toInt())
-            small.recycle()
-            val m = ColorMatrix().apply { setSaturation(1.4f) }
-            m.postConcat(ColorMatrix().apply { setScale(0.5f, 0.5f, 0.5f, 1f) })
-            c.drawBitmap(blurred, -40f * scale, -40f * scale, Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(m) })
-            blurred.recycle()
-            // .d-hbg: the art on the right 66%, fading in from its left.
-            val bw = (r.width() * 0.66f).toInt()
-            val sharp = PrintShop2.coverCrop(art, bw, r.height().toInt())
-            val layer = c.saveLayer(r.right - bw, 0f, r.right, r.bottom, null)
-            c.drawBitmap(sharp, r.right - bw, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-            val mask = Paint().apply {
-                shader = LinearGradient(r.right - bw, 0f, r.right - bw + bw * 0.42f, 0f, 0x00000000, 0xFF000000.toInt(), Shader.TileMode.CLAMP)
-                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
-            }
-            c.drawRect(r.right - bw, 0f, r.right, r.bottom, mask)
-            c.restoreToCount(layer)
-            sharp.recycle()
-        } else {
-            val g = Paint().apply { shader = LinearGradient(0f, 0f, r.right, r.bottom, tones.ph, tones.ph2, Shader.TileMode.CLAMP) }
-            c.drawRect(r, g)
-        }
-        // .d-hscrim
-        val scrim = Paint()
-        scrim.shader = LinearGradient(0f, 0f, r.right, 0f,
-            intArrayOf(0xE6000000.toInt(), 0xCC000000.toInt(), 0x90000000.toInt(), 0x30000000, 0x00000000),
-            floatArrayOf(0f, 0.34f, 0.56f, 0.78f, 1f), Shader.TileMode.CLAMP)
-        c.drawRect(r, scrim)
-        scrim.shader = LinearGradient(0f, r.bottom, 0f, r.bottom - r.height() * 0.58f, 0xB0000000.toInt(), 0x00000000, Shader.TileMode.CLAMP)
-        c.drawRect(r, scrim)
-        // .d-hlight: a spotlight on the stand from above.
-        val light = Paint().apply {
-            shader = RadialGradient(110f * scale, 57f * scale, 145f * scale, 0x33FFC88C, 0x00FFC88C, Shader.TileMode.CLAMP)
-        }
-        c.drawRect(-20f * scale, -30f * scale, 240f * scale, 260f * scale, light)
-        // The dots: which card of how many.
-        dots(c, index, count, r, scale)
-        c.restore()
-        heroText(c, card, w, h, scale)
-        return Unfilm.apply(bmp)
-    }
-
-    private fun dots(c: Canvas, index: Int, count: Int, r: RectF, scale: Float) {
-        if (count <= 1) return
-        val dotsW = (count - 1) * 6f + 18f + (count - 1) * 5f
-        val boxW = dotsW + 18f
-        val right = r.right - 16f * scale
-        val bottom = r.bottom - 16f * scale
-        val box = RectF(right - boxW * scale, bottom - 20f * scale, right, bottom)
-        c.drawRoundRect(box, 10f * scale, 10f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x80000000.toInt() })
-        var x = box.left + 9f * scale
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (i in 0 until count) {
-            val dw = if (i == index) 18f else 6f
-            p.color = if (i == index) ACCENT else 0x55FFFFFF
-            c.drawRoundRect(RectF(x, box.top + 7f * scale, x + dw * scale, box.top + 13f * scale), 3f * scale, 3f * scale, p)
-            x += (dw + 5f) * scale
-        }
-    }
-
-    /** `.d-htx`: from 222 dp to 200 dp short of the right, 22 dp over the bottom, laid out bottom up. */
-    private fun heroText(c: Canvas, card: HeroCard, w: Float, h: Float, scale: Float) {
-        val left = 222f * scale
-        val width = ((w - 222f - 200f) * scale).toInt()
-        val eyebrow = layout(card.eyebrow.uppercase(), paint(12f, scale, ACCENT, 700, 0f).apply { letterSpacing = 0.09f }, width, 1)
-        val title = layout(card.title, paint(32f, scale, TEXT, 700, 14f).apply { letterSpacing = -0.5f / 32f }, width, 2)
-        val sub = card.subtitle?.let { layout(it, paint(18f, scale, 0xD0FFFFFF.toInt(), 500, 8f), width, 1) }
-        val meta = card.meta.takeIf { it.isNotEmpty() }?.let { layout(it, paint(14f, scale, 0xB3FFFFFF.toInt(), 400, 0f), width, 1) }
-        val pillH = 40f * scale
-        val total = eyebrow.height + 6 * scale + title.height + (sub?.let { it.height + 3 * scale } ?: 0f) +
-            (meta?.let { it.height + 7 * scale } ?: 0f) + 14 * scale + pillH
-        val y = h * scale - 22f * scale - total
-        c.save()
-        c.translate(left, y)
-        eyebrow.draw(c); c.translate(0f, eyebrow.height + 6 * scale)
-        title.draw(c); c.translate(0f, title.height.toFloat())
-        sub?.let { c.translate(0f, 3 * scale); it.draw(c); c.translate(0f, it.height.toFloat()) }
-        meta?.let { c.translate(0f, 7 * scale); it.draw(c); c.translate(0f, it.height.toFloat()) }
-        c.translate(0f, 14 * scale)
-        val pw = pill(c, card.action, pillH, scale)
-        if (card.versions > 1) {
-            c.drawText("${card.versions} versions", pw + 12 * scale, pillH / 2 + 4.5f * scale, paint(13f, scale, 0xA6FFFFFF.toInt(), 400, 0f))
-        }
-        c.restore()
-    }
-
-    /** The action pill (ui/parts ActionPill, hero size): draws it at the canvas origin and returns its width (px). */
-    private fun pill(c: Canvas, a: ActionState, hPx: Float, scale: Float): Float {
-        val big = paint(16f, scale, TEXT, 700, 0f)
-        val small = paint(14f, scale, TEXT2, 400, 0f)
-        val (bg, parts) = when (a) {
-            is ActionState.Get -> ACCENT to listOf("Get" to big.apply { color = ON_ACCENT }, StoreSize.text(a.size) to small.apply { color = 0xBF241500.toInt() })
-            ActionState.Installed -> S2 to listOf("Installed" to big)
-            is ActionState.Progress -> S2 to listOf("${(a.progress * 100).toInt()}%" to big, StoreSize.progress(a.done, a.total) to small)
-            ActionState.Checking -> S2 to emptyList()
-            is ActionState.Queued -> S2 to listOfNotNull("Queued" to big, if (a.position > 0) "#${a.position} in line" to small else null)
-        }
-        val gap = 10f * scale
-        val textW = parts.sumOf { (t, p) -> p.measureText(t).toDouble() }.toFloat() + gap * max(0, parts.size - 1)
-        val w = if (parts.isEmpty()) hPx * 3 else textW + 36f * scale
-        val r = RectF(0f, 0f, w, hPx)
-        c.drawRoundRect(r, hPx / 2, hPx / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
-        if (a is ActionState.Progress) {
-            val clip = c.save()
-            c.clipRect(0f, 0f, w * a.progress.coerceIn(0f, 1f), hPx)
-            c.drawRoundRect(r, hPx / 2, hPx / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x52FFB547 })
-            c.restoreToCount(clip)
-        }
-        var x = 18f * scale
-        for ((t, p) in parts) {
-            c.drawText(t, x, hPx / 2 + p.textSize * 0.36f, p)
-            x += p.measureText(t) + gap
-        }
-        return w
-    }
-
-    /**
      * dir-d.css `.d-pg-bg`: a game page's backdrop, [shot] (an in-game screenshot) behind the page's scrims, or without
      * one the box [art] blurred, saturated and darkened (`blur(46px) saturate(1.6) brightness(.62)`) under a tinted
-     * scrim; [tones] alone when there is neither.
+     * scrim; [tones] alone when there is neither. The shot shows at [shotShape] (width over height,
+     * [com.santiifm.milou.store.model.ScreenShape.shot]; 0: its own), a TV console's at 4:3 whatever its pixel count.
      */
-    fun backdrop(shot: Bitmap?, art: Bitmap?, tones: Tones, w: Float, h: Float, scale: Float): Bitmap {
+    fun backdrop(shot: Bitmap?, art: Bitmap?, tones: Tones, w: Float, h: Float, scale: Float, shotShape: Float = 0f): Bitmap {
         val wp = max(1, (w * scale).roundToInt())
         val hp = max(1, (h * scale).roundToInt())
         val bmp = Bitmap.createBitmap(wp, hp, Bitmap.Config.ARGB_8888)
@@ -365,7 +234,8 @@ object UiPrints {
         if (src != null) {
             val tinted = shot == null
             val base = if (tinted) Bitmap.createScaledBitmap(src, max(1, src.width / 46), max(1, src.height / 46), true) else src
-            val fit = PrintShop2.coverCrop(base, wp, hp)
+            val shape = if (shot != null && shotShape > 0f) shotShape else base.width.toFloat() / base.height
+            val fit = PrintShop2.coverCrop(base, wp, hp, shape)
             if (tinted) base.recycle()
             val m = ColorMatrix()
             if (tinted) {
@@ -399,12 +269,14 @@ object UiPrints {
 
 /** CSS `object-fit: cover` of a whole bitmap into a new one [w] x [h] (the caller recycles it). */
 internal object PrintShop2 {
-    fun coverCrop(src: Bitmap, w: Int, h: Int): Bitmap {
+    fun coverCrop(src: Bitmap, w: Int, h: Int, shape: Float = src.width.toFloat() / src.height): Bitmap {
         val out = Bitmap.createBitmap(max(1, w), max(1, h), Bitmap.Config.ARGB_8888)
-        val l = PrintLayout.cover(src.width.toFloat(), src.height.toFloat(), w.toFloat(), h.toFloat(), 1f, 0.5f, 0.5f)
+        // [src] as it shows: [shape] wide over its height (a TV console's shot is stretched to 4:3), then cover-cropped.
+        val sw = src.height * shape
+        val l = PrintLayout.cover(sw, src.height.toFloat(), w.toFloat(), h.toFloat(), 1f, 0.5f, 0.5f)
         Canvas(out).apply {
             translate(l[0], l[1])
-            scale(l[2], l[2])
+            scale(l[2] * sw / src.width, l[2])
             drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
         }
         return out

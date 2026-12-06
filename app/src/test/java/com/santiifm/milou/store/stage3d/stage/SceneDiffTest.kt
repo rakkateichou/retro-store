@@ -24,7 +24,7 @@ class SceneDiffTest {
             StoreFixtures.shelf(ShelfKind.CONSOLE, "Super Nintendo", StoreFixtures.SNES, "Chrono Trigger", "Super Metroid", "EarthBound"),
         )
         val loaded = StoreReducer.reduce(StoreState(), StoreInput.CatalogLoaded(StoreFixtures.featured, shelves, emptyList(), emptyList(), emptyList())).state
-        return press(loaded, Button.DOWN, 1_000)
+        return loaded
     }
 
     private fun focused(plan: StagePlan): List<String> =

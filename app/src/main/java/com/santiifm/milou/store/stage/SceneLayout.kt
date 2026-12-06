@@ -16,13 +16,11 @@ object SceneLayout {
     const val PX = 36f
     const val HEADER_H = 44f
 
-    const val HERO_TOP = 52f
-    const val HERO_H = 216f
-    const val HERO_W = 761f
-    const val HERO_P = HERO_W + 12f
+    /** Where the focused shelf's bay comes to rest, under the header (its title [TUP] above that). */
+    const val TOP = 52f
 
-    /** The first shelf bay, under the featured display. */
-    const val SHELF0 = HERO_TOP + HERO_H + 18f
+    /** The Store tab's first bay: right under the header, where the Library's is ([LIB_TOP]). */
+    const val SHELF0 = 62f
 
     /** A bay: the title at its top, objects standing on the plank at [LINE], the caption under the plank's lip. */
     const val BAY = 226f
@@ -71,7 +69,6 @@ object SceneLayout {
             SizeMode.MIX -> min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H))
             SizeMode.CELL -> min(f.mix(120f), f.fit(CELL_W, 124f))
             SizeMode.CCELL -> f.fit(CELL_W, 122f)
-            SizeMode.HERO -> f.fit(150f, 160f)
             SizeMode.DL -> f.fit(118f, 142f)
             SizeMode.TT -> f.fit(148f, 160f)
             SizeMode.PAGE -> if (f.kind == ObjectKind.CART) f.fit(250f, 232f) else f.fit(164f, 232f)
@@ -107,13 +104,13 @@ object SceneLayout {
 
     // ---------- the camera ----------
 
-    /** The Store tab's camera: the focused shelf's title right under the header; the featured display at the top. */
-    fun storeCamY(row: Int): Float = if (row < 0) 0f else SHELF0 + row * BAY - TUP - HERO_TOP
+    /** The Store tab's camera: the focused shelf's title right under the header; the first shelf at the top. */
+    fun storeCamY(row: Int): Float = if (row <= 0) 0f else SHELF0 + row * BAY - TUP - TOP
 
     /** The top of the Store tab's shelf [i] (its bay). */
     fun storeRowTop(i: Int): Float = SHELF0 + i * BAY
 
-    fun libraryCamY(row: Int): Float = if (row <= 0) 0f else LIB_TOP + row * BAY_L - TUP - HERO_TOP
+    fun libraryCamY(row: Int): Float = if (row <= 0) 0f else LIB_TOP + row * BAY_L - TUP - TOP
 
     fun libraryRowTop(i: Int): Float = LIB_TOP + i * BAY_L
 
@@ -155,12 +152,18 @@ object SceneLayout {
     const val TRACK_MS = 240
     const val TRACK_FAST_MS = 150
 
-    /** The camera's glide (ms). */
-    const val CAMERA_MS = 270
-    const val CAMERA_FAST_MS = 190
+    /**
+     * The camera's glide (ms), slower than the mockup's 270 / 190: a step between shelves moves the whole room a
+     * bay, and at the mockup's pace that read as a jolt.
+     */
+    const val CAMERA_MS = 420
+    const val CAMERA_FAST_MS = 260
 
-    /** How far the camera may trail its target: a held D-pad never outruns the view. */
-    const val CAMERA_LAG = BAY * 0.62f
+    /**
+     * How far the camera may trail its target: a held D-pad never outruns the view. More than a bay, so one step
+     * from rest glides all the way: at the mockup's 0.62 of a bay every step first jumped the rest of the way.
+     */
+    const val CAMERA_LAG = BAY * 1.6f
 
     /** How far a track may trail its target: about one object. */
     fun trackLag(focusedW: Float): Float = focusedW + GAP + 24f

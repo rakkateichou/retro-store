@@ -9,6 +9,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer
 import com.santiifm.milou.store.state.Button
@@ -36,7 +37,7 @@ class BottomPanelHasNoTurnHintTest {
 
     private class Quiet(context: Context) : TurntableRenderer {
         override val view = View(context)
-        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean) = Unit
+        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient?) = Unit
         override fun release() = Unit
     }
 

@@ -2,6 +2,7 @@ package com.santiifm.milou.store.stage3d.turntable
 
 import android.content.Context
 import android.view.View
+import com.santiifm.milou.store.stage3d.Orient
 
 /**
  * What draws the turntable: [Turntable3d] on the device (Filament, on the bottom screen's window). Main thread only.
@@ -16,9 +17,10 @@ interface TurntableRenderer {
 
     /**
      * Shows [game] turned [turn] degrees: at once ([instant]: a finger turns it) or with the kit's motion. Another
-     * game swings in. [reduced]: no motion at all.
+     * game swings in. [reduced]: no motion at all. [inspect]: the game is inspected ([TurntableGame.look]), its
+     * medium (a cartridge itself) turned [orient] by the finger; null: it stands on the platter.
      */
-    fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean)
+    fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient? = null)
 
     /** Gives back everything it holds (the view goes with the host). */
     fun release()

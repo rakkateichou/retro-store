@@ -121,13 +121,17 @@ class Glide(initial: Float) {
 
     val target: Float get() = to
 
-    fun set(target: Float, nowNanos: Long, durMs: Long, lag: Float = 0f) {
+    private var ease: CubicBezier = Ease.GLIDE
+
+    /** Glides to [target] over [durMs] on [easing] (the camera's is gentler than a track's). */
+    fun set(target: Float, nowNanos: Long, durMs: Long, lag: Float = 0f, easing: CubicBezier = Ease.GLIDE) {
         if (target == to) return
         var cur = value(nowNanos)
         if (lag > 0f) cur = cur.coerceIn(target - lag, target + lag)
         from = cur
         to = target
         t0 = nowNanos
+        ease = easing
         dur = if (abs(cur - target) < 0.5f) 0L else durMs * MS
     }
 
@@ -136,17 +140,17 @@ class Glide(initial: Float) {
     fun value(nowNanos: Long): Float {
         if (dur == 0L) return to
         val t = ((maxOf(nowNanos, t0) - t0).toFloat() / dur).coerceIn(0f, 1f)
-        return if (t >= 1f) to else from + (to - from) * Ease.GLIDE.at(t)
+        return if (t >= 1f) to else from + (to - from) * ease.at(t)
     }
 
     fun running(nowNanos: Long) = dur != 0L && maxOf(nowNanos, t0) < t0 + dur
 
     companion object {
-        /** dir-d.js: a shelf's track (240 ms, 150 ms while the D-pad is held) and the camera (270 ms, 190 ms). */
+        /** dir-d.js: a shelf's track (240 ms, 150 ms while the D-pad is held); the camera ([SceneLayout.CAMERA_MS]). */
         const val TRACK_MS = 240L
         const val TRACK_FAST_MS = 150L
-        const val CAMERA_MS = 270L
-        const val CAMERA_FAST_MS = 190L
+        const val CAMERA_MS = com.santiifm.milou.store.stage.SceneLayout.CAMERA_MS.toLong()
+        const val CAMERA_FAST_MS = com.santiifm.milou.store.stage.SceneLayout.CAMERA_FAST_MS.toLong()
 
         /** Presses closer together than this count as a held D-pad (the fast glides). */
         const val FAST_PRESS_MS = 150L

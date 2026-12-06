@@ -34,6 +34,9 @@ sealed interface StoreInput {
      */
     data class Turn(val id: String, val degrees: Float, val dragging: Boolean = false) : StoreInput
 
+    /** A tap on the turntable's game [id]: inspect it ([on]), or put it back ([Turntable]). */
+    data class Inspect(val id: String, val on: Boolean) : StoreInput
+
     /** New data from the catalog, the library, the downloads. Never waited for: the store shows what it has. */
     sealed interface DataChanged : StoreInput
 
@@ -75,8 +78,6 @@ sealed interface TapTarget {
     data object Search : TapTarget
     /** The page's back control, or the search field's Close. */
     data object Back : TapTarget
-    /** A featured card. */
-    data class Hero(val index: Int) : TapTarget
     /** An object on a Store shelf ([shelfKey]), a Library shelf, a search result or a console page: moves there and opens it. */
     data class ShelfItem(val shelfKey: String, val id: String) : TapTarget
     data class LibraryItem(val rowKey: String, val id: String) : TapTarget

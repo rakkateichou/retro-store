@@ -11,6 +11,7 @@ import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.Mat4
 import com.santiifm.milou.store.stage3d.ObjLook
 import com.santiifm.milou.store.stage3d.ObjectPrints
+import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.PrintKey
 import com.santiifm.milou.store.stage3d.PrintKind
 import com.santiifm.milou.store.stage3d.PrintLayout
@@ -85,7 +86,7 @@ class Turntable3d private constructor(
         }
     }
 
-    override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean) {
+    override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient?) {
         if (released) return
         val now = System.nanoTime()
         var s = shown
@@ -106,16 +107,19 @@ class Turntable3d private constructor(
             if (TurntablePrints.back(game) != backBefore && s.obj.full) load(s, game, listOf(TurntablePrints.back(game)))
         }
         s.obj.rig.reduced = reduced
-        val look = game.look(turn)
+        val look = game.look(turn, inspect = inspect != null)
         if (look != s.look) {
-            s.obj.set(look, now, instant = instant || s.look == null)
+            s.obj.set(look, now, instant = s.look == null || (instant && look.inspect == s.look?.inspect))
             s.look = look
         }
+        // The finger's turn of the inspected medium: at once under the finger; back to none with motion.
+        s.obj.orient(inspect ?: Orient.IDENTITY, now, instant = instant && inspect != null)
     }
 
     private fun make(game: TurntableGame): Shown {
         val px = game.format.fit(FIT_W, FIT_H)
-        val o = KitObject3d.make(screen, game.id, game.title, game.format, px, tones.tones(game.id, game.title, game.consoleId, game.coverName))
+        // The medium built larger, so its prints stay sharp when it comes out large for an inspection.
+        val o = KitObject3d.make(screen, game.id, game.title, game.format, px, tones.tones(game.id, game.title, game.consoleId, game.coverName), mz = MEDIUM_MZ)
         tm.setParent(tm.getInstance(o.root), tm.getInstance(scaled))
         o.placeAt(CX - o.w / 2, LINE + 1f, 0f)
         val s = Shown(game, o)
@@ -209,6 +213,9 @@ class Turntable3d private constructor(
         /** dir-d.js `dims(g, 'tt')`: the object fits 148 x 160 dp. */
         const val FIT_W = 148f
         const val FIT_H = 160f
+
+        /** How much larger the medium is built: about the largest an inspection shows it ([com.santiifm.milou.store.stage3d.CaseRig.inspectScale]). */
+        const val MEDIUM_MZ = 2f
 
         /** dir-d.js syncTT's swing in: from rotateY(-55deg). */
         const val SWING = 55f

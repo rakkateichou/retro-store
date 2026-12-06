@@ -57,6 +57,18 @@ class MusicPolicyTest {
     }
 
     @Test
+    fun `the other app's music going quiet lets it play, but only while the store is in front`() {
+        val p = started(otherAppPlaying = true)
+        p.otherAppStopped()
+        assertTrue(p.shouldPlay)
+
+        val q = started(otherAppPlaying = true)
+        q.onStop(changingConfigurations = false)
+        q.otherAppStopped()
+        assertFalse(q.shouldPlay)
+    }
+
+    @Test
     fun `a configuration change keeps it playing, and the music then playing is its own`() {
         val p = started()
         p.onStop(changingConfigurations = true)

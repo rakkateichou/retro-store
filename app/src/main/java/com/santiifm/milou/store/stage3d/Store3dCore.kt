@@ -124,6 +124,14 @@ class Store3dCore private constructor(val engine: Engine) {
         return mi
     }
 
+    /**
+     * A focus ring's material: unlit and blended like [Finish.UNLIT_FADE], and drawn over what is in front of it
+     * (d-kit.js's halo is an overlay). A focused object stands on its plank or ledge, and its ring reaches past its
+     * bottom: depth-tested, the plank's top and lip in front of the object hid the ring's lower part. The room's veil
+     * (a higher priority) still covers it.
+     */
+    fun focusRingMaterial(): MaterialInstance = material(Finish.UNLIT_FADE, null).apply { setDepthCulling(false) }
+
     private fun key(finish: Finish, textured: Boolean, clearCoat: Boolean) = MaterialProvider.MaterialKey().apply {
         hasBaseColorTexture = textured
         baseColorUV = 0
