@@ -147,6 +147,40 @@ class InstallPanelTest {
     }
 
     @Test
+    fun `a tapped game flies along the line to where its game stands on the top screen, not just up`() {
+        // The open page's game stands far left on the top screen: the tile goes up and to the left, toward it.
+        HandUp.target(-60f, 30f)
+        try {
+            show(page(ct, ctVersions, similar = listOf(ff7)))
+            rule.waitForIdle()
+            val tile = rule.onAllNodesWithTag("similar:${StoreItem.OfGame(ff7).id}")[0]
+            val before = tile.fetchSemanticsNode().positionInRoot
+            rule.mainClock.autoAdvance = false
+            tile.performClick()
+            rule.mainClock.advanceTimeBy(200)
+            val flying = rule.onNodeWithTag("similar:flying").fetchSemanticsNode()
+            val at = flying.positionInRoot
+            val size = flying.size
+            // Its middle, grown about it: where it would be without the scale (the layer scales about its centre).
+            val up = before.y - at.y
+            val left = before.x - at.x
+            assertTrue("on its way up: $at vs $before", up > 5f)
+            assertTrue("and left, toward the top screen's game: $at vs $before (size $size)", left > 0.05f * up)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            val handed = HandUp.take(StoreItem.OfGame(ff7).id, android.os.SystemClock.uptimeMillis())!!
+            // It meets the top screen further left than it left this one.
+            val dm = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().resources.displayMetrics
+            val mmPerPx = 25.4f / (if (dm.xdpi >= 100f) dm.xdpi else 160f * dm.density)
+            val root = rule.onRoot().fetchSemanticsNode().size.width
+            val leftFrom = (before.x + size.width / 2f - root / 2f) * mmPerPx
+            assertTrue("meets the top screen left of where it was: $handed vs $leftFrom mm", handed.mmX < leftFrom - 1f)
+        } finally {
+            HandUp.reset()
+        }
+    }
+
+    @Test
     fun `the install panel's model has no media`() {
         val fields = InstallPanelModel::class.java.declaredFields.map { it.name.lowercase() }
         for (banned in listOf("media", "screenshot", "titlescreen", "image", "video", "trailer")) {

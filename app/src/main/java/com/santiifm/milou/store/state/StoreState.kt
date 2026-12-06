@@ -40,17 +40,23 @@ data class RowsFocus(val row: Int = 0, val rowKey: String? = null, val cols: Map
 /** A page over the tab (the stack of [StoreState.stack]). */
 sealed interface Page {
     /**
-     * A game's page. [version] is the selected one of the game's versions (X cycles them). [onRemove]: the cursor is on
+     * A game's page. [version] is the selected one of the game's versions (X cycles them); [SHOWN] until one is picked:
+     * the one the game shows first (one the library has, else the default: [StoreReducer.selectedVersion]). [onRemove]: the cursor is on
      * Remove, right of the action (#24). [media]: the cursor on its media strip and the viewer ([MediaReducer]).
      */
     data class GamePage(
         val item: StoreItem,
-        val version: Int = 0,
+        val version: Int = SHOWN,
         val onRemove: Boolean = false,
         val media: PageMedia = PageMedia(),
         /** The cursor on a PS Vita DLC's row, under the action ([DlcFlow]); -1 when it isn't. */
         val dlc: Int = -1,
-    ) : Page
+    ) : Page {
+        companion object {
+            /** No version picked yet: the one the game shows first. */
+            const val SHOWN = -1
+        }
+    }
 
     /** Search: the field on top, the keyboard on the bottom screen, the results as shelves. */
     data class SearchPage(

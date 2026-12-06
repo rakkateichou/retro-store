@@ -162,14 +162,19 @@ object PageLayout {
 
     /**
      * Milou r: the flight's start for a game handed up from the bottom screen ([com.santiifm.milou.store.input.HandUp]):
-     * its middle [mmX] millimetres from the screen's middle (the bottom screen is under the top one's), just below
-     * the bottom edge of a [widthDp] x [heightDp] screen of [mmPerDp], as wide as the tile was ([wMm]), for a copy
-     * [w] x [h] dp standing at [place].
+     * just below the bottom edge of a [widthDp] x [heightDp] screen of [mmPerDp], on the line from where it crossed
+     * that edge ([mmX] millimetres right of the screen's middle; the bottom screen is under the top one's) to [place],
+     * so it comes on along the line it left the bottom screen on; as wide as the tile was ([wMm]), for a copy [w] x [h]
+     * dp standing at [place].
      */
     fun handUpStart(mmX: Float, wMm: Float, mmPerDp: Float, w: Float, h: Float, place: P2, widthDp: Float, heightDp: Float): Mat4 {
         val k = (wMm / mmPerDp / w).coerceIn(0.25f, 1.2f)
-        val x = widthDp / 2f + mmX / mmPerDp
-        val y = heightDp + h * k / 2f + HAND_UP_BELOW
+        val edge = widthDp / 2f + mmX / mmPerDp
+        val below = h * k / 2f + HAND_UP_BELOW
+        val up = heightDp - place.y
+        val slope = if (up < 1f) 0f else (place.x - edge) / up
+        val x = edge - slope * below
+        val y = heightDp + below
         return Mat4().translate(x - place.x, -(y - place.y), 0f).scale(k, k, k)
     }
 

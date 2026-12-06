@@ -77,7 +77,8 @@ object LibraryShelf {
     /**
      * How a plank looks with piece [focus] out: each piece's move along the plank, lift and roll, and the bookends' and
      * tags' moves. The focused one stands up straight in the middle of the room it is given; one leaning on it stands
-     * up too, and the ones lying on it in a pile come down.
+     * up too, on its own floor, and the ones lying on it in a pile come down. Milou r: one taken from a pile stands beside
+     * it, the games after it moving over (it had stood up in the pile's middle, through the ones left lying there).
      */
     class Pulled(val shift: FloatArray, val lift: FloatArray, val lean: FloatArray, val endShift: FloatArray, val tagShift: FloatArray)
 
@@ -111,15 +112,16 @@ object LibraryShelf {
         for (i in 0 until n) {
             val q = p.pieces[i]
             when {
-                i == focus -> { shift[i] = (f.left + f.right + extra) / 2 - f.cx; lift[i] = 0f; lean[i] = 0f }
-                q.pile >= 0 && q.pile == f.pile -> {
-                    shift[i] = extra / 2
-                    if (q.level > f.level) lift[i] = q.lift - (f.d + PILE_GAP)
+                i == focus -> {
+                    shift[i] = (if (f.pose == Pose.LIE) 2 * f.right + extra else f.left + f.right + extra) / 2 - f.cx
+                    lift[i] = 0f; lean[i] = 0f
                 }
+                q.pile >= 0 && q.pile == f.pile -> if (q.level > f.level) lift[i] = q.lift - (f.d + PILE_GAP)
                 i > focus -> shift[i] = extra
             }
             if (q.pose == Pose.LEAN_L || q.pose == Pose.LEAN_R) {
-                if (focus in q.on) { lift[i] = 0f; lean[i] = 0f }
+                // Upright where it leant, its top had been over its neighbour.
+                if (focus in q.on) { lift[i] = 0f; lean[i] = 0f; shift[i] += upright(q) - q.cx }
             }
         }
         p.ends.forEachIndexed { i, e -> if (e.x > f.cx) ends[i] = extra }
@@ -136,12 +138,18 @@ object LibraryShelf {
         return best.group to best.col
     }
 
-    /** How much more floor than it rests on [q] needs to come out facing front, a little clear of its neighbours. */
+    /**
+     * How much more floor than it rests on [q] needs to come out facing front, a little clear of its neighbours; one
+     * from a pile all of its own, beside it.
+     */
     fun roomOf(q: Piece): Float = when (q.pose) {
         Pose.FACE -> 2 * ROOM_FACE
-        Pose.LIE -> max(0f, q.w + 2 * ROOM_FACE - (q.right - q.left))
+        Pose.LIE -> q.w + 2 * ROOM_FACE
         else -> max(0f, q.w + 2 * ROOM - (q.right - q.left))
     }
+
+    /** Where leaning [q] stands upright: as near where it is as its own floor lets it. */
+    private fun upright(q: Piece): Float = q.cx.coerceIn(q.left + q.d / 2, max(q.left + q.d / 2, q.right - q.d / 2))
 
     /** What a console's tag says: its name if that fits a strip of tape, else its short name ("PSP"). */
     fun tagText(name: String, consoleId: String): String =

@@ -22,7 +22,7 @@ internal object DlcFlow {
     fun of(state: StoreState, page: Page.GamePage): VersionDlc? {
         val dlc = page.item.gameKey?.let { state.data.dlc[it] } ?: return null
         val key = StoreReducer.selectedVersion(state, page)?.key
-            ?: page.item.gameKey?.let { state.data.versions[it] }?.default?.key
+            ?: page.item.gameKey?.let { state.data.versions[it] }?.shown?.key
         return key?.let { dlc.byVersion[it] }?.takeIf { it.items.isNotEmpty() }
     }
 

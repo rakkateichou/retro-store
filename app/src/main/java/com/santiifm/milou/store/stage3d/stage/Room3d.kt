@@ -435,6 +435,10 @@ class Room3d(
         private var p = first
         private val m = Mat4()
 
+        /** A Library pile's game out waits for the one going back (Milou r). */
+        private val swap = PileSwap()
+        private var lastMode = MotionMode.FULL
+
         init {
             plank = kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, depth, LIP)
             scene.addEntity(plank)
@@ -456,11 +460,13 @@ class Room3d(
             val wanted = r.objects.associateBy { it.buildKey }
             val gone = objs.keys.filter { it !in wanted }
             for (k in gone) { objs.remove(k)?.destroy(); labels.remove(k)?.destroy() }
-            for (o in r.objects) {
+            lastMode = mode
+            val looks = swap.looks(r, now, mode.motion)
+            r.objects.forEachIndexed { i, o ->
                 val ob = objs.getOrPut(o.buildKey) { Obj3d(world, track, o.obj.item, o.px, o.tap, r.active) }
                 ob.tap = o.tap
                 ob.place(o.x, line0, o.z)
-                ob.look(o.look, now, mode)
+                ob.look(looks[i], now, mode)
                 val l = o.label
                 if (l != null) {
                     val focused = o.look.state == ObjState.FOCUS
@@ -505,6 +511,7 @@ class Room3d(
         }
 
         fun advance(now: Long): Boolean {
+            swap.due(now)?.let { d -> d.objects.forEach { o -> objs[o.buildKey]?.look(o.look, now, lastMode) } }
             kit.setTransform(node, m.identity().translate(0f, -lineGlide.value(now), 0f))
             val off = glide.value(now)
             kit.setTransform(track, m.identity().translate(p.x0 - off, 0f, 0f))
@@ -518,7 +525,7 @@ class Room3d(
                 if (t.quad.w > 0f) t.quad.place(t.at.x + t.glide.value(now) - UiPrints.PAD, line0 + TAG_Y - UiPrints.PAD, depth / 2 + FRONT_Z)
                 sliding = sliding or t.glide.running(now)
             }
-            return glide.running(now) || lineGlide.running(now) || fading || sliding
+            return glide.running(now) || lineGlide.running(now) || fading || sliding || swap.waiting
         }
 
         /**

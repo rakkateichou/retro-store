@@ -62,6 +62,9 @@ data class PlacedObject(
     val tap: TapTarget,
     /** Where it stands across the plank's depth; null: near the plank's front edge. */
     val zAt: Float? = null,
+    /** Milou r: the Library pile it lies in (-1: none) and its look there with no game of the pile out ([PileSwap]). */
+    val pile: Int = -1,
+    val rest: ObjLook? = null,
 ) {
     val consoleId: String get() = obj.item.consoleId
 
@@ -247,9 +250,10 @@ class ShelfPlanner {
             }
             val base = look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = !active, state = state)
             val x = q.cx - q.w / 2
+            val rest = if (q.pile < 0) null else look(o, false, 0f, dim = !active, state = ObjState.SPINE).copy(lift = q.lift, lean = q.lean)
             objects += PlacedObject(
                 o.id, o, x, q.w, q.h, q.d, q.px, x, base.copy(shift = pulled.shift[i], lift = pulled.lift[i], lean = pulled.lean[i]), null,
-                TapTarget.LibraryItem(r.key, o.id), zAt = q.z,
+                TapTarget.LibraryItem(r.key, o.id), zAt = q.z, pile = q.pile, rest = rest,
             )
         }
         val fq = plank.pieces.getOrNull(focus)

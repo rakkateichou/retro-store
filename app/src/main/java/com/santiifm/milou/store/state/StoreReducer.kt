@@ -77,10 +77,19 @@ object StoreReducer {
         }
     }
 
-    /** The selected version of a game page, once its versions are loaded. */
+    /** The selected version of a game page, once its versions are loaded: until one is picked, the one it shows first. */
     fun selectedVersion(state: StoreState, page: Page.GamePage): Version? {
-        val versions = page.item.gameKey?.let { state.data.versions[it] }?.versions ?: return null
+        val all = page.item.gameKey?.let { state.data.versions[it] } ?: return null
+        val versions = all.versions
+        if (page.version == Page.GamePage.SHOWN) return all.shown
         return versions.getOrNull(page.version.coerceIn(0, (versions.size - 1).coerceAtLeast(0)))
+    }
+
+    /** The selected version's place among the game's versions (0 before they are loaded). */
+    private fun selectedIndex(state: StoreState, page: Page.GamePage): Int {
+        val versions = page.item.gameKey?.let { state.data.versions[it] }?.versions ?: return 0
+        val v = selectedVersion(state, page) ?: return 0
+        return versions.indexOf(v).coerceAtLeast(0)
     }
 
     /**
@@ -238,7 +247,7 @@ object StoreReducer {
         Button.A -> get(state, page.item, selectedVersion(state, page))
         Button.X -> {
             val n = page.item.gameKey?.let { state.data.versions[it] }?.versions?.size ?: 0
-            if (n > 1) Result(replaceTop(state, page.copy(version = (page.version + 1) % n))) else Result(state)
+            if (n > 1) Result(replaceTop(state, page.copy(version = (selectedIndex(state, page) + 1) % n))) else Result(state)
         }
         else -> Result(state)
     }

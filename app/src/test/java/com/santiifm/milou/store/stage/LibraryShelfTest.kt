@@ -16,6 +16,8 @@ import kotlin.math.sin
 
 /** The Library as one bookcase: consoles' sets side by side on its planks, a bit lived in, the cursor along them. */
 class LibraryShelfTest {
+    private val GC = "nintendo_gamecube"
+
     private fun group(key: String, consoleId: String, n: Int, name: String = key) =
         LibraryShelf.Group(key, name, consoleId, List(n) { "$key/game$it" })
 
@@ -154,6 +156,55 @@ class LibraryShelfTest {
         pile.drop(1).forEach { (i, q) -> assertEquals(q.lift - (bottom.value.d + LibraryShelf.PILE_GAP), pulled.lift[i], 1e-4f) }
         assertEquals("it stands up", 0f, pulled.lean[bottom.index], 0f)
         plank.pieces.withIndex().filter { it.value.pose == Pose.LEAN_R }.forEach { (i, _) -> assertEquals(0f, pulled.lean[i], 0f) }
+    }
+
+    /** A piece's outline on the plank's face (x along it, y up), as [pull] leaves it; the one out faces front, [w] wide. */
+    private fun outline(q: LibraryShelf.Piece, pulled: LibraryShelf.Pulled, i: Int, focus: Int): List<Pair<Float, Float>> {
+        if (i != focus) return corners(q, pulled.lift[i], pulled.lean[i], pulled.shift[i])
+        val l = q.cx + pulled.shift[i] - q.w / 2
+        val r = l + q.w
+        return listOf(l to 0f, r to 0f, r to q.h, l to q.h)
+    }
+
+    /** Whether two convex outlines overlap by more than [slack] dp (separating axes). */
+    private fun overlap(a: List<Pair<Float, Float>>, b: List<Pair<Float, Float>>, slack: Float = 0.05f): Boolean {
+        for (poly in listOf(a, b)) for (k in poly.indices) {
+            val (x0, y0) = poly[k]
+            val (x1, y1) = poly[(k + 1) % poly.size]
+            val len = kotlin.math.hypot(x1 - x0, y1 - y0)
+            if (len < 1e-6f) continue
+            val nx = -(y1 - y0) / len
+            val ny = (x1 - x0) / len
+            val pa = a.map { it.first * nx + it.second * ny }
+            val pb = b.map { it.first * nx + it.second * ny }
+            if (pa.max() - slack <= pb.min() || pb.max() - slack <= pa.min()) return false
+        }
+        return true
+    }
+
+    @Test
+    fun `a game taken from a pile stands beside it, clear of the games left in it, and one leaning on the pile stands up on its own floor`() {
+        // The owner's report: in a GameCube pile, the game picked stood up through the ones lying on and under it.
+        var piles = 0
+        for (console in listOf(GC, PSP, PSX)) for (n in 2..6) {
+            for (t in 0 until 40) {
+                val key = "LIB:pile$t"
+                val plank = LibraryShelf.of(listOf(group(key, console, n))).planks.single()
+                if (plank.pieces.none { it.pose == Pose.LIE }) continue
+                piles++
+                plank.pieces.indices.forEach { f ->
+                    val pulled = LibraryShelf.pull(plank, f)
+                    val shapes = plank.pieces.mapIndexed { i, q -> outline(q, pulled, i, f) }
+                    for (i in shapes.indices) for (j in i + 1 until shapes.size) {
+                        assertTrue("$console x$n $key, game $f out: ${plank.pieces[i].pose} $i into ${plank.pieces[j].pose} $j",
+                            !overlap(shapes[i], shapes[j]))
+                    }
+                    val room = LibraryShelf.roomOf(plank.pieces[f])
+                    assertTrue("still in view", plank.length + room <= SceneLayout.VIEW + 0.01f)
+                }
+            }
+        }
+        assertTrue(piles > 10)
     }
 
     @Test
