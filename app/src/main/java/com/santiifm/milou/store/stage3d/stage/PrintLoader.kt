@@ -28,6 +28,11 @@ fun interface ShotSource {
     suspend fun shots(item: StoreItem): List<String>
 }
 
+/** A game's poster, or its advertising flyer of the time, for the store's walls (the media index's; null: none). */
+fun interface PosterSource {
+    suspend fun poster(item: StoreItem): String?
+}
+
 /**
  * The 3D stage's prints (main thread): box art through the app's cover repository and image loader, the cover's
  * colours (the process's [CoverTones], which the bottom screen's turntable shares and the next session reads, so

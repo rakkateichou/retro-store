@@ -123,6 +123,7 @@ object BuildMediaIndex {
             titleShot = first("Screenshot - Game Title"),
             shots = ordered.filter { it.type == "Screenshot - Gameplay" }.map { it.fileName }.distinct().take(SHOTS),
             box = first("Box - Front"),
+            poster = first("Poster") ?: first("Advertisement Flyer - Front"),
             overview = game.field("Overview")?.let(::cutOverview),
             ratings = game.field("CommunityRatingCount")?.toIntOrNull()?.takeIf { it > 0 },
         )

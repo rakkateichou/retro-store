@@ -239,6 +239,31 @@
     <Type>Clear Logo</Type>
     <CRC32>00000031</CRC32>
   </GameImage>
+  <!-- Flyers: the North American one wins; a game with a poster shows its poster rather than its flyer. -->
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000e01.jpg</FileName>
+    <Type>Advertisement Flyer - Front</Type>
+    <Region>Japan</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1001</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000e02.jpg</FileName>
+    <Type>Advertisement Flyer - Front</Type>
+    <Region>North America</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1002</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000e03.jpg</FileName>
+    <Type>Advertisement Flyer - Front</Type>
+    <Region>North America</Region>
+  </GameImage>
+  <GameImage>
+    <DatabaseID>1002</DatabaseID>
+    <FileName>00000000-0000-0000-0000-000000000f01.jpg</FileName>
+    <Type>Poster</Type>
+    <Region>Europe</Region>
+  </GameImage>
   <!-- The unreleased Tetris has more images; the released one still wins "tetris". -->
   <GameImage>
     <DatabaseID>2003</DatabaseID>

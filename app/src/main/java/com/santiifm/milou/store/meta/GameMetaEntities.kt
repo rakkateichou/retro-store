@@ -43,6 +43,8 @@ data class GameMetaEntity(
     val box: String?,
     /** How many LaunchBox users rated it: the Featured shelf's popularity ([GameMetaDao.mostRated]), never shown. */
     val ratings: Int? = null,
+    /** A poster or the flyer of the time (since version 10: [GameMetaPosterSchema]), for the store's walls. */
+    val poster: String? = null,
 )
 
 /**
@@ -111,6 +113,7 @@ data class GameMetaRow(
             shots = splitBars(meta.shots).map { imageBase + it },
             titleShot = url(meta.titleShot),
             box = url(meta.box),
+            poster = url(meta.poster),
         )
     }
 }

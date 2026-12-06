@@ -26,6 +26,7 @@ object ForkMigrations {
             InstallFilesSchema.MIGRATION,
             com.santiifm.milou.store.meta.GameMetaSchema.MIGRATION,
             PsnContentSchema.MIGRATION,
+            com.santiifm.milou.store.meta.GameMetaPosterSchema.MIGRATION,
         )
 
     /**

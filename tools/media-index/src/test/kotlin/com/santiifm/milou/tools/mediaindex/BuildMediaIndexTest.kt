@@ -60,6 +60,8 @@ class BuildMediaIndexTest {
         assertEquals(listOf("a02.png", "a03.jpg", "a05.png", "a06.png", "a07.png", "a01.png"), dante.shots.map { it.takeLast(7) })
         assertEquals("North American title screen over the European one", "b02.png", dante.titleShot?.takeLast(7))
         assertEquals("c02.jpg", dante.box?.takeLast(7))
+        assertEquals("its North American flyer over the Japanese one", "e02.jpg", dante.poster?.takeLast(7))
+        assertEquals("a poster over a flyer", "f01.jpg", published("psp").games.getValue(1002L).poster?.takeLast(7))
         assertEquals("its LaunchBox rating count (CommunityRatingCount)", 12, dante.ratings)
     }
 

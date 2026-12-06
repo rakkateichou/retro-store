@@ -97,7 +97,7 @@ class MediaRepository internal constructor(
         val file = indexFile(platform)
         val state = readState(platform)?.takeIf { file.isFile }
         val t = now()
-        if (state != null && t - state.checkedAt in 0 until REFRESH_MS) return
+        if (state != null && state.reads >= READS && t - state.checkedAt in 0 until REFRESH_MS) return
         failedAt[platform]?.let { if (t - it in 0 until RETRY_MS) return }
         try {
             fetch(platform, file, state)
@@ -190,18 +190,24 @@ class MediaRepository internal constructor(
     private fun MediaRecord.toEntity(consoleId: String, titleKey: String) = GameMetaEntity(
         consoleId = consoleId, titleKey = titleKey, lbId = id, genres = joinBars(genres), year = year,
         developer = developer, publisher = publisher, players = players, overview = overview, videoId = videoId,
-        shots = joinBars(shots), titleShot = titleShot, box = box, ratings = ratings,
+        shots = joinBars(shots), titleShot = titleShot, box = box, ratings = ratings, poster = poster,
     )
 
-    /** What is known of a platform's file: its ETag, its SHA-256 and when the server was last asked about it. */
-    private data class IndexState(val etag: String?, val sha256: String, val checkedAt: Long)
+    /**
+     * What is known of a platform's file: its ETag, its SHA-256, when the server was last asked about it, and what the
+     * app that asked read of it ([READS]).
+     */
+    private data class IndexState(val etag: String?, val sha256: String, val checkedAt: Long, val reads: Int = READS)
 
     private fun readState(platform: String): IndexState? {
         val file = stateFile(platform)
         if (!file.isFile) return null
         return try {
             val p = Properties().apply { file.inputStream().use { load(it) } }
-            IndexState(p.getProperty("etag"), p.getProperty("sha256") ?: return null, p.getProperty("checkedAt")?.toLong() ?: return null)
+            IndexState(
+                p.getProperty("etag"), p.getProperty("sha256") ?: return null, p.getProperty("checkedAt")?.toLong() ?: return null,
+                p.getProperty("reads")?.toIntOrNull() ?: 1,
+            )
         } catch (e: Exception) {
             null
         }
@@ -212,6 +218,7 @@ class MediaRepository internal constructor(
         state.etag?.let { p.setProperty("etag", it) }
         p.setProperty("sha256", state.sha256)
         p.setProperty("checkedAt", state.checkedAt.toString())
+        p.setProperty("reads", READS.toString())
         val temp = File(dir, "$platform.state.tmp")
         temp.outputStream().use { p.store(it, null) }
         move(temp, stateFile(platform))
@@ -236,6 +243,12 @@ class MediaRepository internal constructor(
 
         /** A file is asked about again (with its ETag) after a week: the index is built weekly. */
         const val REFRESH_MS = 7L * 24 * 60 * 60 * 1000
+
+        /**
+         * What this app reads of an index file: 2 since the posters ([MediaRecord.poster]). A file last checked by an
+         * app that read less is asked about again at once, not a week later: the server's may have what it now reads.
+         */
+        const val READS = 2
 
         /** After a failed fetch, the platform isn't asked about again for this long. */
         const val RETRY_MS = 15L * 60 * 1000
