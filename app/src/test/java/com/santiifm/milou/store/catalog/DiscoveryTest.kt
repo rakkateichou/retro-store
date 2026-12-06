@@ -38,6 +38,14 @@ class DiscoveryTest {
     }
 
     @Test
+    fun `a game's most telling genre is its first that isn't too broad`() {
+        assertEquals("Platform", Discovery.telling("|Action|Platform|"))
+        assertEquals("Action", Discovery.telling("|Action|"))
+        assertEquals("Racing", Discovery.telling("|Racing|Sports|"))
+        assertEquals(null, Discovery.telling(""))
+    }
+
+    @Test
     fun `genres are picked by the seed, and their patterns are escaped`() {
         assertEquals(Discovery.genres(3, 3), Discovery.genres(3, 3))
         assertEquals(3, Discovery.genres(3, 3).distinct().size)

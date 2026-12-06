@@ -143,8 +143,11 @@ object SceneLayout {
     /** A grid cell [k]'s object, [w] wide, centred in its cell on the row's track (dir-d.js `syncGrid`). */
     fun cellX(k: Int, w: Float): Float = k * CELL_P + (CELL_W - w) / 2
 
-    /** The 3D stage's camera over a grid whose focused row is [r]: the row above it stays in view (dir-d.js). */
-    fun gridCamY3d(r: Int): Float = max(0, r - 1) * G_P
+    /**
+     * The 3D stage's camera over a grid whose focused row is [r]: the row where the first one is, at the top, as the
+     * Store tab's shelves ([storeCamY]). The mockup kept the row above in view, so the focused row sat at the bottom.
+     */
+    fun gridCamY3d(r: Int): Float = max(0, r) * G_P
 
     /** Search's console cubbies. */
     const val TILE_COLS = 4
@@ -153,7 +156,8 @@ object SceneLayout {
     const val TILE_TOP = 88f
     const val TILE_GAP = 14f
 
-    fun tilesCamY(r: Int): Float = if (r <= 2) 0f else (r - 2) * (TILE_H + TILE_GAP)
+    /** The console cubbies' camera: the focused row where the first one is, at the top, as the Store tab's shelves. */
+    fun tilesCamY(r: Int): Float = max(0, r) * (TILE_H + TILE_GAP)
 
     /** Whether a band of the world from [top] to [bottom] shows with the camera at [camY]. */
     fun sees(top: Float, bottom: Float, camY: Float): Boolean = bottom >= camY && top <= camY + H

@@ -1,0 +1,210 @@
+package com.santiifm.milou.store.ui.bottom
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.stage3d.ObjectKind
+import com.santiifm.milou.store.ui.parts.CoverArt
+import com.santiifm.milou.store.ui.theme.LocalReducedMotion
+import com.santiifm.milou.store.ui.theme.Retro
+import kotlin.math.roundToInt
+
+/**
+ * Where a waterfall's items go: two columns (or [cols]), each item under the shorter column's last, as tall as its
+ * width times its [aspects] (height over width). In units of a column's width; [gap] between items. Pure.
+ */
+data class FallLayout(val places: List<Place>, val height: Float) {
+    /** An item's column, and its top and height. */
+    data class Place(val col: Int, val top: Float, val h: Float)
+
+    companion object {
+        fun of(aspects: List<Float>, cols: Int = 2, gap: Float = 0.08f): FallLayout {
+            val bottoms = FloatArray(cols)
+            val places = aspects.map { a ->
+                val col = bottoms.indices.minBy { bottoms[it] }
+                Place(col, bottoms[col], a).also { bottoms[col] += a + gap }
+            }
+            return FallLayout(places, bottoms.maxOrNull() ?: 0f)
+        }
+    }
+}
+
+/**
+ * Games like the one whose page is open, falling slowly down the bottom screen's left half as boxes and cartridges
+ * in their own shapes, round and round; a finger drags them, a tap opens one. Still with reduced motion.
+ */
+@Composable
+internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (StoreItem) -> Unit) {
+    val still = LocalReducedMotion.current
+    val formats = remember(items) { items.map { ObjectFormat.of(it.consoleId) } }
+    val layout = remember(formats) { FallLayout.of(formats.map { it.h / it.w }) }
+    var offset by remember(items) { mutableFloatStateOf(0f) }
+    var held by remember { mutableStateOf(false) }
+    Column(modifier.testTag("bottom:similar")) {
+        Text("MORE LIKE THIS", style = Retro.eyebrow, maxLines = 1)
+        Spacer(Modifier.height(8.dp))
+        BoxWithConstraints(
+            Modifier.fillMaxWidth().weight(1f).clipToBounds()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    // The ends fade out: the games come in at the top and leave at the bottom.
+                    drawRect(
+                        Brush.verticalGradient(0f to Color.Transparent, 0.07f to Color.Black, 0.9f to Color.Black, 1f to Color.Transparent),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+                .draggable(
+                    rememberDraggableState { offset -= it },
+                    Orientation.Vertical,
+                    onDragStarted = { held = true },
+                    onDragStopped = { held = false },
+                ),
+        ) {
+            val density = LocalDensity.current
+            val gapPx = with(density) { GAP.dp.toPx() }
+            val colPx = (constraints.maxWidth - gapPx) / 2f
+            val total = layout.height * colPx
+            val view = constraints.maxHeight.toFloat()
+            val loops = total > view
+            if (loops && !still) {
+                LaunchedEffect(items, total) {
+                    var last = 0L
+                    val speed = with(density) { SPEED_DP_S.dp.toPx() }
+                    while (true) {
+                        withFrameNanos { now ->
+                            // The waterfall flows down: the content moves down as the offset goes back.
+                            if (last != 0L && !held) offset -= speed * (now - last) / 1e9f
+                            last = now
+                        }
+                    }
+                }
+            }
+            val shift = if (loops) ((offset % total) + total) % total else 0f
+            for (copy in if (loops) listOf(0, 1) else listOf(0)) {
+                items.forEachIndexed { i, item ->
+                    val p = layout.places[i]
+                    val y = p.top * colPx - shift + copy * total
+                    val h = p.h * colPx
+                    if (y + h < 0f || y > view) return@forEachIndexed
+                    val x = p.col * (colPx + gapPx)
+                    MediumTile(
+                        item, formats[i],
+                        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                            .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
+                            .testTag("similar:${item.id}")
+                            .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(item) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A game as its box or cartridge seen from the front: the shell in its colour, the print where the format has it. */
+@Composable
+private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
+    val shell = Color(format.shell)
+    val crop = BiasAlignment(format.cropX * 2f - 1f, format.cropY * 2f - 1f)
+    when (format.kind) {
+        ObjectKind.CART -> {
+            val shape = RoundedCornerShape(topStart = 7.dp, topEnd = 7.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
+            Box(modifier.shadow(5.dp, shape).clip(shape).background(Brush.verticalGradient(listOf(shell.lighten(0.14f), shell, shell.lighten(-0.12f))))) {
+                // The grip's ridges along the top.
+                Column(Modifier.fillMaxWidth().fillMaxHeight(0.16f).padding(horizontal = 10.dp, vertical = 3.dp)) {
+                    repeat(3) {
+                        Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 1.dp).background(shell.lighten(-0.2f), RoundedCornerShape(1.dp)))
+                    }
+                }
+                Box(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp, bottom = 7.dp), contentAlignment = Alignment.BottomCenter) {
+                    CoverArt(item, Modifier.fillMaxWidth().fillMaxHeight(0.74f), corner = 2.dp, alignment = crop)
+                }
+                Gloss()
+            }
+        }
+        ObjectKind.JEWEL -> {
+            val shape = RoundedCornerShape(2.dp)
+            Box(modifier.shadow(5.dp, shape).clip(shape).background(Color(0xFF0B0B0D))) {
+                CoverArt(item, Modifier.fillMaxSize().padding(start = 9.dp, top = 2.dp, end = 2.dp, bottom = 2.dp), corner = 1.dp, alignment = crop)
+                // The hinge down the left.
+                Box(
+                    Modifier.fillMaxHeight().width(8.dp)
+                        .background(Brush.horizontalGradient(listOf(Color(0xFF2A2A30), Color(0xFF0B0B0D), Color(0xFF1E1E24)))),
+                )
+                Gloss()
+            }
+        }
+        ObjectKind.KEEP -> {
+            val shape = RoundedCornerShape(4.dp)
+            Box(modifier.shadow(5.dp, shape).clip(shape).background(shell).padding(2.5.dp)) {
+                CoverArt(item, Modifier.fillMaxSize(), corner = 2.dp, alignment = crop)
+                Gloss()
+            }
+        }
+    }
+}
+
+/** The light on the plastic: a soft diagonal sheen. */
+@Composable
+private fun Gloss() {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.linearGradient(
+                0f to Color(0x24FFFFFF), 0.35f to Color(0x08FFFFFF), 0.5f to Color.Transparent, 1f to Color(0x14000000),
+            ),
+        ),
+    )
+}
+
+private fun Color.lighten(by: Float): Color {
+    fun c(v: Float) = (if (by >= 0) v + (1f - v) * by else v * (1f + by)).coerceIn(0f, 1f)
+    return Color(c(red), c(green), c(blue), alpha)
+}
+
+/** The gap between the waterfall's items, and how fast it flows. */
+private const val GAP = 8f
+private const val SPEED_DP_S = 14f

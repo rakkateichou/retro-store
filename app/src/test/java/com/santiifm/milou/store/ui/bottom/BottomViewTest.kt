@@ -121,6 +121,8 @@ class BottomViewTest {
         assertEquals("the last rows", 2..7, InstallPanelModel.shownVersions(8, 7))
         assertEquals(2..6, InstallPanelModel.shownVersions(7, 6))
         assertEquals(0..1, InstallPanelModel.shownVersions(2, 1))
+        assertEquals("one column beside the similar games: three rows", 4..6, InstallPanelModel.shownVersions(8, 5, cols = 1))
+        assertEquals(0..2, InstallPanelModel.shownVersions(8, 0, cols = 1))
         for (count in 1..20) for (sel in 0 until count) {
             val r = InstallPanelModel.shownVersions(count, sel)
             assertTrue("$count/$sel: $r", sel in r && r.first % 2 == 0 && r.first >= 0 && r.last < count)

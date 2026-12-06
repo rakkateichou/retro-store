@@ -14,10 +14,18 @@ enum class MediumKind { DISC, UMD, CARD, NONE }
 
 /** The colour of a disc's data side (d-kit.js FMT `data`, d-kit.css `.d3-ddat.d-*`): its base and its sheen. */
 enum class DiscData(val argb: Int, val sheen: IntArray, val hub: Int, val gdRing: Boolean = false) {
-    BLACK(0xFF1A1A1E.toInt(), intArrayOf(0xFF0B0B0E.toInt(), 0xFF2A2433.toInt(), 0xFF0A0A0C.toInt(), 0xFF1C2732.toInt(), 0xFF0B0B0E.toInt(), 0xFF2D2632.toInt()), 0xFF4A4B52.toInt()),
-    BLUE(0xFF3A4A86.toInt(), intArrayOf(0xFF2A3592.toInt(), 0xFF6F7FE0.toInt(), 0xFF27307E.toInt(), 0xFF8B6FD6.toInt(), 0xFF2A3592.toInt(), 0xFF5F8BDB.toInt()), 0xFF9AA1C4.toInt()),
-    SILVER(0xFFC4C8D0.toInt(), intArrayOf(0xFFD6DBE2.toInt(), 0xFF9AA6BB.toInt(), 0xFFEDE4F4.toInt(), 0xFFA9D1C9.toInt(), 0xFFF0EAD5.toInt(), 0xFFA4B3D5.toInt()), 0xFFCFD3DA.toInt()),
-    GD(0xFF9DA3AE.toInt(), intArrayOf(0xFFD2D7DE.toInt(), 0xFF98A3B8.toInt(), 0xFFE9E0F1.toInt(), 0xFFA6CEC6.toInt(), 0xFFEDE7D2.toInt(), 0xFFA1B0D3.toInt()), 0xFFCFD3DA.toInt(), gdRing = true),
+    // The sheen: two spectral bands across the disc, as the light catches its data (the print is a conic gradient;
+    // [DiscSheen] turns it with the light).
+    BLACK(0xFF1A1A1E.toInt(), bands(0xFF0B0B0E.toInt(), 0xFF3A2440.toInt(), 0xFF3A3424.toInt(), 0xFF1E3A34.toInt(), 0xFF22304A.toInt(), 0xFF34264A.toInt()), 0xFF4A4B52.toInt()),
+    BLUE(0xFF3A4A86.toInt(), bands(0xFF2A3592.toInt(), 0xFF8B5FD6.toInt(), 0xFF5F8BEB.toInt(), 0xFF4FD0D6.toInt(), 0xFF6F7FE0.toInt(), 0xFFB06FD6.toInt()), 0xFF9AA1C4.toInt()),
+    SILVER(0xFFC4C8D0.toInt(), bands(0xFFD6DBE2.toInt(), 0xFFFF9AB0.toInt(), 0xFFFFD877.toInt(), 0xFF97F0B8.toInt(), 0xFF86CCFF.toInt(), 0xFFB894FF.toInt()), 0xFFCFD3DA.toInt()),
+    GD(0xFF9DA3AE.toInt(), bands(0xFFC9CED6.toInt(), 0xFFF094A8.toInt(), 0xFFF0CC74.toInt(), 0xFF92E2B0.toInt(), 0xFF84C2F0.toInt(), 0xFFAE90F0.toInt()), 0xFFCFD3DA.toInt(), gdRing = true),
+}
+
+/** A disc's sheen round its data side: its [base], then a band of the spectrum ([spectrum]), twice, opposite. */
+private fun bands(base: Int, vararg spectrum: Int): IntArray {
+    val half = intArrayOf(base, base, base) + spectrum + intArrayOf(base, base)
+    return half + half
 }
 
 /**

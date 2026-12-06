@@ -247,6 +247,19 @@ class GameCatalogTest {
     }
 
     @Test
+    fun `a game's similar games share its most telling genre, its console's first, the others in turn`() = runBlocking {
+        meta(PSX, rated("final fantasy vii", 1, 500, "Action|Role-Playing"), rated("final fantasy viii", 2, 400, "Role-Playing"),
+            rated("ape escape", 3, 300, "Platform"), rated("arc the lad", 4, 200, "Role-Playing"))
+        meta(GB, rated("wario land", 5, 100, "Role-Playing"), rated("alleyway", 6, 50, "Puzzle"))
+        assertEquals(
+            "not itself, not another genre, not a Japanese-only game",
+            listOf("Final Fantasy VIII", "Wario Land"),
+            catalog.similar(GameKey(PSX, "final fantasy vii")).map { it.displayTitle },
+        )
+        assertEquals("unknown to the media index: none", emptyList<String>(), catalog.similar(GameKey(GB, "adventure island")).map { it.displayTitle })
+    }
+
+    @Test
     fun `the library's files that aren't catalog games, one per file or folder in the console's folder, emulator data left out`() = runBlocking {
         // Apotris as the owner has it: a folder with the ROM, its build tools and sounds.
         library(GBA, "/ROMs/gba/Apotris-v4.1.0GBA", "apotris-v4.1.0gba", 0)

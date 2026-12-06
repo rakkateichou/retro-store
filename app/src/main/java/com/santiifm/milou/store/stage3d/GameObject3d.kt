@@ -101,6 +101,11 @@ class GameObject3d(
     private var msh = 0
     private var medium = 0
     private var spin = 0
+
+    /** A disc's data side, apart from the disc: it doesn't spin, its rainbow turns with the light ([DiscSheen]). */
+    private var sheen = 0
+    private var sheenZ = 0f
+    private val world = FloatArray(16)
     private var cardFace = 0
     private var cardEdge = 0
     private val interiorParts = ArrayList<Int>()
@@ -185,8 +190,11 @@ class GameObject3d(
             MediumKind.DISC -> {
                 spin = node(medium)
                 val disc = node(spin)
-                show(disc, upload(geo.disc()), mapOf(CaseGeometry.G_LABEL to labelMi, CaseGeometry.G_DATA to dataMi, CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
-                mediumParts += disc
+                val mesh = upload(geo.disc())
+                show(disc, mesh, mapOf(CaseGeometry.G_LABEL to labelMi, CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
+                sheen = node(medium)
+                show(sheen, mesh, mapOf(CaseGeometry.G_DATA to dataMi), shadows = false)
+                mediumParts += disc; mediumParts += sheen
             }
             MediumKind.UMD -> {
                 val body = node(medium)
@@ -195,7 +203,12 @@ class GameObject3d(
                 val grp = node(medium, Mat4().translate(c.x, c.y, 0f))
                 spin = node(grp)
                 val disc = node(spin, Mat4().translate(0f, 0f, geo.umdDiscZ()))
-                show(disc, upload(geo.umdDisc()), mapOf(CaseGeometry.G_DATA to dataMi, CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
+                val mesh = upload(geo.umdDisc())
+                show(disc, mesh, mapOf(CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
+                sheenZ = geo.umdDiscZ()
+                sheen = node(grp, Mat4().translate(0f, 0f, sheenZ))
+                show(sheen, mesh, mapOf(CaseGeometry.G_DATA to dataMi), shadows = false)
+                mediumParts += sheen
                 // The window last: blended, over the disc.
                 val glass = node(medium)
                 show(glass, upload(geo.umdWindow()), mapOf(0 to glassMi), blended = true)
@@ -318,6 +331,11 @@ class GameObject3d(
                         .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
             }
             if (spin != 0) tm.setTransform(tm.getInstance(spin), m.identity().rotateZ(-p.spin).m)
+            if (sheen != 0) {
+                // The disc's facing in the world: the rainbow on its data side moves as it turns, not as it spins.
+                tm.getWorldTransform(tm.getInstance(medium), world)
+                tm.setTransform(tm.getInstance(sheen), m.identity().translate(0f, 0f, sheenZ).rotateZ(DiscSheen.angle(world[8], world[9], world[10])).m)
+            }
             if (p.interior != interiorOn) {
                 interiorOn = p.interior
                 interiorParts.forEach { setVisible(it, interiorOn) }

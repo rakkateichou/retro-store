@@ -63,6 +63,15 @@ object Discovery {
         return best.values.filter { it.regionGroup == 0 }.map { GameKey(it.consoleId, it.titleKey) }
     }
 
+    /** Genres too broad to say what a game is like: a game's other genre says more ("Action" and "Platform"). */
+    private val BROAD = setOf("Action", "Adventure", "Compilation")
+
+    /** The genre that says most about a game whose genres are [genres] ("|Action|Platform|"): its first not too broad. */
+    fun telling(genres: String): String? {
+        val all = genres.split('|').map { it.trim() }.filter { it.isNotEmpty() }
+        return all.firstOrNull { it !in BROAD } ?: all.firstOrNull()
+    }
+
     /** [keys] in an order [seed] and [salt] (a shelf's own) give. */
     fun shuffled(keys: List<GameKey>, seed: Long, salt: String): List<GameKey> =
         keys.shuffled(Random(seed * 31 + salt.hashCode()))

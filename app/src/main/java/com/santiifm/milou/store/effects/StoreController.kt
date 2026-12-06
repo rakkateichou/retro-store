@@ -95,6 +95,7 @@ class StoreController(
                 metaQueue.first(effect.key.consoleId)
                 scope.launch { loadVersions(effect.key) }
             }
+            is Effect.LoadSimilar -> scope.launch { loadSimilar(effect.key) }
             is Effect.Search -> search(effect.query)
             is Effect.LoadConsole -> {
                 metaQueue.first(effect.consoleId)
@@ -150,6 +151,11 @@ class StoreController(
         val featured = backend.featured()
         if (featured.map { it.key } != state().data.featured.map { it.key }) loadStore()
         else loadMeta(shownGames(state()))
+        // An open page whose console had no media index when it opened: its similar games now.
+        val s = state()
+        for (key in s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey }.distinct()) {
+            if (s.data.similar[key]?.isEmpty() == true) loadSimilar(key)
+        }
     }
 
     /**
@@ -218,6 +224,10 @@ class StoreController(
                 if (key !in state().data.versions) loadVersions(key)
             }
         }
+    }
+
+    private suspend fun loadSimilar(key: GameKey) = guard("similar") {
+        dispatch(StoreInput.SimilarLoaded(key, backend.similar(key)))
     }
 
     private suspend fun loadVersions(key: GameKey) = guard("versions") {

@@ -17,6 +17,9 @@ sealed interface Effect {
     /** A page opened: its versions and facts now. */
     data class LoadVersions(val key: GameKey) : Effect
 
+    /** A page opened: the games like it, for the bottom screen. */
+    data class LoadSimilar(val key: GameKey) : Effect
+
     data class Search(val query: String) : Effect
 
     /** The console's games from [from] on (its page loads more as the cursor nears the end). */

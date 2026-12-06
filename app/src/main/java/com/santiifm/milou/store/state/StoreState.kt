@@ -96,6 +96,8 @@ data class StoreData(
     val versions: Map<GameKey, GameVersions> = emptyMap(),
     val facts: Map<GameKey, GameFacts> = emptyMap(),
     val meta: Map<GameKey, GameMeta> = emptyMap(),
+    /** The games like each game whose page opened, for its bottom screen. */
+    val similar: Map<GameKey, List<Game>> = emptyMap(),
     val consolePages: Map<String, ConsoleGames> = emptyMap(),
     val search: SearchResults? = null,
     /** The store's settings, as the settings page shows them. */

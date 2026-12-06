@@ -172,5 +172,8 @@ data class RatedPick(
     val regionGroup: Int,
 )
 
+/** A game's LaunchBox id and genres ("|Action|Platform|"), for its similar games. */
+data class OwnGenres(val lbId: Long, val genres: String)
+
 /** What the discovery shelves were picked from: each console's build and media index import. */
 data class MetaStamp(val consoleId: String, val builtAt: Long, val importedAt: Long?)
