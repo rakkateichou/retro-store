@@ -93,8 +93,13 @@ the store needs it, asks again a week later with its ETag, and imports it into `
 published its games have no facts. `tools/media-index/overrides.json` pins a title to a LaunchBox id (or to none).
 
 Trailers play in YouTube's IFrame player (android-youtube-player) from the privacy-enhanced host, with the app's id
-as the origin, only when A starts them; YouTube's oEmbed is asked first whether a video still plays embedded. Box art
-comes from [libretro-thumbnails](https://github.com/libretro-thumbnails).
+as the origin, only when A starts them; YouTube's oEmbed is asked first whether a video still plays embedded.
+
+Box art comes from [libretro-thumbnails](https://github.com/libretro-thumbnails), matched against each system's repo
+index: the exact name, else the same title (then compared loosely: punctuation, spaces, accents and "The"/"and" don't
+count) in the best region, a USA, World or European box before an Asian one for a western game. When libretro has no
+box, or only an Asian one for a western game, the console's LaunchBox box front is used once its media index is
+imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.coverUrl`.
 
 ## PS Vita
 
