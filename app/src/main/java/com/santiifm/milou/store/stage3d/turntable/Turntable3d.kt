@@ -117,9 +117,9 @@ class Turntable3d private constructor(
         s.obj.orient(inspect ?: Orient.IDENTITY, now, instant = instant && inspect != null)
     }
 
-    override fun platter(scale: Float) {
+    override fun platter(shown: Boolean) {
         if (released) return
-        set.scalePlatter(scale)
+        set.showPlatter(shown)
         screen.invalidate()
         screen.requestFrame()
     }
