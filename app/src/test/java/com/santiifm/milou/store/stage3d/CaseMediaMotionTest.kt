@@ -33,6 +33,32 @@ class CaseMediaMotionTest {
     }
 
     @Test
+    fun `on the page the disc comes out as far as any turn needs as the case opens, so a turn only turns it`() {
+        // As GameObject3d builds a PS2 case's disc (built twice as large, as the page's objects are).
+        val mz = 2f
+        val r = rig(KitFormats.PS2, mz = mz)
+        val px = r.px * mz
+        val lift = MediumLift(KitFormats.PS2.discMm * px / 2, KitFormats.PS2.discMm * px / 2, 1.2f * px, round = true)
+        r.turnLift = lift.most
+        val seat = r.medRest()[2]
+        // GameObject3d's rise for a turn: what the turn needs beyond the room the medium has over its seat.
+        fun rise(p: RigPose, o: Orient) = maxOf(0f, lift.of(o) * p.msc - (p.mz - seat))
+        val turns = listOf(Orient.IDENTITY.turned(10f, 0f), Orient.IDENTITY.turned(45f, 0f), Orient.IDENTITY.turned(90f, 0f),
+            Orient.IDENTITY.turned(30f, 60f), Orient.IDENTITY.turned(0f, 180f))
+
+        r.set(ObjLook(ObjState.OPEN, turnable = true), t0)
+        val open = pose(r, t0 + 2000 * ms)
+        for (o in turns) assertEquals("$o", 0f, rise(open, o), 1e-3f)
+
+        // Elsewhere (a download opening a case on the shelf) it lies where it did, and a turn would lift it.
+        val shelf = rig(KitFormats.PS2, mz = mz).also { it.turnLift = lift.most }
+        shelf.set(ObjLook(ObjState.OPEN), t0)
+        val lying = pose(shelf, t0 + 2000 * ms)
+        assertTrue(lying.mz < open.mz)
+        assertTrue(rise(lying, Orient.IDENTITY.turned(90f, 0f)) > 0f)
+    }
+
+    @Test
     fun `a close hides the medium once it is back and the inside once the close has ended`() {
         val r = rig(KitFormats.PS2)
         r.set(ObjLook(ObjState.OPEN), t0)

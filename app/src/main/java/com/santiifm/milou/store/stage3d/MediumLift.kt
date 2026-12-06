@@ -15,6 +15,10 @@ import kotlin.math.sqrt
  */
 data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, val round: Boolean) {
 
+    /** The rise that clears every turn: what [of] gives from [RAMP] radians on, in the medium's own units. */
+    val most: Float
+        get() = (sqrt(halfW * halfW + (if (round) 0f else halfH * halfH) + thickness * thickness / 4f) - thickness / 2f) * (1f + MARGIN)
+
     /** The rise in the medium's own units (its parent scales it like the medium). */
     fun of(o: Orient): Float {
         if (o.identity) return 0f

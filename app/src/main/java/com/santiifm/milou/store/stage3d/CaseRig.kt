@@ -14,7 +14,9 @@ enum class ObjState { SHELF, SPINE, FOCUS, SPINE_FOCUS, OPEN }
  * downloading); [dim] (shelves out of focus); [zoom] (a page shows a small medium larger once it is out; 0 = off);
  * [inspect] (with [ObjState.OPEN]: the bottom screen's inspection, the medium out in front of the case, large and
  * facing the viewer, for a finger to turn every way; a cartridge comes forward itself); [shift] dp along its track
- * (CSS x: the Library's rack makes room for the game pulled out of it), its contact shadow going with it.
+ * (CSS x: the Library's rack makes room for the game pulled out of it), its contact shadow going with it;
+ * [turnable] (with [ObjState.OPEN]: the page, where the stick and a finger turn the medium): the medium comes out of
+ * its seat as far as any turn needs ([CaseRig.turnLift]) as the case opens, so a turn only turns it.
  */
 data class ObjLook(
     val state: ObjState = ObjState.SHELF,
@@ -27,6 +29,7 @@ data class ObjLook(
     val zoom: Float = 0f,
     val inspect: Boolean = false,
     val shift: Float = 0f,
+    val turnable: Boolean = false,
 )
 
 /**
@@ -70,6 +73,12 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
     var look = ObjLook()
         private set
+
+    /**
+     * How far the medium must be out of its seat for any turn to keep clear of the case, in its own units (it is built
+     * [mz] times larger: times its scale, dp): [MediumLift.most]. 0 for a medium that has none.
+     */
+    var turnLift = 0f
 
     /** Reduced motion (`ANIMATOR_DURATION_SCALE` 0, or a test's screenshot mode): every change is instant, no spin. */
     var reduced = false
@@ -281,6 +290,10 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         } else if (!cart && s.state == ObjState.OPEN && s.zoom > 0f) {
             val k = when (format.medium) { MediumKind.CARD -> 2f; MediumKind.UMD -> 1.3f; else -> 1f }
             sc = k * s.zoom / mz
+        }
+        if (!cart && s.turnable && s.state == ObjState.OPEN && !s.inspect && turnLift > 0f) {
+            // The page's medium: out of its seat as far as any turn needs, as the case opens; a turn only turns it.
+            m[2] = max(m[2], medRest()[2] + turnLift * sc)
         }
         // The lifted medium's shadow on the tray floor: away from the light, softer and fainter the higher it is.
         val msh = if (cart || format.medium == MediumKind.NONE) floatArrayOf(0f, 0f, 1f, 0f) else {
