@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.ui.top
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,27 +34,22 @@ import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneObject
 import com.santiifm.milou.store.stage.SizeMode
 import com.santiifm.milou.store.state.MediaInput
-import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.TapTarget
-import com.santiifm.milou.store.ui.parts.ActionPill
-import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
-import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
-import com.santiifm.milou.store.ui.parts.RemoveButton
 import com.santiifm.milou.store.ui.theme.Retro
-import com.santiifm.milou.store.ui.theme.RetroIcons
 
 /** The page column's left edge and top (the mockup's game page), its width, and its bottom (the media strip's). */
 private const val COL_X = 410f
 private const val COL_TOP = 62f
 private const val COL_W = SceneLayout.W - COL_X - SceneLayout.PX
 private const val COL_BOTTOM = 432f
-private const val MAX_DESCRIPTION_LINES = 6
+private const val MAX_DESCRIPTION_LINES = 12
 
 /**
  * A game's page over the dimmed world: the game standing on the left, the text column on the right. Taps outside the
- * column go back.
+ * column go back. Get, Remove and the achievements are the bottom screen's (the owner's change: they said the same
+ * thing twice), so the description and the media strip have the column's room.
  */
 @Composable
 fun GamePageView(
@@ -80,15 +76,18 @@ fun GamePageView(
             }
             Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
         }
-        // Where B goes back to (the mockup's "B Store").
+        // Where B goes back to (the mockup's "B Store"): a solid pill, so it stands out from the game's screenshot
+        // behind it.
         Row(
-            Modifier.offset(36.dp, 50.dp).height(24.dp).testTag("page:back")
-                .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) },
+            Modifier.offset(36.dp, 46.dp).height(30.dp).testTag("page:back")
+                .clip(RoundedCornerShape(15.dp)).background(Retro.s3).border(1.dp, Retro.line, RoundedCornerShape(15.dp))
+                .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) }
+                .padding(start = 5.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            KeyGlyph("B")
-            Text(m.back, color = Retro.text2, fontSize = 13.sp, maxLines = 1)
+            KeyGlyph("B", color = Retro.accent)
+            Text(m.back, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
 
         Column(
@@ -107,31 +106,8 @@ fun GamePageView(
                 Spacer(Modifier.height(6.dp))
                 Text(it, style = Retro.small, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (m.achievements) {
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    Modifier.clip(RoundedCornerShape(13.dp)).background(Retro.s2).padding(horizontal = 10.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Icon(RetroIcons.trophy, Retro.accent, 14.dp)
-                    Text("Achievements", color = Retro.text2, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-            Spacer(Modifier.height(16.dp))
-            // [✓ Installed] [Remove]: Remove is one press right, never where the cursor starts (#24). Neither has the
-            // ring while the cursor is on the media strip.
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    Modifier.testTag("page:action")
-                        .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Get(m.item.id)) },
-                ) { ActionPill(m.action, ActionSize.PAGE, focused = m.actionFocused && !m.onRemove, glyph = m.actionFocused && !m.onRemove) }
-                if (m.removable) {
-                    RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
-                }
-            }
-            // The description takes the room left above the strip, in whole lines, 6 at most.
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
+            // The description takes the room left above the strip, in whole lines.
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 12.dp)) {
                 m.description?.let {
                     val line = with(LocalDensity.current) { Retro.body.lineHeight.toDp() }
                     val lines = (maxHeight / line).toInt().coerceIn(0, MAX_DESCRIPTION_LINES)

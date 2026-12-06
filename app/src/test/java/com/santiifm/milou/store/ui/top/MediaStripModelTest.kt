@@ -87,8 +87,8 @@ class MediaStripModelTest {
             MediaItem.Shot("$IMAGES/t.png", title = true)
         assertEquals(expected, m.tiles.map { it.item })
         assertEquals("YouTube's thumbnail", "https://i.ytimg.com/vi/$VIDEO/mqdefault.jpg", m.tiles[0].item.image)
-        assertEquals("the video's tile is 128 x 72", 128f, m.tiles[0].width)
-        assertEquals("the PSP's screen shape", 127f, m.tiles[1].width)
+        assertEquals("the video's tile is 185 x 104", 185f, m.tiles[0].width)
+        assertEquals("the PSP's screen shape", 184f, m.tiles[1].width)
         assertFalse("the PSP isn't pixel art", m.tiles.any { it.pixel })
         assertEquals("on Get", -1, m.focused)
         assertTrue("LaunchBox has enough: libretro isn't asked", libretroAsked.isEmpty())
@@ -167,7 +167,7 @@ class MediaStripModelTest {
     fun `pixel consoles' shots scale without smoothing, at their screen's shape`() = runBlocking {
         index(SNES, row("chrono trigger", video = VIDEO, shots = listOf("a.png", "b.png")))
         val m = strip(SNES, "Chrono Trigger")!!
-        assertEquals("a TV's 4:3 until the shot has loaded", 96f, m.tiles[1].width)
+        assertEquals("a TV's 4:3 until the shot has loaded", 139f, m.tiles[1].width)
         assertTrue(m.tiles[1].pixel)
         assertFalse("YouTube's thumbnail is smoothed", m.tiles[0].pixel)
     }
@@ -175,8 +175,8 @@ class MediaStripModelTest {
     @Test
     fun `screenshot tiles take the console's screen shape`() {
         val widths = mapOf(
-            SNES to 96f, "nintendo_gameboy_advance" to 108f, PSP to 127f, "nintendo_nintendo_ds" to 48f,
-            "nintendo_nintendo_3ds" to 60f, "sony_playstation" to 96f, "someone_unknown" to 96f,
+            SNES to 139f, "nintendo_gameboy_advance" to 156f, PSP to 184f, "nintendo_nintendo_ds" to 69f,
+            "nintendo_nintendo_3ds" to 87f, "sony_playstation" to 139f, "someone_unknown" to 139f,
         )
         for ((console, w) in widths) assertEquals(console, w, MediaStripModel.shotWidth(console))
     }

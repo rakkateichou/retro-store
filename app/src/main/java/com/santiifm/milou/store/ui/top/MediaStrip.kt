@@ -44,21 +44,21 @@ import com.santiifm.milou.store.ui.theme.Retro
 import kotlin.math.roundToInt
 
 /**
- * A tile of the media strip: its item, its width in dp (72 dp tall) until the picture has loaded (then it takes the
+ * A tile of the media strip: its item, its width in dp (104 dp tall) until the picture has loaded (then it takes the
  * picture's [ScreenShape.shot]), and whether it scales without smoothing.
  */
 data class MediaTile(val item: MediaItem, val width: Float, val pixel: Boolean)
 
 /**
- * A game page's media strip (pure): the video tile (YouTube's thumbnail with a play glyph, 128 x 72 dp), the gameplay
+ * A game page's media strip (pure): the video tile (YouTube's thumbnail with a play glyph, 185 x 104 dp), the gameplay
  * shots and the title screen at the console's screen shape, pixel consoles' without smoothing; [focused] is the
  * cursor's tile, -1 while it is on Get. No label: the strip is there when the game has media, and not otherwise.
  */
 data class MediaStripModel(val tiles: List<MediaTile>, val focused: Int, val consoleId: String = "") {
     companion object {
-        const val H = 72f
+        const val H = 104f
         const val GAP = 8f
-        const val VIDEO_W = 128f
+        const val VIDEO_W = 185f
 
         /** The strip of [page], or null when the game has nothing to show. */
         fun of(state: StoreState, page: Page.GamePage): MediaStripModel? {

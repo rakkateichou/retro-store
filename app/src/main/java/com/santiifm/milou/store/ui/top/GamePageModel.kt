@@ -15,8 +15,9 @@ import com.santiifm.milou.store.state.StoreState
 
 /**
  * A game page's top screen, the owner's slim layout (pure): the console's name over the title and subtitle, the meta
- * line, the Achievements chip, the action, the description, and the media strip; "B <where>" over the game. Regions, languages and the
- * versions are the bottom screen's (its install panel); they have no place here.
+ * line, the description, and the media strip; "B <where>" over the game. Regions, languages, the versions, the
+ * achievements and the action (Get, Remove) are the bottom screen's (its install panel): the cursor's place on the
+ * action ([actionFocused], [onRemove]) shows there.
  */
 data class GamePageModel(
     val item: StoreItem,
@@ -26,7 +27,6 @@ data class GamePageModel(
     val subtitle: String?,
     /** "Genre · Year · Developer / Publisher": what is known; null when nothing is. */
     val meta: String?,
-    val achievements: Boolean,
     /** Get with the selected version's size, Installed, the download's progress or place in line. */
     val action: ActionState,
     /** Remove right of the action: the library has some of the game (#24). */
@@ -59,7 +59,6 @@ data class GamePageModel(
                 title = item.parts.title,
                 subtitle = item.parts.subtitle,
                 meta = metaLine(data.metaOf(item.gameKey)),
-                achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, version),
                 removable = removable,
                 onRemove = page.onRemove && removable && !page.media.onStrip && page.dlc < 0,

@@ -27,6 +27,7 @@ import com.santiifm.milou.store.state.RemoveInput
 import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.StoreFixtures
 import com.santiifm.milou.store.state.StoreInput
+import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
@@ -39,7 +40,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The top screen's side of removing (#24): Remove right of Installed on the page, and the confirmation over it all. */
+/**
+ * The top screen's side of removing (#24): the pad's Right then A on the page (Remove is drawn on the bottom screen),
+ * and the confirmation over it all.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w833dp-h468dp-land")
 class RemoveOverlayTest {
@@ -82,14 +86,12 @@ class RemoveOverlayTest {
     }
 
     @Test
-    fun `the page has Remove right of Installed, and the cursor gets there with Right`() {
+    fun `Right takes the cursor to Remove and A asks, with neither button on the top screen`() {
         show(page())
-        rule.onNodeWithText("Installed").assertIsDisplayed()
-        val action = rule.onNodeWithTag("page:action").fetchSemanticsNode().boundsInRoot
-        val remove = rule.onNodeWithTag("page:remove").fetchSemanticsNode().boundsInRoot
-        assertTrue("right of the action: $remove, $action", remove.left >= action.right)
-        assertTrue(remove.right <= rule.onRoot().fetchSemanticsNode().boundsInRoot.right)
+        rule.onAllNodesWithTag("page:action").assertCountEquals(0)
+        rule.onAllNodesWithTag("page:remove").assertCountEquals(0)
         press(Button.RIGHT)
+        assertTrue((state.top as Page.GamePage).onRemove)
         press(Button.A)
         assertEquals(listOf<Effect>(RemoveEffect.Plan(scope)), effects.filterIsInstance<RemoveEffect>())
         rule.onNodeWithTag("remove:overlay").assertIsDisplayed()
@@ -98,8 +100,8 @@ class RemoveOverlayTest {
     @Test
     fun `the confirmation starts on Keep, goes right to Remove, and its taps keep or remove the plan shown`() {
         show(page())
-        rule.onNodeWithTag("page:remove").performClick()
-        rule.waitForIdle()
+        press(Button.RIGHT)
+        press(Button.A)
         val plan = RemoveFixtures.plan(scope, kept = listOf("psp/Dante's Inferno (USA).sav"))
         state = StoreReducer.reduce(state, RemoveInput.Planned(scope, plan, RemoveFixtures.summary(plan, cocoon = true))).state
         rule.waitForIdle()

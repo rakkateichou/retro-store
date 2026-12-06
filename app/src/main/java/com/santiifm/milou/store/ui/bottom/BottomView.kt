@@ -147,6 +147,10 @@ data class InstallPanelModel(
      * Get button) doesn't come up across the whole screen and then shrink as they come.
      */
     val similarPending: Boolean = false,
+    /** The pad's cursor is on the action (the page's, [GamePageModel.actionFocused]): A gets it. */
+    val actionFocused: Boolean = false,
+    /** The pad's cursor is on Remove, right of the action. */
+    val onRemove: Boolean = false,
 ) {
     /** Whether the left half is the similar games' (some, or still being found). */
     val besideSimilar: Boolean get() = similar.isNotEmpty() || similarPending
@@ -192,7 +196,10 @@ data class InstallPanelModel(
                 dlc = DlcListModel.of(state, page, DlcListModel.BOTTOM_ROWS),
                 similar = item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) },
                 similarPending = item.gameKey?.let { it !in data.similar } ?: false,
-            )
+            ).let { panel ->
+                val top = GamePageModel.of(state, page)
+                panel.copy(actionFocused = top.actionFocused && !top.onRemove, onRemove = top.onRemove)
+            }
         }
     }
 }
