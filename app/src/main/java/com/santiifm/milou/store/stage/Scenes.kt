@@ -66,12 +66,12 @@ object Scenes {
 
     /**
      * A Store tab shelf's count: a console's games (the shelf shows the first few), everything in the library, the
-     * featured games; none for the achievements shelf, whose total isn't known.
+     * featured games; none for the achievements, Discover and genre shelves, which pick from more than they show.
      */
     private fun shelfCount(data: StoreData, s: ShelfRow): Int? = when (s.kind) {
         ShelfKind.CONSOLE -> s.consoleId?.let { data.console(it)?.gameCount }
         ShelfKind.LIBRARY -> data.libraryRows.sumOf { it.items.size }
-        ShelfKind.ACHIEVEMENTS -> null
+        ShelfKind.ACHIEVEMENTS, ShelfKind.DISCOVER, ShelfKind.GENRE -> null
         ShelfKind.FEATURED -> s.items.size
     }
 

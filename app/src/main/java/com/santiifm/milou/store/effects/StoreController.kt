@@ -50,6 +50,8 @@ class StoreController(
     private val dispatch: (StoreInput) -> Unit,
     /** The game pages' media strips. */
     mediaSource: StoreMediaSource = StoreMediaSource.NONE,
+    /** What the Store tab's shelves pick ([com.santiifm.milou.store.catalog.Discovery]): new for every store opened. */
+    private val seed: Long = kotlin.random.Random.nextLong(),
 ) {
     private val media = MediaEffects(mediaSource, scope, state, dispatch)
     private val jobs = Any()
@@ -112,7 +114,7 @@ class StoreController(
 
     private suspend fun loadStore() = guard("store") {
         val featured = backend.featured()
-        val shelves = backend.shelves(featured.map { it.key })
+        val shelves = backend.shelves(featured.map { it.key }, seed)
         val consoles = backend.consoles()
         val libraryGames = backend.library()
         val libraryFiles = backend.libraryFiles()

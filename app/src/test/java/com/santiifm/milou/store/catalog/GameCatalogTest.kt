@@ -14,6 +14,8 @@ import com.santiifm.milou.store.catalog.CatalogFixtures.PSP
 import com.santiifm.milou.store.catalog.CatalogFixtures.PSX
 import com.santiifm.milou.store.catalog.CatalogFixtures.RA
 import com.santiifm.milou.store.catalog.CatalogFixtures.entity
+import com.santiifm.milou.store.meta.GameMetaEntity
+import com.santiifm.milou.store.meta.GameMetaImportEntity
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.ShelfKind
@@ -211,6 +213,40 @@ class GameCatalogTest {
     }
 
     @Test
+    fun `a seed picks the shelves from the media index - the console's best known games, Discover and genres`() = runBlocking {
+        db.downloadableFileDao().insertAll(listOf(entity(GB, "Super Alleyway (Japan).zip", 20_000)))
+        StoreGamesBuilder(db.storeGamesDao()).rebuildStale()
+        library(GB, "/ROMs/gb/Wario Land (USA).zip", "wario land (usa)", 300_000)
+        assertTrue("no media index yet: no Discover", catalog.shelves(perShelf = 4).none { it.kind == ShelfKind.DISCOVER })
+
+        meta(PSX, rated("final fantasy vii", 1, 500, "Role-Playing"), rated("final fantasy viii", 2, 400, "Role-Playing"),
+            rated("ape escape", 3, 300, "Platform"), rated("arc the lad", 4, 200, "Role-Playing"))
+        meta(GB, rated("wario land", 5, 100, "Platform"), rated("alleyway", 6, 50, "Puzzle"),
+            rated("super alleyway", 6, 50, "Puzzle"), rated("adventure island", 7, 10, "Platform"))
+
+        fun titles(s: List<com.santiifm.milou.store.model.Shelf>, kind: ShelfKind, title: String? = null) =
+            s.single { it.kind == kind && (title == null || it.title == title) }.games.map { it.displayTitle }
+        val shelves = catalog.shelves(perShelf = 4, seed = 7)
+        assertEquals("first, without featured games", ShelfKind.DISCOVER, shelves[0].kind)
+        val psx = titles(shelves, ShelfKind.CONSOLE, "PlayStation")
+        assertEquals("its rated games first, the Japanese-only one after", setOf("Ape Escape", "Final Fantasy VII", "Final Fantasy VIII"), psx.take(3).toSet())
+        assertEquals("Arc the Lad", psx.last())
+        assertEquals(
+            "rated at least ${GameCatalog.DISCOVER_MIN} times, not in the library, one name per game, USA and World only",
+            setOf("Final Fantasy VII", "Final Fantasy VIII", "Ape Escape", "Alleyway"),
+            titles(shelves, ShelfKind.DISCOVER).toSet(),
+        )
+        assertEquals("the same seed, the same shelves", shelves, catalog.shelves(perShelf = 4, seed = 7))
+
+        val seeds = (0L until 40L).map { catalog.shelves(perShelf = 4, seed = it) }
+        assertTrue("other seeds, other orders", seeds.map { titles(it, ShelfKind.CONSOLE, "PlayStation") }.distinct().size > 1)
+        val rpg = seeds.mapNotNull { s -> s.singleOrNull { it.kind == ShelfKind.GENRE && it.title == "Role-playing" } }
+        assertTrue("some seed shows role-playing games", rpg.isNotEmpty())
+        rpg.forEach { assertEquals(setOf("Final Fantasy VII", "Final Fantasy VIII"), it.games.map { g -> g.displayTitle }.toSet()) }
+        seeds.flatten().filter { it.kind == ShelfKind.GENRE }.forEach { assertTrue(it.title, it.games.size >= 2) }
+    }
+
+    @Test
     fun `the library's files that aren't catalog games, one per file or folder in the console's folder, emulator data left out`() = runBlocking {
         // Apotris as the owner has it: a folder with the ROM, its build tools and sounds.
         library(GBA, "/ROMs/gba/Apotris-v4.1.0GBA", "apotris-v4.1.0gba", 0)
@@ -312,6 +348,16 @@ class GameCatalogTest {
 
     private suspend fun library(consoleId: String, path: String, nameKey: String, size: Long) =
         db.libraryDao().insertEntries(listOf(LibraryEntryEntity(consoleId, nameKey, path, size, 0L)))
+
+    private fun rated(titleKey: String, lbId: Long, ratings: Int, genre: String) = GameMetaEntity(
+        consoleId = "", titleKey = titleKey, lbId = lbId, genres = "|$genre|", year = null, developer = null, publisher = null,
+        players = 1, overview = null, videoId = null, shots = "", titleShot = null, box = null, ratings = ratings,
+    )
+
+    private suspend fun meta(consoleId: String, vararg rows: GameMetaEntity) = db.gameMetaDao().replaceConsole(
+        consoleId, rows.map { it.copy(consoleId = consoleId) },
+        GameMetaImportEntity(consoleId, consoleId, "sha", 1, "https://images.launchbox-app.com/", rows.size, 1),
+    )
 
     private fun console(id: String, name: String) = ConsoleEntity(id, name, id.substringBefore('_'), "[]")
 

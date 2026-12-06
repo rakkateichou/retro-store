@@ -59,7 +59,7 @@ data class StoreConsole(
     val installsTo: String? = null,
 )
 
-enum class ShelfKind { FEATURED, CONSOLE, ACHIEVEMENTS, LIBRARY }
+enum class ShelfKind { FEATURED, DISCOVER, CONSOLE, GENRE, ACHIEVEMENTS, LIBRARY }
 
 /** A row of the Store tab. */
 data class Shelf(

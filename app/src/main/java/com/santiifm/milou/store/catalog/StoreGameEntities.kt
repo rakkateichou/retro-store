@@ -159,3 +159,18 @@ data class LibraryEntryMatch(
     val size: Long,
     val matched: Boolean,
 )
+
+/**
+ * A store game the media index matched, for the discovery shelves ([Discovery]): [lbId] is its LaunchBox game, which
+ * a console's regional names share ("Magical Tetris Challenge", "Defi au Tetris Magique").
+ */
+data class RatedPick(
+    val consoleId: String,
+    val titleKey: String,
+    val lbId: Long,
+    val regionRank: Int,
+    val regionGroup: Int,
+)
+
+/** What the discovery shelves were picked from: each console's build and media index import. */
+data class MetaStamp(val consoleId: String, val builtAt: Long, val importedAt: Long?)

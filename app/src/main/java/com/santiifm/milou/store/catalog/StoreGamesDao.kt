@@ -75,6 +75,28 @@ interface StoreGamesDao {
     @Query(CONSOLE_SHELVES)
     suspend fun consoleShelves(limit: Int): List<StoreGameRow>
 
+    /**
+     * Each console's [pool] games LaunchBox users rated most (at least [min] ratings), most first ([RATED_POOLS]): what
+     * a console's shelf picks from.
+     */
+    @Query(RATED_POOLS)
+    suspend fun ratedPools(min: Int, pool: Int): List<RatedPick>
+
+    /**
+     * [limit] games rated at least [min] times, in an order a seed gives ([DISCOVER]): the lbId times [mul] plus [add],
+     * modulo a prime. A new seed, other games; the same seed, the same games.
+     */
+    @Query(DISCOVER)
+    suspend fun discover(min: Int, mul: Long, add: Long, limit: Int): List<RatedPick>
+
+    /** The [pool] games of a genre ([genre]: a LIKE pattern on "|Action|Racing|", escaped with '!') rated most. */
+    @Query(GENRE_POOL)
+    suspend fun genrePool(genre: String, pool: Int): List<RatedPick>
+
+    /** When each console was built and its media index imported: the discovery shelves are picked again after either. */
+    @Query(META_STAMPS)
+    suspend fun metaStamps(): List<MetaStamp>
+
     /** Every console's achievements shelf, up to [limit] games each: by console, then in shelf order. */
     @Query(ACHIEVEMENT_SHELVES)
     suspend fun achievementShelves(limit: Int): List<GameKey>
@@ -158,6 +180,25 @@ interface StoreGamesDao {
         const val ACHIEVEMENT_SHELVES = "SELECT g.consoleId, g.titleKey FROM store_builds b CROSS JOIN store_games g ON g.rowid IN " +
             "(SELECT s.rowid FROM store_games s WHERE s.consoleId = b.consoleId AND s.hasAchievements = 1 " +
             "ORDER BY s.regionGroup, s.titleKey LIMIT :limit) ORDER BY g.consoleId, $SHELF_ORDER"
+
+        /** A rated game's columns: the game's own are read for the few rows picked only, after the LIMIT. */
+        private const val PICKED = "SELECT m.consoleId, m.titleKey, m.lbId, g.regionRank, g.regionGroup FROM "
+        private const val JOIN_GAMES = " m JOIN store_games g ON g.consoleId = m.consoleId AND g.titleKey = m.titleKey"
+
+        /** For each console, its rated games most rated first, read from its rows of the media index. */
+        const val RATED_POOLS = PICKED + "(SELECT m.* FROM store_builds b CROSS JOIN game_meta m ON m.rowid IN " +
+            "(SELECT s.rowid FROM game_meta s WHERE s.consoleId = b.consoleId AND s.ratings >= :min " +
+            "ORDER BY s.ratings DESC, s.titleKey LIMIT :pool))" + JOIN_GAMES + " ORDER BY m.consoleId, m.ratings DESC, m.titleKey"
+
+        const val DISCOVER = PICKED + "(SELECT * FROM game_meta WHERE ratings >= :min " +
+            "ORDER BY (lbId * :mul + :add) % 2147483647, consoleId, titleKey LIMIT :limit)" + JOIN_GAMES +
+            " ORDER BY (m.lbId * :mul + :add) % 2147483647, m.consoleId, m.titleKey"
+
+        const val GENRE_POOL = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
+            "ORDER BY ratings DESC, consoleId, titleKey LIMIT :pool)" + JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
+
+        const val META_STAMPS = "SELECT b.consoleId, b.builtAt, i.importedAt FROM store_builds b " +
+            "LEFT JOIN game_meta_imports i ON i.consoleId = b.consoleId ORDER BY b.consoleId"
 
         const val CONSOLES_WITH_GAMES = "SELECT c.id, c.name, b.gameCount FROM store_builds b " +
             "JOIN consoles c ON c.id = b.consoleId WHERE b.gameCount > 0 ORDER BY c.name"
