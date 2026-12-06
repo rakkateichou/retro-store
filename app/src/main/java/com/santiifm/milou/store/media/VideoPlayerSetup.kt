@@ -3,6 +3,7 @@ package com.santiifm.milou.store.media
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import androidx.lifecycle.Lifecycle
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
 
@@ -49,4 +50,10 @@ object VideoPlayerSetup {
     fun isGone(error: PlayerConstants.PlayerError): Boolean =
         error == PlayerConstants.PlayerError.VIDEO_NOT_FOUND ||
             error == PlayerConstants.PlayerError.VIDEO_NOT_PLAYABLE_IN_EMBEDDED_PLAYER
+
+    /**
+     * No background playback (YouTube's terms): the player plays only while the store is started. One that gets ready
+     * after the store stopped (Home, or the screen off, during the player's load) is cued instead, paused.
+     */
+    fun mayPlay(state: Lifecycle.State): Boolean = state.isAtLeast(Lifecycle.State.STARTED)
 }

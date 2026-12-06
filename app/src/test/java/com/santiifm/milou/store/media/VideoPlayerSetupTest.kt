@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
+import androidx.lifecycle.Lifecycle
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants.PlayerError
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -20,6 +21,19 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class VideoPlayerSetupTest {
     private val context: Context = RuntimeEnvironment.getApplication()
+
+    @Test
+    fun `a video plays only while the store is started, never from a player that got ready after it stopped`() {
+        assertTrue(VideoPlayerSetup.mayPlay(Lifecycle.State.STARTED))
+        assertTrue(VideoPlayerSetup.mayPlay(Lifecycle.State.RESUMED))
+        assertFalse(VideoPlayerSetup.mayPlay(Lifecycle.State.CREATED))
+        assertFalse(VideoPlayerSetup.mayPlay(Lifecycle.State.DESTROYED))
+        // The viewer asks it wherever the player would start: when it is ready, and when the store unpauses it.
+        val viewer = java.io.File("src/main/java/com/santiifm/milou/store/ui/top/MediaViewer.kt").readText()
+        assertTrue(Regex("""if \(VideoPlayerSetup\.mayPlay\(lifecycle\.currentState\)\) youTubePlayer\.loadVideo\(""").containsMatchIn(viewer))
+        assertTrue(Regex("""else if \(VideoPlayerSetup\.mayPlay\(lifecycle\.currentState\)\) it\.play\(\)""").containsMatchIn(viewer))
+        assertEquals("loadVideo and play only there", 2, Regex("""\bloadVideo\(|\.play\(\)""").findAll(viewer).count())
+    }
 
     @Test
     fun `the player loads from the release's own origin, with YouTube's controls and nothing autoplaying`() {

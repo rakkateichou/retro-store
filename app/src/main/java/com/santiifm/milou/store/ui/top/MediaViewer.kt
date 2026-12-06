@@ -135,7 +135,12 @@ private fun VideoPlayerHost(videoId: String, playback: VideoPlayback, onMedia: (
 
             override fun onReady(youTubePlayer: YouTubePlayer) {
                 holder.player = youTubePlayer
-                youTubePlayer.loadVideo(videoId, start)
+                // Ready after the store stopped: cued, not played, and the store hears it paused (the music too).
+                if (VideoPlayerSetup.mayPlay(lifecycle.currentState)) youTubePlayer.loadVideo(videoId, start)
+                else {
+                    youTubePlayer.cueVideo(videoId, start)
+                    send(PlayerEvent.Paused)
+                }
             }
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
@@ -177,7 +182,9 @@ private fun VideoPlayerHost(videoId: String, playback: VideoPlayback, onMedia: (
         modifier = Modifier.fillMaxSize().testTag("viewer:video"),
     )
     val player = holder.player
-    LaunchedEffect(player, playback.paused) { player?.let { if (playback.paused) it.pause() else it.play() } }
+    LaunchedEffect(player, playback.paused) {
+        player?.let { if (playback.paused) it.pause() else if (VideoPlayerSetup.mayPlay(lifecycle.currentState)) it.play() }
+    }
     LaunchedEffect(player, playback.muted) { player?.let { if (playback.muted) it.mute() else it.unMute() } }
     LaunchedEffect(player, playback.seek) { playback.seek?.let { player?.seekTo(it.to) } }
     // Never ready: no network, or a WebView that can't run the player. On to the next item.
