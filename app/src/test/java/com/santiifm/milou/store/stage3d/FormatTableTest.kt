@@ -67,7 +67,7 @@ class FormatTableTest {
 
     @Test
     fun `an unknown console gets the generic case`() {
-        assertEquals(KitFormats.GENERIC, KitFormats.of("PCE"))
+        assertEquals(KitFormats.GENERIC, KitFormats.of("JAG"))
         assertEquals(KitFormats.GENERIC, KitFormats.of(null))
         // The SNES was one until the cartridges came.
         assertEquals(ObjectKind.CART, KitFormats.of("SNES").kind)
@@ -184,8 +184,8 @@ class FormatTableTest {
 
     @Test
     fun `every format once`() {
-        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "X"), KitFormats.CASES.map { it.key })
-        assertEquals(listOf("SNES", "NES", "N64", "MD", "GBA", "GB", "GBC", "SMS"), KitFormats.CARTS.map { it.key })
+        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "WII", "SAT", "PCE", "X"), KitFormats.CASES.map { it.key })
+        assertEquals(listOf("SNES", "NES", "N64", "MD", "GBA", "GB", "GBC", "SMS", "GG"), KitFormats.CARTS.map { it.key })
         assertEquals(KitFormats.CASES + KitFormats.CARTS, KitFormats.ALL)
         assertTrue(KitFormats.CASES.none { it.kind == ObjectKind.CART || it.cart != null })
         assertTrue(KitFormats.CARTS.all { it.kind == ObjectKind.CART && it.cart != null })
@@ -212,5 +212,30 @@ class FormatTableTest {
         assertEquals(32f, u[5].x, 1e-4f); assertEquals(0f, u[5].y, 1e-4f) // the top of the half circle
         assertEquals(listOf(64f to 62f, 61f to 65f, 3f to 65f), u.takeLast(3).map { it.x to it.y })
         assertEquals(64f, KitShapes.UMD_W, 0f); assertEquals(65f, KitShapes.UMD_H, 0f); assertEquals(4.2f, KitShapes.UMD_T, 0f)
+    }
+
+    @Test
+    fun `the platforms added later, a white Wii keep case, a tall Saturn long box, a HuCard case, a Game Gear cartridge`() {
+        val wii = KitFormats.WII
+        assertEquals(ObjectKind.KEEP, wii.kind); assertEquals(MediumKind.DISC, wii.medium); assertEquals(120f, wii.discMm, 0f)
+        assertTrue("white plastic, lit inside", wii.light)
+        // Shaped as their USA box scans: the Wii's 0.71, the Saturn long box's 0.59.
+        assertEquals(0.71f, wii.w / wii.h, 0.01f)
+        val sat = KitFormats.SAT
+        assertEquals(ObjectKind.JEWEL, sat.kind); assertEquals(MediumKind.DISC, sat.medium)
+        assertEquals(0.59f, sat.w / sat.h, 0.01f)
+        val pce = KitFormats.PCE
+        assertEquals(ObjectKind.JEWEL, pce.kind); assertEquals(MediumKind.CARD, pce.medium); assertEquals(CardKind.HUCARD, pce.card)
+        assertEquals(53f, pce.mediumMm, 0f)
+        // The HuCard fits its tray with room to spare, centred right of the hinge.
+        val card = CardKind.HUCARD
+        assertTrue(card.w * 2 < pce.w && card.h + 6f < pce.h)
+        val l = card.label
+        assertTrue(l[0] + l[2] <= card.w && l[1] + l[3] <= card.h)
+        val gg = KitFormats.GG
+        assertEquals(ObjectKind.CART, gg.kind); assertEquals(CartKind.GG, gg.cart)
+        val gl = CartKind.GG.label
+        assertTrue(gl[0] + gl[2] <= gg.w && gl[1] + gl[3] <= gg.h)
+        assertTrue("wider than tall", gg.w > gg.h)
     }
 }

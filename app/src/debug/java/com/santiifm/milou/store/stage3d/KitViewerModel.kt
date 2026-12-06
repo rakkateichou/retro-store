@@ -28,9 +28,9 @@ data class KitItem(
 fun <T : Any> shotOf(item: KitItem, load: () -> Deferred<T?>): Deferred<T?> =
     if (item.snap) load() else CompletableDeferred(value = null)
 
-/** Which games the viewer shows: the cases (the mockup's PSP shelf, every case format) or the cartridges. */
+/** Which games the viewer shows: the cases (the mockup's PSP shelf, every case format), the cartridges, or the platforms added since. */
 enum class KitSet {
-    CASES, CARTS;
+    CASES, CARTS, MORE;
 
     val next: KitSet get() = entries[(ordinal + 1) % entries.size]
 }

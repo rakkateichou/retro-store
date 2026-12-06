@@ -16,7 +16,7 @@ data class Ridges(val x: Float, val y: Float, val w: Float, val h: Float, val ve
  * the back (both given as seen from the front; the back's print mirrors them, as d-kit.js `mirror()` does), and the
  * outline ([outline], clockwise on screen; [seg] segments per rounded corner).
  *
- * GB, GBC and SMS are not in the mockup: their sizes and faces are a first drawing from the cartridges' published
+ * GB, GBC, SMS and GG are not in the mockup: their sizes and faces are a first drawing from the cartridges' published
  * sizes (Game Boy 57 x 65.5 x 7.5 mm per Wikipedia's "Game Boy Game Pak"; Master System 108 x 69 x 16 mm per
  * ConsoleMods' table), unverified against a real cartridge, for the owner to look at in the kit viewer.
  */
@@ -47,7 +47,11 @@ enum class CartKind(
 
     /** The Master System cartridge: wide, the label on its upper part, horizontal grip ridges along the bottom. */
     SMS(floatArrayOf(7f, 6f, 94f, 42f), listOf(Ridges(7f, 53f, 94f, 12f, false)), 50f,
-        listOf(Ridges(10f, 6f, 88f, 14f, false)), floatArrayOf(26f, 26f, 56f, 26f));
+        listOf(Ridges(10f, 6f, 88f, 14f, false)), floatArrayOf(26f, 26f, 56f, 26f)),
+
+    /** The Game Gear cartridge: wide, rounded at the top, the label over its upper part, grip lines below it. */
+    GG(floatArrayOf(5f, 4.5f, 58f, 33f), listOf(Ridges(9f, 42f, 50f, 7f, false)), 40f,
+        listOf(Ridges(9f, 4f, 50f, 8f, false)), floatArrayOf(14f, 18f, 40f, 20f));
 
     /** The outline (d-kit.js `SHAPES`), [seg] segments per rounded corner (7 at page and turntable sizes, else 3). */
     fun outline(seg: Int = 3): List<P2> = when (this) {
@@ -58,6 +62,7 @@ enum class CartKind(
         GBA -> pts(0f to 2.5f, 2.5f to 0f, 54.5f to 0f, 57f to 2.5f, 57f to 30f, 53.5f to 30f, 53.5f to 35f, 2.5f to 35f, 0f to 32.5f)
         GB -> pts(0f to 1.5f, 1.5f to 0f, 51f to 0f, 51f to 3f, 57f to 3f, 57f to 64f, 55.5f to 65.5f, 1.5f to 65.5f, 0f to 64f)
         SMS -> Outline.roundedRect(108f, 69f, 3f, 3f, 2f, 2f, seg)
+        GG -> Outline.roundedRect(68f, 53f, 5f, 5f, 1.5f, 1.5f, seg)
     }
 
     /**
