@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.top
 
+import android.view.View
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -116,6 +117,7 @@ private fun ViewerPicture(url: String, pixel: Boolean, onMedia: (MediaInput) -> 
 /** The YouTube player once it is ready; null before. */
 private class PlayerHolder {
     var player: YouTubePlayer? by mutableStateOf(null)
+    var view: View? = null
 }
 
 /**
@@ -132,6 +134,7 @@ private fun VideoPlayerHost(videoId: String, playback: VideoPlayback, onMedia: (
     val listener = remember {
         object : AbstractYouTubePlayerListener() {
             private var second = -1f
+            private var captionsOff = false
 
             override fun onReady(youTubePlayer: YouTubePlayer) {
                 holder.player = youTubePlayer
@@ -145,7 +148,12 @@ private fun VideoPlayerHost(videoId: String, playback: VideoPlayback, onMedia: (
 
             override fun onStateChange(youTubePlayer: YouTubePlayer, state: PlayerConstants.PlayerState) {
                 when (state) {
-                    PlayerConstants.PlayerState.PLAYING -> send(PlayerEvent.Playing)
+                    PlayerConstants.PlayerState.PLAYING -> {
+                        // Once per video: after that the CC button is the owner's.
+                        if (!captionsOff) holder.view?.let(VideoPlayerSetup::captionsOff)
+                        captionsOff = true
+                        send(PlayerEvent.Playing)
+                    }
                     PlayerConstants.PlayerState.PAUSED -> send(PlayerEvent.Paused)
                     PlayerConstants.PlayerState.ENDED -> send(PlayerEvent.Ended)
                     else -> Unit
@@ -174,6 +182,7 @@ private fun VideoPlayerHost(videoId: String, playback: VideoPlayback, onMedia: (
         factory = { context ->
             YouTubePlayerView(context).apply {
                 enableAutomaticInitialization = false
+                holder.view = this
                 VideoPlayerSetup.neverFocused(this)
                 initialize(listener, VideoPlayerSetup.options(context))
             }

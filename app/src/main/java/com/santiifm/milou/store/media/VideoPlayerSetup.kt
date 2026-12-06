@@ -3,6 +3,7 @@ package com.santiifm.milou.store.media
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.lifecycle.Lifecycle
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.PlayerConstants
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.options.IFramePlayerOptions
@@ -26,6 +27,7 @@ object VideoPlayerSetup {
         .controls(1)
         .rel(0)
         .ivLoadPolicy(3)
+        .ccLoadPolicy(0)
         .fullscreen(0)
         .privacyEnhancedMode(true)
         .origin(ORIGIN)
@@ -39,6 +41,20 @@ object VideoPlayerSetup {
         view.isFocusable = false
         view.isFocusableInTouchMode = false
         if (view is ViewGroup) view.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+    }
+
+    /**
+     * Captions off when a video starts. `cc_load_policy=0` only stops forcing them: YouTube still shows them when the
+     * video has default captions or when its language isn't the WebView's (the Thor's locale). Unloading the IFrame
+     * API's captions module (`player` is the library page's global) hides them; the CC button still turns them on.
+     */
+    const val CAPTIONS_OFF =
+        "if (window.player && player.unloadModule) { player.unloadModule('captions'); player.unloadModule('cc'); }"
+
+    /** Runs [CAPTIONS_OFF] in the player's WebView (the [view] or one inside it). */
+    fun captionsOff(view: View) {
+        if (view is WebView) view.evaluateJavascript(CAPTIONS_OFF, null)
+        else if (view is ViewGroup) for (i in 0 until view.childCount) captionsOff(view.getChildAt(i))
     }
 
     /**

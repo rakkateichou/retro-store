@@ -42,6 +42,7 @@ class VideoPlayerSetupTest {
         assertEquals(1, options.getInt("controls"))
         assertEquals(0, options.getInt("rel"))
         assertEquals(3, options.getInt("iv_load_policy"))
+        assertEquals(0, options.getInt("cc_load_policy"))
         assertEquals(0, options.getInt("fs"))
         assertEquals("the player starts a video only when the store loads one", 0, options.optInt("autoplay", 0))
     }
@@ -54,6 +55,26 @@ class VideoPlayerSetupTest {
         assertFalse(frame.isFocusableInTouchMode)
         assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, frame.descendantFocusability)
         assertFalse("a focus request reaches the WebView", frame.requestFocus())
+    }
+
+    @Test
+    fun `captions are turned off in the player's WebView once a video plays`() {
+        val ran = mutableListOf<String>()
+        val web = object : WebView(context) {
+            override fun evaluateJavascript(script: String, resultCallback: android.webkit.ValueCallback<String>?) {
+                ran += script
+            }
+        }
+        val frame = FrameLayout(context).apply { addView(FrameLayout(context).apply { addView(web) }) }
+
+        VideoPlayerSetup.captionsOff(frame)
+
+        assertEquals(listOf(VideoPlayerSetup.CAPTIONS_OFF), ran)
+        assertTrue("player.unloadModule('captions')" in VideoPlayerSetup.CAPTIONS_OFF)
+        // The viewer does it on a video's first PLAYING only, so the CC button still works after that.
+        val viewer = java.io.File("src/main/java/com/santiifm/milou/store/ui/top/MediaViewer.kt").readText()
+        assertTrue(Regex("""if \(!captionsOff\) holder\.view\?\.let\(VideoPlayerSetup::captionsOff\)""").containsMatchIn(viewer))
+        assertTrue(Regex("""holder\.view = this""").containsMatchIn(viewer))
     }
 
     @Test
