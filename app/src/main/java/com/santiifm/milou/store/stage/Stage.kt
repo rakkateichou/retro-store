@@ -22,6 +22,9 @@ interface Stage {
     /** Jump instead of gliding. */
     fun setReducedMotion(on: Boolean)
 
+    /** Milou r: [onPull] hears of a game pulled down with a finger (the 3D stage's; the flat one has none). */
+    fun pulls(onPull: (TapTarget) -> Unit) {}
+
     /** The renderer's resources go (the activity is finishing). */
     fun release()
 }

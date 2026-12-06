@@ -15,14 +15,11 @@ data class TurnState(val degrees: Float = 0f, val dragging: Boolean = false, val
 /**
  * The bottom screen's turntable (dir-d.js `syncTT`): the game under the cursor stands on it while no page is over the
  * tab, and on a console's page (a game's page has its install panel, Search its keyboard; Downloads has the strip).
- * Select turns it a quarter, a drag turns it as far as the finger goes ([StoreInput.Turn]), and a game that comes onto
- * it faces front. A tap on the game inspects it ([StoreInput.Inspect]); another tap, B or Select puts it back, facing
- * front.
+ * Milou r: the bottom screen shows the game's media there, not the turntable: a game pulled down on the top screen
+ * ([StoreInput.Pull]) or Select sends its medium down to be inspected; a tap on it, B or Select puts it back. A game
+ * that comes onto it faces front.
  */
 object Turntable {
-    /** Select: a quarter turn. */
-    const val SELECT_TURN = 90f
-
     /** The game on the turntable, null when there is none. */
     fun item(state: StoreState): StoreItem? = when (state.top) {
         null -> if (state.tab != Tab.DOWNLOADS) StoreReducer.current(state) else null
@@ -30,12 +27,19 @@ object Turntable {
         else -> null
     }
 
-    /** Select turns the game on the turntable a quarter; null when there is none (Select does nothing then). */
+    /**
+     * Select (Milou r): the game's medium comes down to the bottom screen to be inspected, or goes back; null when
+     * there is no game (Select does nothing then). The bottom screen shows the game's media, not a turntable, so
+     * there is nothing to turn a quarter.
+     */
     fun select(state: StoreState): StoreState? {
         item(state) ?: return null
-        if (state.turn.inspect) return state.copy(turn = TurnState())
-        return state.copy(turn = TurnState(state.turn.degrees + SELECT_TURN))
+        return state.copy(turn = TurnState(inspect = !state.turn.inspect))
     }
+
+    /** A game pulled down on the top screen ([StoreInput.Pull]), with the cursor on it now: it is inspected. */
+    fun pull(state: StoreState, id: String): StoreState =
+        if (item(state)?.id == id) state.copy(turn = TurnState(inspect = true)) else state
 
     /** B while the game on the turntable is inspected: it goes back, facing front; null when none is inspected. */
     fun back(state: StoreState): StoreState? =
@@ -51,5 +55,6 @@ object Turntable {
 
     /** [after] the input that followed [before]: another game on the turntable (or none) faces front. */
     fun follow(before: StoreState, after: StoreState): StoreState =
-        if (after.turn != TurnState() && item(before)?.id != item(after)?.id) after.copy(turn = TurnState()) else after
+        // A pull moves the cursor and inspects the game it moved to: that turn is the new game's.
+        if (after.turn != TurnState() && after.turn == before.turn && item(before)?.id != item(after)?.id) after.copy(turn = TurnState()) else after
 }

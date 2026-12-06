@@ -56,6 +56,7 @@ object StoreReducer {
             is MediaInput -> MediaReducer.reduce(state, input)
             is StoreInput.Turn -> Result(Turntable.turn(state, input))
             is StoreInput.Inspect -> Result(Turntable.inspect(state, input))
+            is StoreInput.Pull -> pull(state, input.target)
         }.let { it.copy(state = Turntable.follow(state, it.state)) }
             .let { it.copy(state = ShelfTracks.follow(state, it.state)) }
             .let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
@@ -394,6 +395,34 @@ object StoreReducer {
     }
 
     /** The cursor onto a Library or Downloads row's item; [opens]: and its page over it. */
+    /**
+     * Milou r: a game pulled down on the top screen ([StoreInput.Pull]): the cursor goes to it, as the pad would take
+     * it there (nothing opens), and its medium comes down to the bottom screen ([Turntable.pull]).
+     */
+    private fun pull(state: StoreState, t: TapTarget): Result {
+        if (state.remove != null) return Result(state)
+        val moved: Result = when (t) {
+            is TapTarget.ShelfItem -> {
+                if (state.top != null || state.tab != Tab.STORE) return Result(state)
+                val shelves = state.data.shelves
+                val r = shelves.indexOfFirst { it.key == t.shelfKey }
+                val i = if (r >= 0) shelves[r].items.indexOfFirst { it.id == t.id } else -1
+                if (i < 0) return Result(state)
+                Result(Focus.setCol(state.copy(store = state.store.copy(row = r, rowKey = shelves[r].key)), shelves[r], i))
+            }
+            is TapTarget.LibraryItem -> if (state.top != null) return Result(state) else tapRow(state, Tab.LIBRARY, t.rowKey, t.id, opens = false)
+            is TapTarget.ConsoleGame -> {
+                val page = state.top as? Page.ConsolePage ?: return Result(state)
+                val i = consoleGames(state, page.consoleId).indexOfFirst { it.id == t.id }
+                if (i < 0) return Result(state)
+                Result(replaceTop(state, page.copy(cursor = i, cursorId = t.id)), more(state, page.consoleId, i))
+            }
+            else -> return Result(state)
+        }
+        val id = current(moved.state)?.id ?: return moved
+        return moved.copy(state = Turntable.pull(moved.state, id))
+    }
+
     private fun tapRow(state: StoreState, tab: Tab, rowKey: String, id: String, opens: Boolean): Result {
         val rows = if (tab == Tab.LIBRARY) state.data.libraryRows else state.data.downloadRows
         val f = if (tab == Tab.LIBRARY) state.library else state.downloads

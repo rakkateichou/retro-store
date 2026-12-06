@@ -17,6 +17,9 @@ enum class ObjState { SHELF, SPINE, FOCUS, SPINE_FOCUS, OPEN }
  * (CSS x: the Library's rack makes room for the game pulled out of it), its contact shadow going with it;
  * [turnable] (with [ObjState.OPEN]: the page, where the stick and a finger turn the medium): the medium comes out of
  * its seat as far as any turn needs ([CaseRig.turnLift]) as the case opens, so a turn only turns it.
+ * [sent] (Milou r, with [ObjState.FOCUS]: the game is inspected on the bottom screen): a case opens where it stands
+ * and its medium comes out in front of it, as on the page; [KitObject3d] then drops the medium (a cartridge itself)
+ * off the bottom of the screen, toward the bottom screen.
  */
 data class ObjLook(
     val state: ObjState = ObjState.SHELF,
@@ -30,6 +33,7 @@ data class ObjLook(
     val inspect: Boolean = false,
     val shift: Float = 0f,
     val turnable: Boolean = false,
+    val sent: Boolean = false,
 )
 
 /**
@@ -128,10 +132,12 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     /** d-kit.js `set()` + `apply()`: the object takes [next] from [nowNanos] on ([instant]: no motion). */
     fun set(next: ObjLook, nowNanos: Long, instant: Boolean = false) {
         val prev = if (applied) look.state else null
+        val wasSent = applied && look.sent
         val wasShown = applied && isOut(nowNanos) && nowNanos >= shownFrom
         look = next
-        val open = next.state == ObjState.OPEN
-        val wasOpen = prev == ObjState.OPEN
+        // A sent case is open where it stands.
+        val open = next.state == ObjState.OPEN || (next.sent && !cart)
+        val wasOpen = prev == ObjState.OPEN || (wasSent && !cart)
         val t = targets()
         val moved = lastTargets?.contentEquals(t) != true
         lastTargets = t
@@ -193,9 +199,11 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     private fun spinWanted(): Boolean =
         !cart && !reduced && (look.spin ?: (look.progress != null && !look.queued))
 
-    private fun isOut(nowNanos: Long) = look.state == ObjState.OPEN || nowNanos < outUntil
+    private fun openNow() = look.state == ObjState.OPEN || (look.sent && !cart)
 
-    private fun interiorAt(nowNanos: Long) = look.state == ObjState.OPEN || nowNanos < interiorUntil
+    private fun isOut(nowNanos: Long) = openNow() || nowNanos < outUntil
+
+    private fun interiorAt(nowNanos: Long) = openNow() || nowNanos < interiorUntil
 
     private fun spinAngle(nowNanos: Long): Float =
         if (spinStart < 0) 0f else ((maxOf(nowNanos, spinStart) - spinStart) / SPIN_TURN_NANOS * 360f) % 360f
@@ -247,11 +255,14 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             ObjState.FOCUS -> {
                 ptz = min(h * 0.26f, 30f); pty = -min(h * 0.05f, 4f); prx = -4f
                 pry = 14f - s.aim.coerceIn(-1f, 1f) * 16f; sO = 0.6f; sS = 1.14f
+                if (s.sent && !cart) lidA = -150f
             }
             ObjState.OPEN -> if (s.inspect) {
                 // The case opens and steps back, low and out of the way; a cartridge comes forward, facing the viewer.
                 if (cart) { ptz = h * INSPECT_CART_Z; pty = -h * INSPECT_LIFT }
-                else { ptx = w * 0.42f; ptz = -max(h * INSPECT_BACK, w * 2f); pty = h * 0.3f; lidA = -150f }
+                // Milou r: the case stays on the top screen; only its medium comes down here, so the case is far out
+                // of sight below.
+                else { ptz = -max(h * INSPECT_BACK, w * 2f); pty = CASE_GONE; lidA = -150f }
                 // No shadow: the object moves off the platter (which keeps its size under the zoom), where it would hang
                 // in the air.
                 sO = 0f; sS = 1.4f
@@ -271,7 +282,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 // Out in front of the case, over the object's own centre where it stood (undo the pose's step back),
                 // lifted clear of the platter it stood on.
                 m = floatArrayOf(-ptx, -pty - h * INSPECT_LIFT, -ptz + h * INSPECT_FRONT, 0f, 0f)
-            } else if (s.state == ObjState.OPEN) {
+            } else if (s.state == ObjState.OPEN || s.sent) {
                 val dl = s.progress != null
                 m = when (format.medium) {
                     // A CD in a jewel case nearly fills its width: it rises rather than out to the side.
@@ -352,5 +363,8 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
         /** How far forward an inspected cartridge comes (x h). */
         const val INSPECT_CART_Z = 0.35f
+
+        /** How far below an inspected medium its case goes (dp): out of the bottom screen's sight. */
+        const val CASE_GONE = 4000f
     }
 }

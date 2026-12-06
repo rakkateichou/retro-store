@@ -20,6 +20,8 @@ data class SceneObject(
     val progress: Float? = null,
     /** The line under the title in its caption ("PSP · 2005", "Queued · #2 in line"). */
     val caption: String = "",
+    /** Milou r: it is inspected on the bottom screen: its medium (a cartridge itself) has gone down there. */
+    val sent: Boolean = false,
 ) {
     val id: String get() = item.id
 }

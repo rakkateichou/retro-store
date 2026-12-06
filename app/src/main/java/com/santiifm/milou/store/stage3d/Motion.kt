@@ -39,6 +39,8 @@ object Ease {
     val SPIN_STOP = CubicBezier(.2f, .6f, .35f, 1f) // a spinning medium finishing its turn
     val CSS_EASE = CubicBezier(.25f, .1f, .25f, 1f) // CSS `ease` (the focus ring fading out)
     val LINEAR = CubicBezier(0f, 0f, 1f, 1f)
+    val FALL = CubicBezier(.5f, 0f, .85f, .4f)      // Milou r: a medium dropping off a screen, faster and faster
+    val CATCH = CubicBezier(.15f, .6f, .3f, 1f)     // Milou r: one coming onto a screen, slowing as it arrives
 }
 
 private const val MS = 1_000_000L

@@ -58,6 +58,11 @@ import com.santiifm.milou.store.state.RemoveOffer
 import com.santiifm.milou.store.state.RemoveTap
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.store.state.MediaInput
+import com.santiifm.milou.store.state.MediaStrip
+import com.santiifm.milou.store.state.MediaTap
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
@@ -101,7 +106,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
         Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when (view) {
-                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove) {
+                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove, { ShopMedia(state, view.details.item, dispatch) }) {
                         val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
                         TurntableHost(game, view.details.item, state.turn, dispatch)
                     }
@@ -109,7 +114,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                     is BottomView.Remove -> RemoveCard(view.card, tap)
                     is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
                     is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap) { g ->
+                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
                         val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
                         TurntableHost(game, g.item, state.turn, dispatch)
                     }
@@ -156,17 +161,43 @@ private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
 
 // ---------- the game under the cursor ----------
 
+/** Milou r: the game's media down the left side ([MediaColumn]); a tap opens its page with the viewer on the tile. */
+@Composable
+private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput) -> Unit) {
+    val media = remember(state.data.media, item.gameKey) { MediaStrip.items(state.data, item.gameKey) }
+    MediaColumn(
+        item, media,
+        onTile = { i ->
+            dispatch(StoreInput.Tap(TapTarget.OpenGame(item.id)))
+            dispatch(MediaInput.Tap(MediaTap.Tile(i)))
+        },
+        onFailed = { dispatch(MediaInput.ImageFailed(it)) },
+    )
+}
+
+/**
+ * The left side: the game's media ([media]), dimming with the details while its medium is inspected, and over them
+ * the inspected medium's place ([turntable], [TurntableHost]): zoomed, it comes over the details (drawn after them).
+ */
+@Composable
+private fun MediaSide(dim: () -> Float, media: @Composable () -> Unit, turntable: @Composable () -> Unit) {
+    Box(Modifier.width(TurntableZoom.W.dp).fillMaxHeight().zIndex(1f)) {
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = dim() }) { media() }
+        Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).testTag("bottom:turntable")) { turntable() }
+    }
+}
+
 @Composable
 private fun DetailsPanel(
     d: DetailsModel,
     dim: () -> Float,
     tap: (TapTarget) -> Unit,
     remove: RemoveOffer?,
+    media: @Composable () -> Unit,
     turntable: @Composable () -> Unit,
 ) {
     Row(Modifier.fillMaxSize().testTag("bottom:details"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        // The turntable's place; zoomed, it comes over the details (drawn after them).
-        Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).zIndex(1f).testTag("bottom:turntable")) { turntable() }
+        MediaSide(dim, media, turntable)
         Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
             Text(d.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
             Spacer(Modifier.height(4.dp))
@@ -424,9 +455,15 @@ private fun StripRow(item: StripItem, focused: Boolean, onTap: () -> Unit) {
 
 /** The console, and the game under the cursor on the turntable (in the details' place: a turn zooms it the same). */
 @Composable
-private fun ConsolePanel(c: ConsolePanelModel, dim: () -> Float, tap: (TapTarget) -> Unit, turntable: @Composable (DetailsModel) -> Unit) {
+private fun ConsolePanel(
+    c: ConsolePanelModel,
+    dim: () -> Float,
+    tap: (TapTarget) -> Unit,
+    media: @Composable (DetailsModel) -> Unit,
+    turntable: @Composable (DetailsModel) -> Unit,
+) {
     Row(Modifier.fillMaxSize().testTag("bottom:console"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        c.game?.let { g -> Box(Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).zIndex(1f).testTag("bottom:turntable")) { turntable(g) } }
+        c.game?.let { g -> MediaSide(dim, { media(g) }, { turntable(g) }) }
         Column(Modifier.fillMaxHeight().weight(1f).graphicsLayer { alpha = dim() }) {
             Text(c.name.uppercase(), style = Retro.eyebrow)
             Text("${c.count} games", color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)

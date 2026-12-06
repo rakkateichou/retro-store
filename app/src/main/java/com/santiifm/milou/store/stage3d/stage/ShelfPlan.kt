@@ -517,6 +517,7 @@ class ShelfPlanner {
             progress = o.progress,
             queued = o.mark == ObjMark.QUEUED,
             dim = dim && !focused && state != ObjState.OPEN,
+            sent = o.sent && focused && state == null,
         )
 
         /** The camera's span: from where it is now to where it goes (dir-d.js `World.setCam`). */

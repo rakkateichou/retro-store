@@ -97,7 +97,7 @@ class Turntable3d private constructor(
             shown = s
             s.obj.rig.reduced = reduced
             // dir-d.js syncTT: a game that comes onto the turntable swings in from -55°.
-            if (!reduced && !instant) {
+            if (!reduced && !instant && inspect == null) {
                 s.obj.set(game.look(turn - SWING), now, instant = true)
                 s.look = game.look(turn - SWING)
             }
@@ -110,7 +110,9 @@ class Turntable3d private constructor(
         s.obj.rig.reduced = reduced
         val look = game.look(turn, inspect = inspect != null)
         if (look != s.look) {
-            s.obj.set(look, now, instant = s.look == null || (instant && look.inspect == s.look?.inspect))
+            // Milou r: an inspection starts and ends out of sight (the medium flies in from the top screen, its case
+            // stays there): at once.
+            s.obj.set(look, now, instant = s.look == null || instant || look.inspect != s.look?.inspect)
             s.look = look
         }
         // The finger's turn of the inspected medium: at once under the finger; back to none with motion.

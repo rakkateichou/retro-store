@@ -3,12 +3,9 @@ package com.santiifm.milou.store.ui.bottom
 import android.content.Context
 import android.provider.Settings
 import android.util.Log
-import androidx.compose.animation.core.AnimationSpec
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -16,24 +13,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -41,19 +33,19 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.viewinterop.AndroidView
 import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.model.StoreItem
-import com.santiifm.milou.store.stage3d.turntable.RestingPlatter
+import com.santiifm.milou.store.stage3d.KitObject3d
+import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.stage3d.turntable.TurntableDriver
+import kotlinx.coroutines.delay
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer.Companion.RES
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.TurnState
-import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 
 /**
@@ -66,101 +58,94 @@ val LocalTurntable = staticCompositionLocalOf<TurntableRenderer.Factory?> { null
 const val TURNTABLE_X = 16f
 const val TURNTABLE_Y = 16f
 
-/** dir-d.css `.d-mo .d-tt`'s transition. */
-private val ZOOM_EASE = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)
+/** Where the inspected medium's view stands: the inspection's zoom ([TurntableZoom.of]). */
+private val INSPECTED = TurntableZoom.of(TurnState(inspect = true), TURNTABLE_X, TURNTABLE_Y)
 
 /**
- * The details panel's turntable (dir-d.css `.d-tt`, in its 212 x 234 dp place): [game] standing on the platter,
- * turned [turn]. A drag turns it and a tap inspects the game, its medium out and large for the finger to turn every
- * way ([TurntableDriver]); Select turns it too (the store's state). Resting on a side or the back, or inspected, it
- * comes to the middle of the screen, larger ([TurntableZoom]); the panel dims behind it. Nothing tells how to turn it: no button hint, no turn indicator (the owner's change 2).
+ * Milou r: the game's medium inspected on the bottom screen. The bottom screen shows the game's media where the
+ * turntable stood ([MediaColumn]); a game pulled down on the top screen, or Select, sends its medium down here: it
+ * flies in from above (the top screen's drops off its bottom edge first, [SendFlight]), large, for a finger or the
+ * right stick to turn every way ([TurntableDriver]); a tap, B or Select sends it back up. No platter and no case here:
+ * the case stays open on the top screen. The panel dims behind it ([TurntableZoom]).
  *
- * Without a renderer ([LocalTurntable]: tests and previews, or 3D that didn't start) the box art stands in its place.
+ * Out of sight it draws nothing new: the cursor's moves don't build objects here. Without a renderer
+ * ([LocalTurntable]: tests and previews, or 3D that didn't start) there is nothing to inspect.
  */
 @Composable
 fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatch: (StoreInput) -> Unit) {
     val factory = LocalTurntable.current
     val context = LocalContext.current
-    val host = remember(factory, context) { factory?.let { HostedTurntable.start(it, context) } }
-    if (host == null) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            CoverArt(item, Modifier.size(170.dp, 220.dp), corner = 4.dp)
-        }
-        return
-    }
+    val host = remember(factory, context) { factory?.let { HostedTurntable.start(it, context) } } ?: return
     val reduced = LocalReducedMotion.current || remember(context) { systemReducedMotion(context) }
     val driver = host.driver
-    SideEffect { driver.update(game, turn, reduced) }
-
-    val zoom = TurntableZoom.of(turn, TURNTABLE_X, TURNTABLE_Y)
-    val spec: AnimationSpec<Float> = if (reduced) snap() else tween(TurntableZoom.MS, easing = ZOOM_EASE)
-    val scale = animateFloatAsState(zoom.scale, spec, label = "turntable scale")
-    val tx = animateFloatAsState(zoom.tx, spec, label = "turntable x")
-    val ty = animateFloatAsState(zoom.ty, spec, label = "turntable y")
-    // The platter stays where it is while the game comes forward: the 3D one would go with the view, so it hides,
-    // and the resting one shows in its place, dimming with the panel.
-    LaunchedEffect(host) {
-        snapshotFlow { scale.value > 1f + ZOOMED }.distinctUntilChanged().collect { host.renderer.platter(!it) }
+    val inspecting = turn.inspect
+    // The game that came down: it goes back up as it was, wherever the cursor has gone.
+    val sent = remember(host) { arrayOfNulls<TurntableGame>(1) }
+    SideEffect {
+        if (inspecting) {
+            sent[0] = game
+            driver.update(game, turn, reduced)
+        }
     }
-    PlatterInPlace { ((scale.value - 1f) / (TurntableZoom.SIDE - 1f)).coerceIn(0f, 1f) }
+    // 0: above the bottom screen, out of sight; 1: in its place.
+    val fly = remember(host) { Animatable(if (inspecting) 1f else 0f) }
+    LaunchedEffect(host, inspecting) {
+        if (inspecting) {
+            if (reduced) fly.snapTo(1f)
+            else {
+                if (fly.value == 0f) delay(SendFlight.arriveMs(game.format.kind == ObjectKind.CART))
+                fly.animateTo(1f, tween(SendFlight.IN_MS, easing = SendFlight.IN))
+            }
+        } else {
+            if (reduced) fly.snapTo(0f) else fly.animateTo(0f, tween(SendFlight.OUT_MS, easing = SendFlight.OUT))
+            // Back in its case, unturned, for the next time (out of sight).
+            sent[0]?.let { driver.update(it, TurnState(), reduced) }
+        }
+    }
+    LaunchedEffect(host) { host.renderer.platter(false) }
     // One view per renderer: AndroidView makes its view once.
-    key(host) { TurntableView(host, scale, tx, ty, dispatch) }
+    key(host) { TurntableView(host, fly, inspecting, dispatch) }
 }
-
-/** How far over 1 the view's scale is before the 3D platter hides and [PlatterInPlace] shows. */
-private const val ZOOMED = 0.001f
-
-/** The resting platter's faces (dir-d.css `.d-tt-plat`, as the 3D one's lit plastic shows at rest). */
-private val PLATTER_TOP = Color(0xFF26221F)
-private val PLATTER_EDGE = Color(0xFF141210)
 
 /**
- * The platter in its place while the turntable is zoomed ([zoom]: 0 at rest, 1 zoomed in), where the 3D one stood
- * ([RestingPlatter]), dimming as the details do ([TurntableZoom.DIM]). Nothing at rest: the 3D one is there.
+ * Milou r: the medium's flight down from the top screen and back up (ms). It arrives once the top screen's has
+ * dropped out of sight (a case opens first, [KitObject3d.CASE_AWAY_DELAY_MS]); it waits above the screen by [ABOVE_DP].
  */
-@Composable
-private fun PlatterInPlace(zoom: () -> Float) {
-    val top = remember { platterPath(RestingPlatter.top()) }
-    val bottom = remember { platterPath(RestingPlatter.bottom()) }
-    Canvas(
-        Modifier.size(TurntableZoom.W.dp, TurntableZoom.H.dp).graphicsLayer {
-            val z = zoom()
-            alpha = if (z <= 0f) 0f else 1f - (1f - TurntableZoom.DIM) * z
-        }
-    ) {
-        scale(density, density, pivot = Offset.Zero) {
-            drawPath(bottom, PLATTER_EDGE)
-            drawPath(top, PLATTER_TOP)
-        }
-    }
-}
+object SendFlight {
+    fun arriveMs(cart: Boolean): Long =
+        (if (cart) KitObject3d.CART_AWAY_DELAY_MS else KitObject3d.CASE_AWAY_DELAY_MS) + KitObject3d.AWAY_MS * 55 / 100
 
-private fun platterPath(points: FloatArray): Path = Path().apply {
-    moveTo(points[0], points[1])
-    for (i in 2 until points.size step 2) lineTo(points[i], points[i + 1])
-    close()
+    const val IN_MS = 420
+    const val OUT_MS = 280
+    val IN = CubicBezierEasing(0.15f, 0.6f, 0.3f, 1f)
+    val OUT = CubicBezierEasing(0.5f, 0f, 0.85f, 0.4f)
+
+    /** How far above its place it waits: the zoomed view (445 dp tall, its top 6 dp down) wholly above the screen. */
+    const val ABOVE_DP = 560f
 }
 
 @Composable
-private fun TurntableView(host: HostedTurntable, scale: State<Float>, tx: State<Float>, ty: State<Float>, dispatch: (StoreInput) -> Unit) {
+private fun TurntableView(host: HostedTurntable, fly: Animatable<Float, *>, inspecting: Boolean, dispatch: (StoreInput) -> Unit) {
     val driver = host.driver
     val send by rememberUpdatedState(dispatch)
     AndroidView(
         factory = { host.renderer.view },
         modifier = Modifier
-            // The renderer's view is RES times the turntable's size, scaled down to it (and up by the zoom).
+            // The renderer's view is RES times the turntable's size, scaled down to it (and up by the zoom), and
+            // above the screen until the medium comes down.
             .wrapContentSize(Alignment.TopStart, unbounded = true)
             .requiredSize((TurntableZoom.W * RES).dp, (TurntableZoom.H * RES).dp)
             .graphicsLayer {
-                val z = TurntableZoom(scale.value, tx.value, ty.value)
+                val z = INSPECTED
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = z.scale / RES
                 scaleY = z.scale / RES
                 translationX = z.dx.dp.toPx()
-                translationY = z.dy.dp.toPx()
+                translationY = (z.dy - (1f - fly.value) * SendFlight.ABOVE_DP).dp.toPx()
             }
             .onPlaced { host.coordinates = it }
-            .pointerInput(driver) {
+            .pointerInput(driver, inspecting) {
+                if (!inspecting) return@pointerInput
                 // Positions on the screen, in dp: the turntable may zoom while the finger is on it.
                 fun onScreen(p: Offset): Offset = (host.coordinates?.localToRoot(p) ?: p) / density
                 awaitEachGesture {
