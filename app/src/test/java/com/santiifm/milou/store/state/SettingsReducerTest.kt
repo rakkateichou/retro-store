@@ -323,6 +323,59 @@ class SettingsReducerTest {
     }
 
     @Test
+    fun `a tap on a row puts the cursor there, also when the row's action changes nothing`() {
+        val open = opened()
+        val access = open.tap(SettingsTap.Section(SettingsSection.ACCESS))
+
+        // All files access: the system's page, and the cursor on the row.
+        val allFiles = access.tap(SettingsTap.Row(SettingsRow.AllFiles.key))
+        assertEquals(listOf<Effect>(SettingsEffect.AllFilesAccess), effects)
+        assertEquals(SettingsRow.AllFiles, allFiles.settings!!.row(allFiles.v))
+
+        // Vita3K without Vita3K ZX: nothing to allow, but the cursor is there.
+        val vita = access.tap(SettingsTap.Row(SettingsRow.Vita3k.key))
+        assertEquals(emptyList<Effect>(), effects)
+        assertEquals(SettingsRow.Vita3k, vita.settings!!.row(vita.v))
+
+        // The volume tapped at the notch it's on, a credit in About.
+        val sound = open.tap(SettingsTap.Section(SettingsSection.SOUND))
+        val volume = sound.tap(SettingsTap.Step(SettingsRow.Volume.key, 0))
+        assertEquals(emptyList<Effect>(), effects)
+        assertEquals(SettingsRow.Volume, volume.settings!!.row(volume.v))
+        val volumeRow = sound.tap(SettingsTap.Row(SettingsRow.Volume.key))
+        assertEquals(SettingsRow.Volume, volumeRow.settings!!.row(volumeRow.v))
+
+        val about = open.tap(SettingsTap.Section(SettingsSection.ABOUT)).tap(SettingsTap.Row(SettingsRow.About(2).key))
+        assertEquals(SettingsRow.About(2), about.settings!!.row(about.v))
+    }
+
+    @Test
+    fun `a folder set stays what it was set to while the preferences still read the one before`() {
+        val gbaFolder = at(SettingsSection.LIBRARY, SettingsRow.Folder(gba.id).key)
+        val gb = gbaFolder.press(Button.RIGHT)
+        assertEquals(listOf<Effect>(SettingsEffect.Folder(gba.id, "gb")), effects)
+        assertEquals(gba.copy(folder = "gb", overridden = true), gb.v.console(gba.id))
+
+        // The folder is written once the steps rest: a change of something else is read before that.
+        val before = gb.on(SettingsInput.Loaded(values.copy(musicVolume = 4)))
+        assertEquals(4, before.v.musicVolume)
+        assertEquals("not stepped back to the built-in folder", gba.copy(folder = "gb", overridden = true), before.v.console(gba.id))
+        val next = before.press(Button.RIGHT)
+        assertEquals("the next step goes on from the folder shown", listOf<Effect>(SettingsEffect.Folder(gba.id, "lynx")), effects)
+
+        // Read back: the preferences' from now on.
+        val written = values.copy(consoles = listOf(gba.copy(folder = "lynx", overridden = true), psx))
+        val read = next.on(SettingsInput.Loaded(written))
+        assertEquals(emptyMap<String, String>(), read.settings!!.folders)
+        assertEquals(gba, read.on(SettingsInput.Loaded(values)).v.console(gba.id))
+
+        // A write that failed (or was cleaned up into another name): the preferences say what it is.
+        val failed = before.on(SettingsInput.FolderSet(gba.id, "gb")).on(SettingsInput.Loaded(values))
+        assertEquals(gba, failed.v.console(gba.id))
+        assertEquals("only the folder it was set to", mapOf(gba.id to "lynx"), next.on(SettingsInput.FolderSet(gba.id, "gb")).settings!!.folders)
+    }
+
+    @Test
     fun `the settings' data comes in whether or not the page is open`() {
         val closed = StoreFixtures.loaded().on(SettingsInput.Loaded(values))
         assertNull(closed.settings)

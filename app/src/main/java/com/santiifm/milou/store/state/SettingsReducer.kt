@@ -163,9 +163,9 @@ object SettingsReducer {
     /** [c] mapped to [folder] ("": its built-in folder), at once in the state. */
     private fun folder(state: StoreState, page: SettingsPage, c: ConsoleSetting, folder: String): Result {
         val v = values(state)
-        val now = c.copy(folder = folder.ifEmpty { c.builtIn }, overridden = folder.isNotEmpty())
+        val now = c.mappedTo(folder)
         return withValues(
-            state, page, v.copy(consoles = v.consoles.map { if (it.id == c.id) now else it }),
+            state, page.copy(folders = page.folders + (c.id to folder)), v.copy(consoles = v.consoles.map { if (it.id == c.id) now else it }),
             SettingsEffect.Folder(c.id, folder),
         )
     }
@@ -182,8 +182,10 @@ object SettingsReducer {
                 val rows = SettingsRow.of(page.section, v)
                 val i = rows.indexOfFirst { it.key == key }
                 if (i < 0) return Result(state)
+                // The cursor goes to the row, also when its action changes nothing (About, All files, the volume's notch).
                 val at = moved(page, rows, i)
-                if (t is SettingsTap.Step) step(state, at, rows[i], t.by) else act(state, at, rows[i])
+                val there = state.copy(settings = at)
+                if (t is SettingsTap.Step) step(there, at, rows[i], t.by) else act(there, at, rows[i])
             }
             SettingsTap.ConfirmRemoval -> {
                 val r = page.removal
@@ -199,7 +201,11 @@ object SettingsReducer {
     private fun input(state: StoreState, input: SettingsInput): Result {
         val page = state.settings
         return when (input) {
-            is SettingsInput.Loaded -> Result(state.copy(data = state.data.copy(settings = input.values)))
+            is SettingsInput.Loaded -> loaded(state, input.values)
+            is SettingsInput.FolderSet -> {
+                if (page == null || page.folders[input.consoleId] != input.folder) Result(state)
+                else with(state, page.copy(folders = page.folders - input.consoleId))
+            }
             // Back from the system's page, say: what the page shows is read again (nothing while it is closed).
             SettingsInput.Resumed -> Result(state, if (page != null) listOf(SettingsEffect.Check) else emptyList())
             is SettingsInput.RemovalPlanned -> {
@@ -210,6 +216,16 @@ object SettingsReducer {
             is SettingsInput.Notice -> if (page == null) Result(state) else with(state, page.copy(notice = SettingsNotice(input.key, input.text)))
             is SettingsInput.Picked -> picked(state, input)
         }
+    }
+
+    /** The preferences read: a console's folder set and not yet written stays what was set. */
+    private fun loaded(state: StoreState, values: SettingsValues): Result {
+        val page = state.settings
+        val waiting = page?.folders.orEmpty().filter { (id, folder) -> values.console(id)?.holds(folder) == false }
+        val shown = if (waiting.isEmpty()) values
+        else values.copy(consoles = values.consoles.map { c -> waiting[c.id]?.let(c::mappedTo) ?: c })
+        val data = state.data.copy(settings = shown)
+        return Result(if (page == null) state.copy(data = data) else state.copy(settings = page.copy(folders = waiting), data = data))
     }
 
     private fun picked(state: StoreState, p: SettingsInput.Picked): Result {

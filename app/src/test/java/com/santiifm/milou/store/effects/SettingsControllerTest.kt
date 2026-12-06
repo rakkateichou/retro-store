@@ -93,6 +93,11 @@ class SettingsControllerTest {
         advanceTimeBy(SettingsController.FOLDER_SETTLE_MS)
         runCurrent()
         assertEquals("one scan per console, of the folder it rests on", listOf("folder gba=lynx", "folder psx=Mine"), backend.calls)
+        assertEquals(
+            "the page hears each folder written, the one it rests on only",
+            listOf<StoreInput>(SettingsInput.FolderSet("gba", "lynx"), SettingsInput.FolderSet("psx", "Mine")),
+            inputs.filterIsInstance<SettingsInput.FolderSet>(),
+        )
     }
 
     @Test

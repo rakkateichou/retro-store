@@ -8,9 +8,11 @@ import com.santiifm.milou.store.state.StoreInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -45,7 +47,12 @@ class SettingsController(
                 folderJobs[effect.consoleId]?.cancel()
                 folderJobs[effect.consoleId] = launch("folder") {
                     delay(FOLDER_SETTLE_MS)
-                    backend.setFolder(effect.consoleId, effect.folder)
+                    try {
+                        backend.setFolder(effect.consoleId, effect.folder)
+                    } finally {
+                        // Written or failed, not stepped on: the page shows the preferences' folder again.
+                        if (currentCoroutineContext().isActive) dispatch(SettingsInput.FolderSet(effect.consoleId, effect.folder))
+                    }
                 }
             }
             is SettingsEffect.Tree -> launch("folder grant") { backend.takeTree(effect.uri, effect.root) }

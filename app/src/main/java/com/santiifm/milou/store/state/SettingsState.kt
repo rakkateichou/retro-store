@@ -34,7 +34,13 @@ data class ConsoleSetting(
     val overridden: Boolean,
     /** Its built-in folder (null: none). */
     val builtIn: String?,
-)
+) {
+    /** Mapped to [to] ("": its built-in folder). */
+    fun mappedTo(to: String): ConsoleSetting = copy(folder = to.ifEmpty { builtIn }, overridden = to.isNotEmpty())
+
+    /** It is mapped to [to] ("": its built-in folder). */
+    fun holds(to: String): Boolean = if (to.isEmpty()) !overridden else overridden && folder == to
+}
 
 /** A BIOS file an install put in the library's `bios` folder: the System files list. */
 data class SystemFile(
@@ -156,6 +162,11 @@ data class SettingsPage(
     val picking: SettingsRow? = null,
     val removal: SystemRemoval? = null,
     val notice: SettingsNotice? = null,
+    /**
+     * Each console's folder the owner set ("": its built-in folder) until the preferences have it: the folder is
+     * written once the steps rest ([SettingsInput.FolderSet]), and what is read before that doesn't step it back.
+     */
+    val folders: Map<String, String> = emptyMap(),
 ) {
     /** The cursor's row of [rows]: on its key if it is still there, else at its place. */
     fun rowIndex(rows: List<SettingsRow>): Int {
@@ -171,6 +182,9 @@ data class SettingsPage(
 /** The settings' own inputs: what was read, picked or planned. */
 sealed interface SettingsInput : StoreInput {
     data class Loaded(val values: SettingsValues) : SettingsInput
+
+    /** A console's folder was written, or failed to be: from now on the preferences say what it is. */
+    data class FolderSet(val consoleId: String, val folder: String) : SettingsInput
 
     /** The folder picker closed: the tree picked ([uri] and its document id), or nulls when it was cancelled. */
     data class Picked(val uri: String?, val docId: String?) : SettingsInput
