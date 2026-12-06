@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 9,
-    "identityHash": "839affded392f0ba42b9ef6eb36dc396",
+    "identityHash": "ec04c19150b61e98fd8e0979dd72afe2",
     "entities": [
       {
         "tableName": "manufacturers",
@@ -1111,11 +1111,95 @@
             ]
           }
         ]
+      },
+      {
+        "tableName": "psn_dlc",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`consoleId` TEXT NOT NULL, `contentId` TEXT NOT NULL, `titleId` TEXT NOT NULL, `name` TEXT NOT NULL, `pkgUrl` TEXT NOT NULL, `fileSize` INTEGER NOT NULL, `sha256` TEXT, `zrif` TEXT NOT NULL, PRIMARY KEY(`consoleId`, `contentId`), FOREIGN KEY(`consoleId`) REFERENCES `consoles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "consoleId",
+            "columnName": "consoleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "contentId",
+            "columnName": "contentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "titleId",
+            "columnName": "titleId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pkgUrl",
+            "columnName": "pkgUrl",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fileSize",
+            "columnName": "fileSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sha256",
+            "columnName": "sha256",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "zrif",
+            "columnName": "zrif",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "consoleId",
+            "contentId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_psn_dlc_titleId",
+            "unique": false,
+            "columnNames": [
+              "titleId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_psn_dlc_titleId` ON `${TABLE_NAME}` (`titleId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "consoles",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "consoleId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '839affded392f0ba42b9ef6eb36dc396')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ec04c19150b61e98fd8e0979dd72afe2')"
     ]
   }
 }

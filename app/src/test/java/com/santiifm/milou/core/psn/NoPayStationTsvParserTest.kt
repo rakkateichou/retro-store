@@ -249,4 +249,82 @@ class NoPayStationTsvParserTest {
         assertTrue(title.toString(), title.toString().contains("PCSE00060"))
         assertFalse(NoPayStationTsvParser.parse(tsv(row("PCSE00061", "US", "Gone", link = "MISSING", zrif = zrif(61)))).toString().contains(zrif(61)))
     }
+
+    // ---------- the DLC list (PSV_DLCS.tsv) ----------
+
+    /** The DLC list's columns, as NoPayStation's header has them. */
+    private val dlcHeader = listOf(
+        "Title ID", "Region", "Name", "PKG direct link", "zRIF", "Content ID", "Last Modification Date", "File Size", "SHA256",
+    )
+
+    private fun dlcRow(
+        titleId: String, name: String, contentId: String, zrif: String = zrif(1),
+        link: String = "http://zeus.dl.playstation.net/cdn/fake/$contentId.pkg", size: String = "102400", sha: String = "",
+    ) = listOf(titleId, "US", name, link, zrif, contentId, "2019-03-04 11:49:55", size, sha)
+
+    @Test
+    fun `a DLC row, as the DLC list has it`() {
+        val list = NoPayStationTsvParser.parseDlc(
+            tsv(
+                dlcRow(
+                    "PCSA00001", "ModNation Racers: Road Trip - Unlock All Code", "UP9000-PCSA00001_00-MNRV0ADDCONTSE00",
+                    zrif = zrif(21), sha = "C5".repeat(32),
+                ),
+                columns = dlcHeader,
+            ),
+        )
+
+        assertEquals(emptyList<NpsSkip>(), list.skipped)
+        val dlc = list.dlcs.single()
+        assertEquals("PCSA00001", dlc.titleId)
+        assertEquals("USA", dlc.region)
+        assertEquals("ModNation Racers - Road Trip - Unlock All Code", dlc.name)
+        assertEquals("http://zeus.dl.playstation.net/cdn/fake/UP9000-PCSA00001_00-MNRV0ADDCONTSE00.pkg", dlc.pkgUrl)
+        assertEquals(zrif(21), dlc.zrif)
+        assertEquals("UP9000-PCSA00001_00-MNRV0ADDCONTSE00", dlc.contentId)
+        assertEquals("Vita3K's folder: the content id after its first 20 characters", "MNRV0ADDCONTSE00", dlc.folder)
+        assertEquals(102_400L, dlc.fileSize)
+        assertEquals("c5".repeat(32), dlc.sha256)
+        assertFalse("no zRIF in its toString()", dlc.toString().contains(zrif(21)))
+    }
+
+    @Test
+    fun `DLC rows without a PKG or a zRIF, or with a content id that isn't their game's, are skipped`() {
+        val list = NoPayStationTsvParser.parseDlc(
+            tsv(
+                dlcRow("PCSA00002", "No Link", "UP9000-PCSA00002_00-MLB12ONLINEPASS1", link = "MISSING"),
+                dlcRow("PCSA00003", "No Licence", "UP9000-PCSA00003_00-DLCPACK010000000", zrif = "MISSING"),
+                dlcRow("PCSA00004", "Empty Licence", "UP9000-PCSA00004_00-DLCPACK010000000", zrif = ""),
+                dlcRow("PCSA00005", "Another Game's", "UP9000-PCSA00099_00-DLCPACK010000000"),
+                dlcRow("PCSA00006", "No Folder", "UP9000-PCSA00006_00"),
+                dlcRow("PCSA00007", "Kept", "UP9000-PCSA00007_00-DLCPACK010000000", sha = ""),
+                dlcRow("PCSA00007", "Kept Again", "UP9000-PCSA00007_00-DLCPACK010000000"),
+                columns = dlcHeader,
+            ),
+        )
+
+        assertEquals(listOf("Kept"), list.dlcs.map { it.name })
+        assertNull("no SHA-256 in the list", list.dlcs.single().sha256)
+        assertEquals(
+            listOf(
+                NpsSkip(2, "PCSA00002", Reason.NO_PKG),
+                NpsSkip(3, "PCSA00003", Reason.NO_ZRIF),
+                NpsSkip(4, "PCSA00004", Reason.NO_ZRIF),
+                NpsSkip(5, "PCSA00005", Reason.BAD_CONTENT_ID),
+                NpsSkip(6, "PCSA00006", Reason.BAD_CONTENT_ID),
+                NpsSkip(8, "PCSA00007", Reason.DUPLICATE),
+            ),
+            list.skipped,
+        )
+    }
+
+    @Test
+    fun `a DLC list without the needed columns isn't one`() {
+        try {
+            NoPayStationTsvParser.parseDlc(tsv(dlcRow("PCSA00001", "X", "UP9000-PCSA00001_00-MNRV0ADDCONTSE00").take(4), columns = dlcHeader.take(4)))
+            fail("no zRIF column")
+        } catch (e: NpsFormatException) {
+            assertEquals("Not a NoPayStation list: no \"zRIF\", \"Content ID\" column", e.message)
+        }
+    }
 }

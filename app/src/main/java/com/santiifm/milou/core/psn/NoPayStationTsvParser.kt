@@ -55,6 +55,35 @@ data class NpsSkip(val line: Int, val titleId: String, val reason: Reason) {
 
 data class NpsList(val titles: List<NpsTitle>, val skipped: List<NpsSkip>)
 
+/**
+ * One DLC of NoPayStation's DLC list (`PSV_DLCS.tsv`): its PKG on Sony's CDN and its licence. [titleId] is its game's;
+ * Vita3K installs it into `ux0/addcont/<titleId>/<folder>`.
+ *
+ * [zrif] is never logged and never put in a URL: [toString] leaves it out, as [NpsTitle]'s does.
+ */
+data class NpsDlc(
+    val titleId: String,
+    val region: String,
+    /** The list's name, as [NoPayStationTsvParser.normalizeName] makes it. */
+    val name: String,
+    val pkgUrl: String,
+    val zrif: String,
+    /** "UP9000-PCSA00001_00-MNRV0ADDCONTSE00": the game's title id in it, and the folder after it (checked). */
+    val contentId: String,
+    /** Bytes; 0 when the list has none. */
+    val fileSize: Long,
+    /** Lower-case hex, or null when the list has none. */
+    val sha256: String?,
+) {
+    /** Its folder in `ux0/addcont/<titleId>/`: what Vita3K names it, the content id after its first 20 characters. */
+    val folder: String get() = NoPayStationTsvParser.dlcFolderOf(contentId)!!
+
+    override fun toString(): String =
+        "NpsDlc(titleId=$titleId, region=$region, name=$name, contentId=$contentId, fileSize=$fileSize, zrif=<hidden>)"
+}
+
+data class NpsDlcList(val dlcs: List<NpsDlc>, val skipped: List<NpsSkip>)
+
 /** The list doesn't look like a NoPayStation TSV. The message names columns only, never a row's values. */
 class NpsFormatException(message: String) : Exception(message)
 
@@ -101,11 +130,50 @@ object NoPayStationTsvParser {
 
     /** Reads the whole list. Throws [NpsFormatException] when a needed column is missing. */
     fun parse(reader: Reader): NpsList {
+        val rows = ArrayList<Pair<Int, NpsTitle>>()
+        val skipped = ArrayList<NpsSkip>()
+        read(reader) { columns, cells, lineNo -> row(columns, cells, lineNo) { skipped += it }?.let { rows += lineNo to it } }
+        return named(rows, skipped)
+    }
+
+    fun parseDlc(text: String): NpsDlcList = parseDlc(StringReader(text))
+
+    /**
+     * Milou r: reads NoPayStation's PS Vita DLC list (`PSV_DLCS.tsv`, the same columns as the games' list but the
+     * firmware and version) the way [parse] reads the games': a DLC needs a PKG link and a real zRIF, and a content id
+     * that names its row's title id and has a folder after it ([dlcFolderOf]). A second row of a content id is a
+     * [NpsSkip.Reason.DUPLICATE]. Throws [NpsFormatException] when a needed column is missing.
+     */
+    fun parseDlc(reader: Reader): NpsDlcList {
+        val dlcs = ArrayList<NpsDlc>()
+        val skipped = ArrayList<NpsSkip>()
+        val seen = HashSet<String>()
+        read(reader) { columns, cells, lineNo ->
+            val title = row(columns, cells, lineNo) { skipped += it } ?: return@read
+            if (dlcFolderOf(title.contentId) == null || title.contentId.substring(7, 16) != title.titleId) {
+                skipped += NpsSkip(lineNo, title.titleId, NpsSkip.Reason.BAD_CONTENT_ID)
+            } else if (!seen.add(title.contentId)) {
+                skipped += NpsSkip(lineNo, title.titleId, NpsSkip.Reason.DUPLICATE)
+            } else {
+                dlcs += NpsDlc(title.titleId, title.region, title.name, title.pkgUrl, title.zrif, title.contentId, title.fileSize, title.sha256)
+            }
+        }
+        return NpsDlcList(dlcs, skipped)
+    }
+
+    private val DLC_CONTENT_ID = Regex("""^[A-Z]{2}\d{4}-[A-Z]{4}\d{5}_\d{2}-([A-Za-z0-9_]{1,16})$""")
+
+    /**
+     * The folder a DLC of [contentId] installs to in `ux0/addcont/<title id>/`: Vita3K's pkg installer names it by the
+     * content id without its first 20 characters ("UP9000-PCSA00001_00-"). Null when [contentId] isn't one.
+     */
+    fun dlcFolderOf(contentId: String): String? = DLC_CONTENT_ID.matchEntire(contentId)?.groupValues?.get(1)
+
+    /** The rows of a list after its header, each with the header's columns; a list without a header is an error. */
+    private inline fun read(reader: Reader, each: (columns: Map<String, Int>, cells: List<String>, lineNo: Int) -> Unit) {
         val lines = (reader as? BufferedReader ?: BufferedReader(reader))
         var lineNo = 0
         var header: Map<String, Int>? = null
-        val rows = ArrayList<Pair<Int, NpsTitle>>()
-        val skipped = ArrayList<NpsSkip>()
         while (true) {
             val raw = lines.readLine() ?: break
             lineNo++
@@ -117,10 +185,9 @@ object NoPayStationTsvParser {
                 header = columnsOf(cells)
                 continue
             }
-            row(columns, cells, lineNo) { skipped += it }?.let { rows += lineNo to it }
+            each(columns, cells, lineNo)
         }
         if (header == null) throw NpsFormatException("Not a NoPayStation list: it is empty")
-        return named(rows, skipped)
     }
 
     private fun columnsOf(cells: List<String>): Map<String, Int> {

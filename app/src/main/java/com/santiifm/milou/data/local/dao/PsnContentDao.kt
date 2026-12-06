@@ -8,8 +8,9 @@ import androidx.room.Transaction
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.FileTagEntity
 import com.santiifm.milou.data.local.entity.PsnContentEntity
+import com.santiifm.milou.data.local.entity.PsnDlcEntity
 
-/** Milou r: PS Vita catalog files and what installing them needs ([PsnContentEntity]). */
+/** Milou r: PS Vita catalog files and what installing them needs ([PsnContentEntity]), and their DLC ([PsnDlcEntity]). */
 @Dao
 abstract class PsnContentDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
@@ -67,4 +68,29 @@ abstract class PsnContentDao {
 
     @Query("SELECT COUNT(*) FROM psn_content")
     abstract suspend fun count(): Int
+
+    // ---------- DLC ([PsnDlcEntity]) ----------
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    abstract suspend fun insertDlc(rows: List<PsnDlcEntity>)
+
+    @Query("DELETE FROM psn_dlc WHERE consoleId = :consoleId")
+    abstract suspend fun deleteDlc(consoleId: String)
+
+    /** [consoleId]'s DLC from a new list, in place of the old list's in one transaction. */
+    @Transaction
+    open suspend fun replaceDlc(consoleId: String, rows: List<PsnDlcEntity>) {
+        deleteDlc(consoleId)
+        insertDlc(rows)
+    }
+
+    /** The DLC of the game [titleId], by name. */
+    @Query("SELECT * FROM psn_dlc WHERE consoleId = :consoleId AND titleId = :titleId ORDER BY name COLLATE NOCASE, contentId")
+    abstract suspend fun dlcOf(consoleId: String, titleId: String): List<PsnDlcEntity>
+
+    @Query("SELECT * FROM psn_dlc WHERE consoleId = :consoleId AND contentId = :contentId")
+    abstract suspend fun dlc(consoleId: String, contentId: String): PsnDlcEntity?
+
+    @Query("SELECT COUNT(*) FROM psn_dlc")
+    abstract suspend fun dlcCount(): Int
 }

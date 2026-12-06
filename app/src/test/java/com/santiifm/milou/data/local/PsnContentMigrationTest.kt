@@ -150,6 +150,10 @@ class PsnContentMigrationTest {
         db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'psn_content'").use { c ->
             assertTrue("the title id index", c.moveToFirst() && c.getString(0) == "index_psn_content_titleId")
         }
+        db.query("SELECT COUNT(*) FROM psn_dlc").use { c ->
+            c.moveToFirst()
+            assertEquals("psn_dlc starts empty", 0, c.getInt(0))
+        }
     }
 
     /** A catalog entry with a tag, its library file and install, and a queued download: one row per v4 table. */

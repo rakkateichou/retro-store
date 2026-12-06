@@ -78,7 +78,17 @@ class ZrifNotLoggedTest {
         pages.serve("/broken/PSV_GAMES.tsv", tsv(row("PCSE00008", "US", "Broken", zrif(8)).take(5), columns = HEADER.take(5)))
         pages.serve("/gone/PSV_GAMES.tsv", "Server error: ${zrif(9)}", status = 500)
         pages.serve("/elsewhere/PSV_GAMES.tsv", tsv(row("PCSE00010", "US", "Nowhere", zrif(10))))
-        val zrifs = (1..10).map(::zrif)
+        // The DLC lists beside the games': one read (a DLC left out as another game's), one a server error.
+        pages.serve(
+            "/ok/PSV_DLCS.tsv",
+            tsv(
+                row("PCSA00011", "US", "Costume Pack", zrif(11), contentId = "UP9000-PCSA00011_00-GRAVITYDLC000001"),
+                row("PCSA00011", "US", "Odd Pack", zrif(12), contentId = "UP9000-PCSA00099_00-GRAVITYDLC000002"),
+            ),
+        )
+        pages.serve("/dlcgone/PSV_GAMES.tsv", tsv(row("PCSE00020", "US", "Lone Game", zrif(13))))
+        pages.serve("/dlcgone/PSV_DLCS.tsv", "Server error: ${zrif(14)}", status = 500)
+        val zrifs = (1..14).map(::zrif)
 
         val registry = TorrentHandleRegistry(app) { error("no torrent here") }
         val scraping = DatabaseScrapingService(
@@ -94,6 +104,7 @@ class ZrifNotLoggedTest {
         scrape(VITA, "/ok/PSV_GAMES.tsv")
         scrape(VITA, "/broken/PSV_GAMES.tsv")
         scrape(VITA, "/gone/PSV_GAMES.tsv")
+        scrape(VITA, "/dlcgone/PSV_GAMES.tsv") // the games are read, the DLC list isn't: logged, not an error
         scrape("sony_not_in_the_database", "/elsewhere/PSV_GAMES.tsv") // the insert fails: no such console
 
         // The scrapes did what they should, so there was something to leak.
@@ -110,7 +121,9 @@ class ZrifNotLoggedTest {
         val links = db.openHelper.readableDatabase.query("SELECT downloadUrl || ' ' || fileName || ' ' || name FROM downloadable_files").use { c ->
             generateSequence { if (c.moveToNext()) c.getString(0) else null }.toList()
         }
-        val rows = db.psnContentDao().byTitleId("PCSA00011") + db.psnContentDao().byTitleId("PCSA00015")
+        val rows = db.psnContentDao().byTitleId("PCSA00011") + db.psnContentDao().byTitleId("PCSA00015") +
+            db.psnContentDao().dlcOf(VITA, "PCSA00011")
+        assertEquals("the DLC list was read", listOf(zrif(11)), db.psnContentDao().dlcOf(VITA, "PCSA00011").map { it.zrif })
         for (z in zrifs) {
             assertFalse("zRIF in the log:\n$logged", logged.contains(z))
             assertFalse("zRIF on the console:\n$printed", printed.contains(z))
