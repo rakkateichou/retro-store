@@ -13,7 +13,8 @@ enum class ObjState { SHELF, SPINE, FOCUS, SPINE_FOCUS, OPEN }
  * download ([progress] 0..1 or null, [queued]); [spin] forcing the medium's spin on or off (null: it spins while
  * downloading); [dim] (shelves out of focus); [zoom] (a page shows a small medium larger once it is out; 0 = off);
  * [inspect] (with [ObjState.OPEN]: the bottom screen's inspection, the medium out in front of the case, large and
- * facing the viewer, for a finger to turn every way; a cartridge comes forward itself).
+ * facing the viewer, for a finger to turn every way; a cartridge comes forward itself); [shift] dp along its track
+ * (CSS x: the Library's rack makes room for the game pulled out of it), its contact shadow going with it.
  */
 data class ObjLook(
     val state: ObjState = ObjState.SHELF,
@@ -25,6 +26,7 @@ data class ObjLook(
     val dim: Boolean = false,
     val zoom: Float = 0f,
     val inspect: Boolean = false,
+    val shift: Float = 0f,
 )
 
 /**
@@ -36,6 +38,9 @@ data class ObjLook(
  */
 class RigPose {
     var tx = 0f; var ty = 0f; var tz = 0f; var rx = 0f; var ry = 0f; var rz = 0f
+
+    /** The part of [tx] that is the look's [ObjLook.shift]: the contact shadow moves with it. */
+    var shift = 0f
     var lid = 0f
     var mx = 0f; var my = 0f; var mz = 0f; var mrx = 0f; var mry = 0f; var msc = 1f
     var shadowOpacity = 0.9f; var shadowScale = 1f
@@ -84,9 +89,10 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     private val mx = Tween(0f); private val my = Tween(0f); private val mzT = Tween(0f)
     private val mrx = Tween(0f); private val mry = Tween(0f); private val msc = Tween(1f / mz)
     private val so = Tween(0.9f); private val ss = Tween(1f)
+    private val sh = Tween(0f)
     private val ringF = Tween(0f); private val ringS = Tween(0f)
     private val mshX = Tween(0f); private val mshY = Tween(0f); private val mshS = Tween(1f); private val mshO = Tween(0f)
-    private val pose = listOf(tx, ty, tz, rx, ry, rz, so, ss)
+    private val pose = listOf(tx, ty, tz, rx, ry, rz, so, ss, sh)
     private val medium = listOf(mx, my, mzT, mrx, mry, msc)
     private val all = pose + lid + medium + ringF + ringS + mshX + mshY + mshS + mshO
 
@@ -138,7 +144,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             p(tx, t[0]); p(ty, t[1]); p(tz, t[2]); p(rx, t[3]); p(ry, t[4]); p(rz, t[5])
             l(lid, t[6])
             m(mx, t[7]); m(my, t[8]); m(mzT, t[9]); m(mrx, t[10]); m(mry, t[11]); m(msc, t[12])
-            p(so, t[13]); p(ss, t[14])
+            p(so, t[13]); p(ss, t[14]); p(sh, t[19])
             m(mshX, t[15]); m(mshY, t[16]); m(mshS, t[17]); m(mshO, t[18])
             // The medium shows once the lid has started to swing (never through the closed lid) and stays out until
             // the close has put it back; the inside shows while open and until the close has ended.
@@ -187,7 +193,8 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
     /** The pose at [nowNanos] into [out]; true while anything still moves. */
     fun sample(nowNanos: Long, out: RigPose): Boolean {
-        out.tx = tx.value(nowNanos); out.ty = ty.value(nowNanos); out.tz = tz.value(nowNanos)
+        out.shift = sh.value(nowNanos)
+        out.tx = tx.value(nowNanos) + out.shift; out.ty = ty.value(nowNanos); out.tz = tz.value(nowNanos)
         out.rx = rx.value(nowNanos); out.ry = ry.value(nowNanos); out.rz = rz.value(nowNanos)
         out.lid = lid.value(nowNanos)
         out.mx = mx.value(nowNanos); out.my = my.value(nowNanos); out.mz = mzT.value(nowNanos)
@@ -285,7 +292,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             )
         }
         return floatArrayOf(ptx, pty, ptz, prx, pry, prz, lidA, m[0], m[1], m[2], m[3], m[4], sc, sO, sS,
-            msh[0], msh[1], msh[2], msh[3])
+            msh[0], msh[1], msh[2], msh[3], s.shift)
     }
 
     /** How much larger the inspected medium shows: its longer side [INSPECT_DP] across, never smaller than it is. */

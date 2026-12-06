@@ -32,7 +32,7 @@ object Scenes {
             else -> when (state.tab) {
                 Tab.STORE -> store(state)
                 Tab.LIBRARY -> rows(
-                    state, World.LIBRARY, state.data.libraryRows, state.library, SizeMode.CON,
+                    state, World.LIBRARY, state.data.libraryRows, state.library, SizeMode.RACK,
                     empty = "Nothing in your library yet", mark = false,
                 )
                 Tab.DOWNLOADS -> rows(state, World.DOWNLOADS, state.data.downloadRows, state.downloads, SizeMode.DL, empty = "No downloads")

@@ -7,7 +7,7 @@ import com.santiifm.milou.store.state.ActionState
 enum class World { STORE, LIBRARY, DOWNLOADS, SEARCH, CONSOLE }
 
 /** How big an object stands in a place (the mockup's `pxFor` modes). */
-enum class SizeMode { CON, MIX, CELL, CCELL, DL, TT, PAGE }
+enum class SizeMode { CON, MIX, CELL, CCELL, DL, TT, PAGE, RACK }
 
 /** The sticker or fill an object shows: yours, waiting in line, downloading. */
 enum class ObjMark { NONE, OWNED, QUEUED }
