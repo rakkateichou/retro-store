@@ -210,12 +210,28 @@ object UiPrints {
         val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = scale; color = 0x12FFFFFF }
         c.drawRoundRect(RectF(r.left + scale / 2, r.top + scale / 2, r.right - scale / 2, r.bottom - scale / 2), rad, rad, edge)
         c.translate(15f * scale, 13f * scale)
-        val name = layout(tile.name, paint(16f, scale, TEXT, 700), (96f * scale).toInt(), 3)
+        val name = tileName(tile.name, scale)
         name.draw(c)
         c.translate(0f, name.height + 3f * scale)
         c.drawText("${tile.count} games", 0f, 12f * scale, paint(13f, scale, TEXT2, 400))
         return Unfilm.apply(bmp)
     }
+
+    /**
+     * A cubby's name, wrapped at [TILE_NAME_W] in [TILE_NAME] dp bold, three lines at most. A word wider than that
+     * ("TurboGrafx-16", "Entertainment") would break in the middle, so the name is set smaller until its widest word
+     * fits, [TILE_NAME_MIN] dp at the least.
+     */
+    fun tileName(name: String, scale: Float): StaticLayout {
+        val p = paint(TILE_NAME, scale, TEXT, 700)
+        val widest = name.split(' ').maxOf { p.measureText(it) } / scale
+        if (widest > TILE_NAME_W) p.textSize = max(TILE_NAME_MIN, TILE_NAME * TILE_NAME_W / widest * 0.97f) * scale
+        return layout(name, p, (TILE_NAME_W * scale).toInt(), 3)
+    }
+
+    const val TILE_NAME = 16f
+    const val TILE_NAME_MIN = 11f
+    const val TILE_NAME_W = 96f
 
     /**
      * dir-d.css `.d-pg-bg`: a game page's backdrop, [shot] (an in-game screenshot) behind the page's scrims, or without
