@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -122,15 +123,22 @@ private fun Tabs(state: StoreState, onTap: (TapTarget) -> Unit, modifier: Modifi
                     )
                     if (tab == Tab.DOWNLOADS && ring != null) ProgressRing(ring)
                 }
-                if (on) {
-                    Box(
-                        Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).fillMaxWidth().height(3.dp)
-                            .clip(RoundedCornerShape(2.dp)).background(Retro.accent),
-                    )
-                }
+                if (on) TabUnderline()
             }
         }
         KeyGlyph("R1", Modifier.padding(horizontal = 8.dp))
+    }
+}
+
+/**
+ * The selected tab's bar, under its label (the header's tabs and Settings' sections). It takes the tab's size and never
+ * sets it: a bar filling the width the row offers made the tab as wide as all the row had left, which put L1 over the
+ * title on the left and left the other tabs and R1 no room.
+ */
+@Composable
+internal fun BoxScope.TabUnderline() {
+    Box(Modifier.matchParentSize().padding(bottom = 3.dp), contentAlignment = Alignment.BottomCenter) {
+        Box(Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)).background(Retro.accent))
     }
 }
 

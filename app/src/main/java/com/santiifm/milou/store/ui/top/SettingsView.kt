@@ -115,12 +115,7 @@ private fun SettingsHeader(section: SettingsSection, onTap: (TapTarget) -> Unit)
                         color = if (on) Retro.text else Color(0xFF9A9AA4),
                         modifier = Modifier.align(Alignment.Center),
                     )
-                    if (on) {
-                        Box(
-                            Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp).fillMaxWidth().height(3.dp)
-                                .clip(RoundedCornerShape(2.dp)).background(Retro.accent),
-                        )
-                    }
+                    if (on) TabUnderline()
                 }
             }
             KeyGlyph("R1", Modifier.padding(horizontal = 6.dp))
