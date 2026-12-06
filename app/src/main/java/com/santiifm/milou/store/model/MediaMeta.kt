@@ -26,4 +26,6 @@ data class MediaMeta(
     val titleShot: String?,
     /** A box front: the cover of games libretro has no box of, or only an Asian one for a western game (PS Vita). */
     val box: String?,
+    /** A poster, or the game's advertising flyer of the time: the store hangs them on its walls. */
+    val poster: String? = null,
 )

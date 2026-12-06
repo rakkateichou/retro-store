@@ -83,8 +83,9 @@ Keep the keystore off GitHub too: without it no update installs over the app. Th
 ## Media index
 
 The games' facts and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres,
-year, developer, publisher, overview, a YouTube video, screenshots, the title screen, and how many users rated it (the
-Featured shelf's order, never shown). `tools/media-index`, a standalone Gradle build that compiles the app's
+year, developer, publisher, overview, a YouTube video, screenshots, the title screen, a poster or the advertising flyer
+of the time (the store's walls hang them; a game without one hangs as its box art printed as a poster), and how many
+users rated it (the Featured shelf's order, never shown). `tools/media-index`, a standalone Gradle build that compiles the app's
 `core/media/` and `PlatformCatalog.kt`, turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library
 platform. `.github/workflows/media-index.yml` runs it every Monday (and by hand) and force-pushes the files as one
 commit to this repository's `media-data` branch, only from the default branch and only when a file changed. The app
@@ -118,10 +119,10 @@ the game and installs the same way. Removing a game deletes its stub and, with t
 
 ## Database
 
-Room (`MilouDatabase`, the file `milou_db`), version 9. Each version's schema is exported to `app/schemas/`, and the
+Room (`MilouDatabase`, the file `milou_db`), version 10. Each version's schema is exported to `app/schemas/`, and the
 migrations are listed in `data/local/ForkSchema.kt`: 2→3 parses the catalog rows, 4→5 keys the download queue, 5→6
 adds the store's games, 6→7 the install journal (`install_files`), 7→8 the media index's tables, 8→9 the PS Vita
-licences and DLC. `MigrationHarnessTest` runs them from a real v4 database. A new version bumps
+licences and DLC, 9→10 the games' posters. `MigrationHarnessTest` runs them from a real v4 database. A new version bumps
 `MilouDatabase.version`, appends its migration to `ForkMigrations.ALL` and commits the new schema; a released schema
 never changes in place (CI fails the run).
 

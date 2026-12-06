@@ -31,3 +31,21 @@ object GameMetaSchema {
     /** The tables this version adds. */
     val TABLES = listOf("game_meta", "game_meta_imports", "video_checks")
 }
+
+/**
+ * Milou r: version 10, a game's poster ([GameMetaEntity.poster]: a LaunchBox poster or the flyer of the time, which the
+ * store's walls hang). The rows imported before it have none, so the imports are forgotten too: the next
+ * [MediaRepository.ensure] of each console imports its file again (and fetches a newer one first: [MediaRepository.READS]).
+ */
+object GameMetaPosterSchema {
+    val SQL = listOf(
+        "ALTER TABLE `game_meta` ADD COLUMN `poster` TEXT",
+        "DELETE FROM `game_meta_imports`",
+    )
+
+    val MIGRATION = object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            SQL.forEach { db.execSQL(it) }
+        }
+    }
+}

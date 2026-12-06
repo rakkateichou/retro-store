@@ -43,6 +43,8 @@ class Room3d(
     private val scope: CoroutineScope,
     /** Pixels per dp of the flat prints. */
     private val scale: Float,
+    /** The posters the store's walls hang (none: box art printed as posters). */
+    private val posterSource: PosterSource = PosterSource { null },
 ) : Animated {
     private val core = screen.core
     val kit = RoomKit(core)
@@ -414,7 +416,9 @@ class Room3d(
         private var caption: Quad? = null
         val objs = LinkedHashMap<String, Obj3d>()
         private val labels = HashMap<String, Quad>()
-        private val props = HashMap<String, Quad>()
+        private val posters = HashMap<String, Poster>()
+        private val keychains = HashMap<String, Charm>()
+        private var dead = false
         private var p = first
         private val m = Mat4()
 
@@ -469,16 +473,27 @@ class Room3d(
                     q.show(world.shown && !r.labelsCut)
                 }
             }
-            val wantedProps = r.props.associateBy { it.key }
-            props.keys.filter { it !in wantedProps }.forEach { props.remove(it)?.destroy() }
-            for (pp in r.props) {
-                val q = props.getOrPut(pp.key) { Quad(kit, track, scene) }
-                q.later("prop|${pp.kind}|${pp.variant}", { PropArt.draw(pp.kind, pp.variant, scale) }) {
-                    it.place(pp.x, line0 - pp.h, PROP_Z, pp.w, pp.h)
+            // Unlit, the wall's posters and the keychains take the shelf's light by hand: the shelf in focus is the lit one.
+            val wantedPosters = r.posters.associateBy { it.key }
+            posters.keys.filter { it !in wantedPosters }.forEach { posters.remove(it)?.quad?.destroy() }
+            for (wp in r.posters) {
+                val poster = posters.getOrPut(wp.key) { Poster(Quad(kit, node, scene)) }
+                if (poster.of != wp) {
+                    poster.of = wp
+                    hang(poster, wp)
                 }
-                // Unlit, a prop takes the shelf's light by hand: the shelf in focus is the lit one; a neon sign glows.
-                q.dim(if (pp.kind == PropKind.NEON) 1f else if (r.active) PROP_LIT else PROP_DIM)
-                q.show(world.shown)
+                poster.quad.dim(if (r.active) POSTER_LIT else POSTER_DIM)
+                poster.quad.show(world.shown)
+            }
+            val wantedKeys = r.keychains.associateBy { it.key }
+            keychains.keys.filter { it !in wantedKeys }.forEach { keychains.remove(it)?.quad?.destroy() }
+            for (k in r.keychains) {
+                val charm = keychains.getOrPut(k.key) { Charm(k, Quad(kit, node, scene)) }
+                charm.quad.later("key|${k.kind}|${k.variant}|${k.drop}", { WallArt.keychain(k.kind, k.variant, k.drop, scale) }) {
+                    it.place(k.x - it.w / 2, line0 + WallDecor.KEY_TOP, KEY_Z)
+                }
+                charm.quad.dim(if (r.active) KEY_LIT else KEY_DIM)
+                charm.quad.show(world.shown)
             }
             val cap = r.caption
             caption = if (cap == null) { caption?.destroy(); null } else (caption ?: Quad(kit, track, scene)).also {
@@ -491,8 +506,76 @@ class Room3d(
 
         fun advance(now: Long): Boolean {
             kit.setTransform(node, m.identity().translate(0f, -lineGlide.value(now), 0f))
-            kit.setTransform(track, m.identity().translate(p.x0 - glide.value(now), 0f, 0f))
-            return glide.running(now) || lineGlide.running(now)
+            val off = glide.value(now)
+            kit.setTransform(track, m.identity().translate(p.x0 - off, 0f, 0f))
+            val fading = fadeKeychains(now, off)
+            return glide.running(now) || lineGlide.running(now) || fading
+        }
+
+        /**
+         * The keychains under the focused game's caption fade out of its way, and back once it has gone by
+         * ([KEY_FADE_MS]); true while one is fading.
+         */
+        private fun fadeKeychains(now: Long, off: Float): Boolean {
+            if (keychains.isEmpty()) return false
+            val dt = if (fadedAt == 0L) 0L else (now - fadedAt).coerceIn(0L, 100_000_000L)
+            fadedAt = now
+            val cap = p.caption
+            val q = caption
+            var capL = 0f
+            var capR = -1f
+            if (cap != null) {
+                val w = q?.w?.takeIf { it > 0f }?.let { it - 2 * UiPrints.PAD } ?: WallDecor.captionWidth(cap.title, cap.sub)
+                val x = p.x0 - off + if (cap.right) cap.x - w else cap.x
+                capL = x
+                capR = x + w
+            }
+            val step = if (mode.fades) dt / (KEY_FADE_MS * 1_000_000f) else 1f
+            var moving = false
+            for (c in keychains.values) {
+                val want = if (cap == null || WallDecor.clear(c.k, capL, capR)) 1f else 0f
+                if (c.alpha != want) {
+                    c.alpha = if (c.alpha < want) minOf(want, c.alpha + step) else maxOf(want, c.alpha - step)
+                    c.quad.opacity(c.alpha)
+                    if (c.alpha != want) moving = true
+                }
+            }
+            if (!moving) fadedAt = 0L
+            return moving
+        }
+
+        private var fadedAt = 0L
+
+        /** Draws [wp] on [poster]: the first of its games' posters the media index has, else the first's box art. */
+        private fun hang(poster: Poster, wp: WallPoster) {
+            val game = wp.games.firstOrNull() ?: return
+            scope.launch {
+                var url: String? = null
+                for (g in wp.games) {
+                    url = try { posterSource.poster(g) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
+                    if (url != null) break
+                }
+                if (dead || poster.of != wp) return@launch
+                val shape = "${wp.w}|${wp.h}|${wp.tilt}|${wp.variant}"
+                var key = if (url != null) "wall|$url|$shape" else "wall|box:${game.id}|$shape"
+                if (!poster.quad.has(key)) {
+                    val img = url?.let { loader.image(it, POSTER_PX) }
+                    if (img == null) key = "wall|box:${game.id}|$shape"
+                    val art = if (img == null && !poster.quad.has(key)) loader.art(game).await() else null
+                    if (img != null || art != null) {
+                        val bmp = withContext(Dispatchers.Default) {
+                            WallArt.poster(img, art, game.parts.full, loader.tonesOf(game), wp.w, wp.h, wp.tilt, wp.variant, scale)
+                        }
+                        if (dead || poster.of != wp || poster.quad.has(key)) bmp.recycle()
+                        else poster.quad.print(key, scale) { bmp }
+                    }
+                }
+                if (dead || poster.of != wp || !poster.quad.has(key)) return@launch
+                poster.quad.print(key, scale) { error("pooled") }
+                val q = poster.quad
+                q.place(wp.cx - q.w / 2, line0 + wp.cy - q.h / 2, POSTER_Z)
+                screen.invalidate()
+            }
         }
 
         fun show(on: Boolean) {
@@ -501,7 +584,8 @@ class Room3d(
             title?.show(on)
             caption?.show(on)
             labels.values.forEach { it.show(on && !p.labelsCut) }
-            props.values.forEach { it.show(on) }
+            posters.values.forEach { it.quad.show(on) }
+            keychains.values.forEach { it.quad.show(on) }
             objs.values.forEach { it.show(on) }
         }
 
@@ -510,8 +594,11 @@ class Room3d(
             objs.clear()
             labels.values.forEach { it.destroy() }
             labels.clear()
-            props.values.forEach { it.destroy() }
-            props.clear()
+            dead = true
+            posters.values.forEach { it.quad.destroy() }
+            posters.clear()
+            keychains.values.forEach { it.quad.destroy() }
+            keychains.clear()
             title?.destroy()
             caption?.destroy()
             kit.destroyNode(plank, scene)
@@ -519,6 +606,16 @@ class Room3d(
             kit.destroyNode(track, null)
             kit.destroyNode(node, null)
         }
+    }
+
+    /** A poster on a shelf's wall: its quad and the poster it shows (or is drawing). */
+    private class Poster(val quad: Quad) {
+        var of: WallPoster? = null
+    }
+
+    /** A keychain on a plank: its quad and how far it shows (it fades out of the caption's way). */
+    private class Charm(val k: Keychain, val quad: Quad) {
+        var alpha = 1f
     }
 
     // ---------- Search's console cubbies ----------
@@ -578,12 +675,23 @@ class Room3d(
         const val PLANK_X = -20f
         const val PLANK_W = W + 40f
 
-        /** A prop stands across the plank's middle, behind the games' fronts. */
-        const val PROP_Z = 6f
+        /** A poster is on the back wall (its face at -DEPTH / 2), just in front of it. */
+        const val POSTER_Z = -ShelfPlanner.DEPTH / 2 + 0.6f
 
-        /** A prop's brightness on the shelf in focus and on the others (the room's light is on the one in focus). */
-        const val PROP_LIT = 0.8f
-        const val PROP_DIM = 0.5f
+        /** A keychain hangs just in front of the plank's lip (its face at DEPTH / 2). */
+        const val KEY_Z = ShelfPlanner.DEPTH / 2 + 0.6f
+
+        /** Their brightness on the shelf in focus and on the others (the room's light is on the one in focus). */
+        const val POSTER_LIT = 0.62f
+        const val POSTER_DIM = 0.4f
+        const val KEY_LIT = 0.85f
+        const val KEY_DIM = 0.55f
+
+        /** How long a keychain takes to fade out of the caption's way, or back. */
+        const val KEY_FADE_MS = 160f
+
+        /** A poster's picture is loaded at most this long (px). */
+        const val POSTER_PX = 560
 
         /** dir-d.css `.d-mo .d-row`: shelves gliding up when one above them goes. */
         const val ROW_MS = 320L

@@ -54,6 +54,7 @@ class MediaRepositoryTest {
         id = 1001, name = "Dante's Inferno", year = 2010, genres = listOf("Action", "Adventure"),
         developer = "Artificial Mind and Movement", publisher = "Electronic Arts", players = 1, videoId = "Dante000001",
         titleShot = "t.png", shots = listOf("s1.png", "s2.jpg"), box = "b.jpg", overview = "Nine circles.",
+        poster = "f.jpg",
     )
     private val loco = MediaRecord(id = 7094, name = "LocoRoco", year = 2006, genres = listOf("Platform"))
     private val v1 = index(dante, loco)
@@ -95,6 +96,7 @@ class MediaRepositoryTest {
         assertEquals(listOf(IMG + "s1.png", IMG + "s2.jpg"), meta.shots)
         assertEquals(IMG + "t.png", meta.titleShot)
         assertEquals(IMG + "b.jpg", meta.box)
+        assertEquals(IMG + "f.jpg", meta.poster)
         assertEquals("Nine circles.", meta.overview)
         assertNull("no LaunchBox game for it", media.meta(GameKey(PSP, "unknown homebrew")))
         assertEquals(meta, media.observe(GameKey(PSP, "dante's inferno")).first())
@@ -153,6 +155,23 @@ class MediaRepositoryTest {
             assertEquals(1001L, media.meta(GameKey(PSP, "dante's inferno"))?.launchBoxId)
         }
         assertFalse("nothing half-written is left", File(dir, "psp.json.gz.part").exists())
+    }
+
+    @Test
+    fun `a file an app that read less checked is asked about again at once, and imported with what it has now`() = runBlocking {
+        media.ensure(PSP)
+        // As the app before the posters left it: no "reads", and the file without them.
+        val state = File(dir, "psp.state")
+        state.writeText(state.readLines().filterNot { it.startsWith("reads=") }.joinToString(System.lineSeparator()))
+        server.serve("psp.json.gz", gz(index(dante.copy(poster = "new.jpg"), loco)), "\"v2\"")
+        now += 1
+
+        assertTrue(media.ensure(PSP))
+        assertEquals("/psp.json.gz If-None-Match=\"v1\"", server.requests.last())
+        assertEquals(IMG + "new.jpg", media.meta(GameKey(PSP, "dante's inferno"))?.poster)
+        now += 1
+        media.ensure(PSP)
+        assertEquals("then a week as before", 2, server.requests.size)
     }
 
     @Test

@@ -22,7 +22,7 @@ import java.util.zip.GZIPOutputStream
  *  "keys":{"locoroco":7094},"overrides":{"punch-out!!":219076},
  *  "games":{"7094":{"name":"LocoRoco","y":2006,"g":["Platform"],"d":"Japan Studio","p":"Sony Computer Entertainment",
  *    "n":1,"v":"pFKpyScxv0k","t":"<title screen>.png","s":["<gameplay>.png"],"b":"<box front>.jpg","o":"The blob-like...",
- *    "r":40}}}
+ *    "r":40,"f":"<poster or flyer>.jpg"}}}
  * ```
  * Images are file names on [imageBase]. Written with sorted keys and games in id order, so the same data gives the
  * same bytes (and the same ETag on raw.githubusercontent.com, so devices get a 304).
@@ -68,6 +68,7 @@ data class MediaIndexFile(
             g.box?.let { w.name("b").value(it) }
             g.overview?.let { w.name("o").value(it) }
             g.ratings?.let { w.name("r").value(it.toLong()) }
+            g.poster?.let { w.name("f").value(it) }
             w.endObject()
         }
         w.endObject()
@@ -156,6 +157,7 @@ data class MediaIndexFile(
             var box: String? = null
             var overview: String? = null
             var ratings: Int? = null
+            var poster: String? = null
             beginObject()
             while (hasNext()) {
                 val field = nextName()
@@ -173,11 +175,12 @@ data class MediaIndexFile(
                     "b" -> box = nextString()
                     "o" -> overview = nextString()
                     "r" -> ratings = nextInt()
+                    "f" -> poster = nextString()
                     else -> skipValue()
                 }
             }
             endObject()
-            return MediaRecord(id, name, year, genres, developer, publisher, players, videoId, titleShot, shots, box, overview, ratings)
+            return MediaRecord(id, name, year, genres, developer, publisher, players, videoId, titleShot, shots, box, overview, ratings, poster)
         }
     }
 }
@@ -208,4 +211,9 @@ data class MediaRecord(
      * Never shown (the store has no ratings).
      */
     val ratings: Int? = null,
+    /**
+     * A "Poster", else an "Advertisement Flyer - Front" (the ads of the time), North American and region-free first:
+     * the store's walls hang it. Added after [VERSION] 1: an app that doesn't know it skips it.
+     */
+    val poster: String? = null,
 )

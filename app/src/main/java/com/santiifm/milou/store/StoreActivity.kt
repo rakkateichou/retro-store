@@ -27,6 +27,7 @@ import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.meta.MediaRepository
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.stage.FilamentStage
+import com.santiifm.milou.store.stage3d.stage.PosterSource
 import com.santiifm.milou.store.stage3d.stage.ShotSource
 import com.santiifm.milou.store.state.Button
 import com.santiifm.milou.store.state.StoreInput
@@ -54,6 +55,10 @@ abstract class StoreActivity : ComponentActivity() {
             screenshots = intent?.getBooleanExtra(EXTRA_SCREENSHOTS, false) == true,
             // A game page's backdrop: its screenshots from the media index.
             shots = ShotSource { item -> (item as? StoreItem.OfGame)?.let { media.get().meta(it.game.key)?.shots }.orEmpty() },
+            // The walls' posters: a game's poster or flyer, once its console's media index is in.
+            posters = PosterSource { item ->
+                (item as? StoreItem.OfGame)?.game?.key?.let { key -> media.get().run { ensure(key.consoleId); meta(key)?.poster } }
+            },
         )
     }
 

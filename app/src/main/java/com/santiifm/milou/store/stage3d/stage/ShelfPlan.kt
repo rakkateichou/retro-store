@@ -100,8 +100,10 @@ data class PlacedRow(
     val rack: Boolean = false,
     /** A rack's length along its track (dp): its stand is as long, plus [SceneLayout.RACK_PAD] at either end. */
     val rackLength: Float = 0f,
-    /** The props standing among the games ([ShelfProps]), on the track like them. */
-    val props: List<PlacedProp> = emptyList(),
+    /** Posters on its back wall, behind the games ([WallDecor]); they don't scroll. */
+    val posters: List<WallPoster> = emptyList(),
+    /** Keychains hanging off its plank's edge ([WallDecor]); they don't scroll either. */
+    val keychains: List<Keychain> = emptyList(),
 )
 
 /** A game standing in a console's cubby: [x] its left in the cubby, [z] its depth. */
@@ -163,10 +165,10 @@ class ShelfPlanner {
             if (!sees(span, top - 70f, top + LINE + 45f)) return@forEachIndexed
             rows += row(
                 s.worldKey, r, top + LINE, BAY, -LINE - TUP, i == s.row, s.fast, camY, now,
-                caption = true, dim = true, props = true,
+                caption = true, dim = true, decor = true,
             ) { o -> TapTarget.ShelfItem(r.key, o.id) }
         }
-        pads(rows, SceneLayout.storeRowTop(s.rows.size), BAY, LINE, camY, span, padProps = s.rows.isNotEmpty())
+        pads(rows, SceneLayout.storeRowTop(s.rows.size), BAY, LINE, camY, span, decor = s.rows)
         return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
     }
 
@@ -266,30 +268,20 @@ class ShelfPlanner {
         caption: Boolean,
         dim: Boolean,
         open: Boolean = false,
-        props: Boolean = false,
+        decor: Boolean = false,
         tapOf: (SceneObject) -> TapTarget,
     ): PlacedRow {
         val sized = r.objects.map { size(it, r.mode) }
         val xs = FloatArray(sized.size)
-        val after = if (props && !open) ShelfProps.after(r.key, sized.size).toHashSet() else emptySet()
-        val placedProps = ArrayList<PlacedProp>()
         var x = 0f
         sized.forEachIndexed { i, (w, _, _) ->
             // The active download stands open: room for its lid on the left (dir-d.js syncDl).
             xs[i] = if (open) x + 0.96f * w - w / 2 + 14f else x
             x = xs[i] + w + if (open) w else GAP
-            if (i in after) {
-                // A prop after this game: the games after it move along to make its room.
-                val (kind, v) = ShelfProps.kind(r.key, placedProps.size)
-                placedProps += PlacedProp("${r.key}#${placedProps.size}", kind, v, x + PROP_PAD)
-                x += kind.w + 2 * PROP_PAD + GAP
-            }
         }
         val col = r.col.coerceIn(0, max(0, sized.size - 1))
         val k = "$world/${r.key}"
-        // The prop at the shelf's end is part of the track: the last game scrolls far enough to show it.
-        val end = placedProps.lastOrNull()?.takeIf { sized.isNotEmpty() && it.x > xs.last() }
-        val off = if (open || sized.isEmpty()) 0f else scrollTo(xs, sized, col, offs[k] ?: 0f, end).also { offs[k] = it }
+        val off = if (open || sized.isEmpty()) 0f else scrollTo(xs, sized, col, offs[k] ?: 0f).also { offs[k] = it }
         val offNow = now.track(r.key) ?: off
         val lo = min(offNow, off) - 40f - PREFETCH_X
         val hi = max(offNow, off) + VIEW + 40f + PREFETCH_X
@@ -309,7 +301,6 @@ class ShelfPlanner {
                 label, tapOf(o),
             )
         }
-        val shownProps = placedProps.filter { it.x + it.w >= lo && it.x <= hi }
         val cap = if (caption && focus >= 0) {
             val o = r.objects[focus]
             val right = PX - off + xs[focus] > W - 330f
@@ -319,25 +310,36 @@ class ShelfPlanner {
             r.key, line, back, r.title, r.count, titleY, PX, off, active, focusAt,
             if (focus >= 0) sized[focus].first else null, fast && active, objects, cap,
             labelsCut = r.labels && line - camY + LIP + 7f > H - 22f,
-            props = shownProps,
+            posters = if (decor) posters(r) else emptyList(),
+            keychains = if (decor) WallDecor.keychains(r.key) else emptyList(),
         )
     }
 
-    /** SceneLayout.scrollTo over exact sizes (the 3D objects aren't rounded). */
-    private fun scrollTo(xs: FloatArray, sized: List<Triple<Float, Float, Float>>, c: Int, prev: Float, end: PlacedProp? = null): Float {
-        val slots = sized.mapIndexed { i, (w, h, _) -> SceneLayout.Slot(xs[i], w, h) }
-        return SceneLayout.scrollTo(if (end == null) slots else slots + SceneLayout.Slot(end.x, end.w + PROP_PAD, end.h), c, prev)
-    }
+    /** A store shelf's posters ([WallDecor.posters]): a shelf shows a few dozen games at most, so this is cheap. */
+    private fun posters(r: SceneRow): List<WallPoster> =
+        WallDecor.posters(r.key, WallDecor.titleEnd(r.title, r.count), r.objects.map { it.item.id })
+            .map { p -> p.copy(games = p.picks.map { r.objects[it].item }) }
 
-    /** Empty bays under the last shelf, so the view is never half black (dir-d.js `pads`). */
-    private fun pads(rows: MutableList<PlacedRow>, from: Float, bay: Float, line: Float, camY: Float, span: FloatArray, padProps: Boolean = false) {
+    /** SceneLayout.scrollTo over exact sizes (the 3D objects aren't rounded). */
+    private fun scrollTo(xs: FloatArray, sized: List<Triple<Float, Float, Float>>, c: Int, prev: Float): Float =
+        SceneLayout.scrollTo(sized.mapIndexed { i, (w, h, _) -> SceneLayout.Slot(xs[i], w, h) }, c, prev)
+
+    /**
+     * Empty bays under the last shelf, so the view is never half black (dir-d.js `pads`): with posters of [decor]'s games
+     * on their walls and keychains on their planks (none when null).
+     */
+    private fun pads(rows: MutableList<PlacedRow>, from: Float, bay: Float, line: Float, camY: Float, span: FloatArray, decor: List<SceneRow>? = null) {
+        val games by lazy { decor.orEmpty().flatMap { r -> r.objects.map { it.item } } }
+        val ids by lazy { games.map { it.id } }
         var top = from
         var k = 0
         while (top < camY + H + 20f && k < 3) {
             if (sees(span, top - 70f, top + line + 45f)) {
                 rows += PlacedRow(
                     "pad:$k", top + line, bay, null, null, 0f, PX, 0f, false, -1, null, false, emptyList(), null, false,
-                    props = if (padProps) ShelfProps.pad(k, W - 2 * PX) else emptyList(),
+                    posters = if (decor.isNullOrEmpty()) emptyList()
+                    else WallDecor.padPosters(k, ids).map { p -> p.copy(games = p.picks.map { games[it] }) },
+                    keychains = if (decor.isNullOrEmpty()) emptyList() else WallDecor.keychains("pad:$k"),
                 )
             }
             k++
@@ -477,9 +479,6 @@ class ShelfPlanner {
 
         /** About one object beyond either end of the view is built too. */
         const val PREFETCH_X = SceneLayout.OBJ_W + GAP
-
-        /** Room either side of a prop, on top of the games' gap. */
-        const val PROP_PAD = 6f
 
         /** The featured game turns toward the text (dir-d.js `aim: -0.55`); a cubby's toward the middle. */
         const val TILE_AIM = 0.4f

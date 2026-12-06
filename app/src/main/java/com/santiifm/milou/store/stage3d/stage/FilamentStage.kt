@@ -56,6 +56,7 @@ import kotlinx.coroutines.cancel
 class FilamentStage(
     private val screenshots: Boolean = false,
     private val shots: ShotSource = ShotSource { emptyList() },
+    private val posters: PosterSource = PosterSource { null },
 ) : Stage {
     private val flat = FlatStage()
     private var failed by mutableStateOf(false)
@@ -80,7 +81,7 @@ class FilamentStage(
         }
         val context = LocalContext.current
         val covers = LocalCoverSource.current
-        val host = remember { Host.start(context, covers, shots) }
+        val host = remember { Host.start(context, covers, shots, posters) }
         if (host == null) {
             flat.Content(scene, onTap, modifier)
             LaunchedEffect(Unit) { failed = true }
@@ -130,7 +131,13 @@ class FilamentStage(
     }
 
     /** The 3D stage's engine side, from the first composition to the last. */
-    private class Host(private val context: Context, private val core: Store3dCore, private val covers: CoverSource, private val shots: ShotSource) {
+    private class Host(
+        private val context: Context,
+        private val core: Store3dCore,
+        private val covers: CoverSource,
+        private val shots: ShotSource,
+        private val posters: PosterSource,
+    ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var screen: ScreenRenderer? = null
         private var room: Room3d? = null
@@ -146,7 +153,7 @@ class FilamentStage(
             screen = s
             val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope)
             val density = context.resources.displayMetrics.density
-            val r = Room3d(s, loader, scope, density.coerceAtMost(3f))
+            val r = Room3d(s, loader, scope, density.coerceAtMost(3f), posters)
             room = r
             page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f))
             val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
@@ -199,8 +206,8 @@ class FilamentStage(
 
         companion object {
             /** A host on the shared engine; null when Filament can't load (the JVM tests). */
-            fun start(context: Context, covers: CoverSource, shots: ShotSource): Host? = try {
-                Host(context, Store3dCore.acquire(), covers, shots)
+            fun start(context: Context, covers: CoverSource, shots: ShotSource, posters: PosterSource): Host? = try {
+                Host(context, Store3dCore.acquire(), covers, shots, posters)
             } catch (t: Throwable) {
                 Log.w(TAG, "No Filament: the flat stage stands in", t)
                 null
