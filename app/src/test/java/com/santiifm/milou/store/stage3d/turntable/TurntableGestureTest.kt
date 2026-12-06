@@ -31,7 +31,17 @@ class TurntableGestureTest {
     }
 
     private val renderer = FakeRenderer()
-    private val driver = TurntableDriver(renderer)
+
+    /** Frames by hand: the inspected medium's coast. */
+    private class FakeFrames : com.santiifm.milou.store.stage3d.FrameScheduler {
+        var pending: ((Long) -> Unit)? = null
+        override fun post(callback: (frameTimeNanos: Long) -> Unit) { pending = callback }
+        override fun cancel() { pending = null }
+        fun run(at: Long): Boolean { val p = pending ?: return false; pending = null; p(at); return true }
+    }
+
+    private val frames = FakeFrames()
+    private val driver = TurntableDriver(renderer, frames)
     private val game = TurntableGame("game:psp/locoroco", "LocoRoco", "psp", "LocoRoco (USA)", KitFormats.PSP, BackFacts("LocoRoco"))
     private val last get() = renderer.shown.last()
 
@@ -99,6 +109,25 @@ class TurntableGestureTest {
     }
 
     @Test
+    fun `inspected, a medium let go while turning coasts on the same way and stops`() {
+        driver.update(game, TurnState(), reduced = false)
+        driver.update(game, TurnState(inspect = true), reduced = false)
+        driver.down(100f, 100f, 0)
+        driver.move(110f, 100f, 16)
+        driver.move(120f, 100f, 32)
+        val at = renderer.inspects.last()!!
+        assertNull(driver.up(40))
+        var t = System.nanoTime()
+        var n = 0
+        while (frames.run(t)) { t += 16_000_000; n++ }
+        assertTrue("it coasted for some frames: $n", n in 3..200)
+        val end = renderer.inspects.last()!!
+        assertTrue("turned further the same way", end != at && end.y * at.y >= 0f && kotlin.math.abs(end.y) > kotlin.math.abs(at.y))
+        driver.down(100f, 100f, 1000)
+        assertNull("a touch stops it", frames.pending)
+    }
+
+    @Test
     fun `inspected, a finger turns the medium every way and it stays, the store hears only a tap that puts it back`() {
         driver.update(game, TurnState(), reduced = false)
         driver.update(game, TurnState(inspect = true), reduced = false)
@@ -115,8 +144,9 @@ class TurntableGestureTest {
         assertTrue(driver.turning)
         assertNull(driver.move(160f, 150f, 48)) // then sideways
         assertEquals(tipped.turned(60f * TurntableDriver.INSPECT_K, 0f), renderer.inspects.last())
-        assertNull(driver.up())
+        assertNull("lifted after a pause", driver.up(48 + com.santiifm.milou.store.stage3d.Coast.STALE_MS + 1))
         assertFalse(driver.turning)
+        assertNull("nothing to carry", frames.pending)
 
         driver.update(game, TurnState(inspect = true), reduced = false) // the store's next frame
         assertEquals("it stays as the finger left it", tipped.turned(60f * TurntableDriver.INSPECT_K, 0f), renderer.inspects.last())

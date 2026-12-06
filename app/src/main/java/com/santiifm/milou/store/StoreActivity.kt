@@ -18,6 +18,8 @@ import com.santiifm.milou.store.audio.StoreMusicHost
 import com.santiifm.milou.store.boot.FrontScan
 import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
+import com.santiifm.milou.store.input.RightStick
+import android.view.InputDevice
 import com.santiifm.milou.store.input.TouchModeExit
 import com.santiifm.milou.store.media.MusicDuck
 import com.santiifm.milou.store.screen2.CompanionPrefs
@@ -116,6 +118,19 @@ abstract class StoreActivity : ComponentActivity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = super.dispatchTouchEvent(ev).also { TouchModeExit.after(ev, this) }
+
+    /** The right stick turns the open game ([RightStick]); the event goes on, so the left stick still makes D-pad keys. */
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) && ev.action == MotionEvent.ACTION_MOVE) {
+            RightStick.set(ev.getAxisValue(MotionEvent.AXIS_Z), ev.getAxisValue(MotionEvent.AXIS_RZ))
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    override fun onPause() {
+        RightStick.set(0f, 0f)
+        super.onPause()
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val mapped = mapper.onKey(
