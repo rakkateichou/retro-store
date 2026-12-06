@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import com.santiifm.milou.store.input.RightStick
+import com.santiifm.milou.store.stage3d.Coast
+import com.santiifm.milou.store.stage3d.Orient
 import android.os.Handler
 import android.os.Looper
 import com.google.android.filament.Camera
@@ -98,6 +101,9 @@ class PageStage3d(
         view.setShadowingEnabled(true)
         screen.add(this)
         room.stepBack = { now -> back.value(now) }
+        RightStick.listener = {
+            if (open?.closing == false) { screen.invalidate(); screen.requestFrame() }
+        }
     }
 
     /**
@@ -126,7 +132,29 @@ class PageStage3d(
     private fun openLook(page: SceneObject) =
         ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED)
 
+    /** The right stick's turn of the open game ([RightStick]; a case turns its medium), and its coast once let go. */
+    private var stickTurn = Orient.IDENTITY
+    private val stickCoast = Coast()
+    private var stickAt = 0L
+
+    /** The right stick's turn this frame: whether the game still turns. */
+    private fun stick(o: Open, now: Long): Boolean {
+        val dt = if (stickAt == 0L) 0f else ((now - stickAt) / 1e9f).coerceIn(0f, 0.05f)
+        stickAt = now
+        val d = if (RightStick.held) {
+            stickCoast.set(RightStick.x * STICK_DEG_S, RightStick.y * STICK_DEG_S)
+            floatArrayOf(stickCoast.vx * dt, stickCoast.vy * dt)
+        } else if (mode.motion) stickCoast.step(dt) else null
+        if (d == null) { stickCoast.stop(); stickAt = 0L; return false }
+        stickTurn = stickTurn.turned(d[0], d[1])
+        o.obj.orient(stickTurn, now, instant = true)
+        return true
+    }
+
     private fun start(page: SceneObject, now: Long) {
+        stickTurn = Orient.IDENTITY
+        stickCoast.stop()
+        stickAt = 0L
         val item = page.item
         val format = ObjectFormat.of(item.consoleId)
         val px = SceneLayout.pxFor(item.consoleId, SizeMode.PAGE)
@@ -180,6 +208,9 @@ class PageStage3d(
 
     private fun close(o: Open, now: Long) {
         o.closing = true
+        // The stick's turn goes back as the game flies home.
+        stickCoast.stop(); stickAt = 0L
+        if (!stickTurn.identity) { stickTurn = Orient.IDENTITY; o.obj.orient(Orient.IDENTITY, now, instant = !mode.motion) }
         room.cover(false)
         // Where it lands: the shelf object as it is now (it may have moved, or gone).
         val src = room.find(o.id)?.takeIf { it.obj != null }
@@ -288,6 +319,7 @@ class PageStage3d(
         kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
         if (o.flight.running(now)) moving = true
         if (!o.closing) {
+            if (stick(o, now)) moving = true
             if (now >= o.coverAt && a >= 1f) room.cover(true) else moving = true
         } else if (now >= o.finishAt) {
             // Not inside a frame: the copy leaves the screen's list of moving things.
@@ -299,6 +331,7 @@ class PageStage3d(
     fun destroy() {
         if (destroyed) return
         destroyed = true
+        RightStick.listener = null
         handler.removeCallbacksAndMessages(null)
         open?.let { finish(it) }
         screen.remove(this)
@@ -315,6 +348,8 @@ class PageStage3d(
     private companion object {
         const val MS = 1_000_000L
         const val SHOT_PX = 1024
+        /** How fast the right stick turns the open game at its rim (degrees per second). */
+        const val STICK_DEG_S = 160f
         /** The backdrop is a blurred or busy picture under scrims: 1.5 px per dp is plenty. */
         const val BACKDROP_SCALE = 1.5f
     }

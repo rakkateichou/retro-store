@@ -12,8 +12,9 @@ data class DlcRow(val dlc: Dlc, val action: ActionState?)
 
 /**
  * Milou r: a PS Vita game's DLC on its page, as part of [StoreReducer] (pure). The rows are the selected version's
- * (its title id's), between the action and the media strip: Down from the action goes onto them, Down from the last
- * onto the strip, Up from the strip back onto the last; A gets the DLC under the cursor. A DLC can be got once Vita3K
+ * (its title id's), on the bottom screen only: Down from the action goes onto the media strip as on any page, Down
+ * from the strip (or from the action when there is no strip) onto the rows below it, Up from the first row back onto
+ * the strip (or the action); A gets the DLC under the cursor. A DLC can be got once Vita3K
  * has the game ([DlcBlock]); until then its row shows its size and the page says why, briefly ([blockText]).
  */
 internal object DlcFlow {
@@ -65,18 +66,16 @@ internal object DlcFlow {
         val rows = rows(state, page)
         if (rows.isEmpty()) return null
         val at = focused(state, page)
+        val items = MediaReducer.items(state, page)
         fun to(i: Int) = Result(StoreReducer.replaceTop(state, page.copy(dlc = i, onRemove = false, media = PageMedia())))
         if (at >= 0) {
             return when (b) {
-                Button.UP -> to(at - 1)
-                Button.DOWN -> when {
-                    at < rows.size - 1 -> to(at + 1)
-                    else -> {
-                        val items = MediaReducer.items(state, page)
-                        if (items.isEmpty()) Result(state)
-                        else Result(StoreReducer.replaceTop(state, page.copy(dlc = -1, media = PageMedia(tile = 0, tileId = items[0].id))))
-                    }
+                Button.UP -> when {
+                    at > 0 -> to(at - 1)
+                    items.isNotEmpty() -> Result(StoreReducer.replaceTop(state, page.copy(dlc = -1, media = PageMedia(tile = 0, tileId = items[0].id))))
+                    else -> to(-1)
                 }
+                Button.DOWN -> if (at < rows.size - 1) to(at + 1) else Result(state)
                 Button.A -> get(state, page, rows[at])
                 // Not onto Remove from here: it is right of the action only.
                 Button.LEFT, Button.RIGHT -> Result(state)
@@ -84,8 +83,7 @@ internal object DlcFlow {
             }
         }
         return when {
-            b == Button.DOWN && !page.media.onStrip -> to(0)
-            b == Button.UP && page.media.onStrip -> to(rows.size - 1)
+            b == Button.DOWN && (page.media.onStrip || items.isEmpty()) -> to(0)
             else -> null
         }
     }

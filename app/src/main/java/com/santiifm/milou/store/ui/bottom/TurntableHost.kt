@@ -124,7 +124,7 @@ private fun TurntableView(host: HostedTurntable, scale: State<Float>, tx: State<
                             val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id }
                             if (change == null || !change.pressed) {
                                 done = true
-                                (if (change == null) driver.cancel() else driver.up())?.let(send)
+                                (if (change == null) driver.cancel() else driver.up(change.uptimeMillis))?.let(send)
                                 change?.consume()
                             } else {
                                 val p = onScreen(change.position)

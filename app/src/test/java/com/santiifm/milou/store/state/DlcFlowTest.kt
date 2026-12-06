@@ -73,14 +73,20 @@ class DlcFlowTest {
     }
 
     @Test
-    fun `the strip comes after the last DLC, and Up from it goes back onto that DLC`() {
+    fun `with screenshots, Down from the action goes onto them, Down again onto the DLC, Up back the same way`() {
         var s = page().input(MediaInput.Loaded(gravity.key, GameMedia(shots = listOf("https://images.launchbox-app.com/shot.png"))))
-        s = s.go(Button.DOWN, Button.DOWN, Button.DOWN)
-        assertEquals(0, s.page.media.tile)
+        s = s.go(Button.DOWN)
+        assertTrue("the screenshots first, as on any page", s.page.media.onStrip)
         assertEquals(-1, s.model.dlc!!.focused)
-        s = s.go(Button.UP)
-        assertEquals(1, s.page.dlc)
+        s = s.go(Button.DOWN)
+        assertEquals(0, s.page.dlc)
         assertFalse(s.page.media.onStrip)
+        s = s.go(Button.DOWN, Button.DOWN)
+        assertEquals("the last row is the end", 1, s.page.dlc)
+        s = s.go(Button.UP, Button.UP)
+        assertTrue("from the first row back onto the screenshots", s.page.media.onStrip)
+        s = s.go(Button.UP)
+        assertTrue(s.model.actionFocused)
     }
 
     @Test

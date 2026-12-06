@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.stage3d.turntable
 
+import com.santiifm.milou.store.stage3d.ChoreographerScheduler
+import com.santiifm.milou.store.stage3d.Coast
+import com.santiifm.milou.store.stage3d.FrameScheduler
 import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.TurnDrag
 import com.santiifm.milou.store.state.StoreInput
@@ -14,11 +17,15 @@ import kotlin.math.abs
  *
  * A touch that never moved is a tap, which inspects the game ([StoreInput.Inspect]): its case opens and the medium
  * comes out, large. While it is inspected a finger turns the medium every way, [INSPECT_K] degrees per dp it moves
- * (sideways about the screen's vertical, up and down about its horizontal), and it stays as the finger leaves it; the
- * store doesn't hear of that turn. Another tap puts the game back. Positions are in dp on the screen, times in ms. Main
+ * (sideways about the screen's vertical, up and down about its horizontal); let go while moving, it coasts on a little
+ * and slows to a stop ([Coast]), and it stays where it stops; the store doesn't hear of that turn. Another tap puts the game back. Positions are in dp on the screen, times in ms. Main
  * thread only; pure apart from the renderer.
  */
-class TurntableDriver(private val renderer: TurntableRenderer) {
+class TurntableDriver(
+    private val renderer: TurntableRenderer,
+    /** The frames the inspected medium coasts on. */
+    private val frames: FrameScheduler = ChoreographerScheduler(),
+) {
     private var game: TurntableGame? = null
     private var state = TurnState()
     private var reduced = false
@@ -32,10 +39,35 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     /** An inspection's touch: where the finger last was, and whether it has moved past a tap. */
     private var free: FreeDrag? = null
 
-    private class FreeDrag(val x0: Float, val y0: Float) {
+    private class FreeDrag(val x0: Float, val y0: Float, var lt: Long) {
         var lx = x0
         var ly = y0
         var moved = false
+    }
+
+    /** The inspected medium's remaining turn after the finger lets go, and the last frame's time. */
+    private val coast = Coast()
+    private var coastAt = 0L
+    private var coasting = false
+
+    private fun stopCoast() {
+        coast.stop()
+        if (coasting) frames.cancel()
+        coasting = false
+    }
+
+    private fun coastFrame(nowNanos: Long) {
+        coasting = false
+        val g = game ?: return
+        if (!state.inspect) return
+        // The first frame only starts the clock (the frames' clock is the scheduler's own).
+        val dt = if (coastAt == 0L) 0f else ((nowNanos - coastAt) / 1e9f).coerceIn(0f, 0.05f)
+        coastAt = nowNanos
+        val d = coast.step(dt) ?: return
+        orient = orient.turned(d[0], d[1])
+        renderer.show(g, turn, instant = true, reduced = reduced, inspect = orient)
+        coasting = true
+        frames.post(::coastFrame)
     }
 
     /** Whether the game is inspected (the store's state). */
@@ -57,10 +89,12 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     fun update(game: TurntableGame, turn: TurnState, reduced: Boolean) {
         if (game.id != this.game?.id) {
             drag = null; live = null; settling = null; free = null
+            stopCoast()
         }
         if (!turn.inspect) {
             orient = Orient.IDENTITY
             free = null
+            stopCoast()
         } else if (!this.state.inspect) {
             drag = null; live = null; settling = null
         }
@@ -78,7 +112,8 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     fun down(x: Float, y: Float, timeMs: Long) {
         if (game == null) return
         if (state.inspect) {
-            free = FreeDrag(x, y)
+            stopCoast()
+            free = FreeDrag(x, y, timeMs)
             return
         }
         live = null
@@ -91,8 +126,11 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
             val g = game ?: return null
             if (!f.moved && abs(x - f.x0) < TurnDrag.SLOP && abs(y - f.y0) < TurnDrag.SLOP) return null
             f.moved = true
-            orient = orient.turned((x - f.lx) * INSPECT_K, (y - f.ly) * INSPECT_K)
-            f.lx = x; f.ly = y
+            val dx = (x - f.lx) * INSPECT_K
+            val dy = (y - f.ly) * INSPECT_K
+            orient = orient.turned(dx, dy)
+            coast.track(dx, dy, timeMs - f.lt, timeMs)
+            f.lx = x; f.ly = y; f.lt = timeMs
             renderer.show(g, turn, instant = true, reduced = reduced, inspect = orient)
             return null
         }
@@ -105,12 +143,19 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
         return if (first) StoreInput.Turn(g.id, state.degrees, dragging = true) else null
     }
 
-    /** The finger lifted: the turn it settles on (the store keeps it), a tap on the game, or nothing (a slide). */
-    fun up(): StoreInput? {
+    /** The finger lifted (at [timeMs]): the turn it settles on (the store keeps it), a tap on the game, or nothing (a slide). */
+    fun up(timeMs: Long? = null): StoreInput? {
         free?.let { f ->
             free = null
             val g = game ?: return null
-            return if (f.moved) null else StoreInput.Inspect(g.id, on = false)
+            if (!f.moved) return StoreInput.Inspect(g.id, on = false)
+            coast.release(timeMs ?: f.lt)
+            if (coast.moving && !reduced) {
+                coastAt = 0L
+                coasting = true
+                frames.post(::coastFrame)
+            } else coast.stop()
+            return null
         }
         val d = drag ?: return null
         val g = game ?: return null
@@ -126,6 +171,7 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     /** The touch was taken away: a turn under way settles as on a release; it is never a tap. */
     fun cancel(): StoreInput? {
         free = null
+        stopCoast()
         if (live != null) return up()
         drag = null
         return null
