@@ -2,12 +2,18 @@ package com.santiifm.milou.store.stage
 
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreConsole
+import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.state.Button
+import com.santiifm.milou.store.state.GameMedia
+import com.santiifm.milou.store.state.MediaInput
 import com.santiifm.milou.store.state.StoreFixtures
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ScenesTest {
@@ -68,5 +74,25 @@ class ScenesTest {
         assertEquals(listOf("PSP Game 1", "PSP Game 2", "PSP Game 3"), tiles.single { it.consoleId == StoreFixtures.PSP }.objects.map { it.item.parts.full })
         assertEquals(3, tiles.single { it.consoleId == StoreFixtures.SNES }.objects.size)
         assertEquals(emptyList<SceneObject>(), tiles.single { it.consoleId == StoreFixtures.PSX }.objects)
+    }
+
+    @Test
+    fun `the settings page and a game's media viewer cover the stage, nothing else does`() {
+        var t = 1_000L
+        fun StoreState.press(b: Button) = StoreReducer.reduce(this, StoreInput.Press(b, atMs = ++t * 400)).state
+        val shelves = StoreFixtures.loaded()
+        assertFalse(Scenes.of(shelves).covered)
+        val settings = shelves.press(Button.START)
+        assertTrue(Scenes.of(settings).covered)
+        assertFalse(Scenes.of(settings.press(Button.START)).covered)
+        // A game's page and its media strip leave the room in sight around the page; the viewer covers it all.
+        val opened = shelves.press(Button.A)
+        val page = StoreReducer.reduce(opened, MediaInput.Loaded(opened.gamePage!!.item.gameKey!!, GameMedia(shots = listOf("https://x/1.png")))).state
+        val strip = page.press(Button.DOWN)
+        assertFalse(Scenes.of(page).covered)
+        assertFalse(Scenes.of(strip).covered)
+        val viewer = strip.press(Button.A)
+        assertTrue(Scenes.of(viewer).covered)
+        assertFalse("closed, the page is seen again", Scenes.of(viewer.press(Button.B)).covered)
     }
 }

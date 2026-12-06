@@ -91,4 +91,9 @@ data class StageScene(
     val fast: Boolean = false,
     /** -1/1: the world came from the left/right (L1/R1); 0: no swing. */
     val tabDir: Int = 0,
+    /**
+     * Something opaque covers the whole stage (the settings page, a game's media viewer): nothing of it is seen, so it
+     * needn't draw.
+     */
+    val covered: Boolean = false,
 )

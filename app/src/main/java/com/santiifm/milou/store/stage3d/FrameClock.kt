@@ -8,7 +8,9 @@ import android.view.Choreographer
  * Each tick advances every screen's animations once, then draws the screens that changed: one that was invalidated
  * (its surface came, a print arrived, an object was set), one that is moving, and one that stopped moving in this
  * tick (its final pose still has to be drawn). The next tick is asked for only while something moves or a draw was
- * skipped (`Renderer.beginFrame` returns false while the GPU is behind). Main thread only, like everything Filament.
+ * skipped (`Renderer.beginFrame` returns false while the GPU is behind). A screen something opaque covers is held
+ * ([hold]): neither advanced nor drawn, and it asks for no frames, until it is let go. Main thread only, like
+ * everything Filament.
  */
 class FrameClock(private val scheduler: FrameScheduler) {
 
@@ -24,6 +26,7 @@ class FrameClock(private val scheduler: FrameScheduler) {
     private class Entry(val screen: Screen) {
         var invalid = true
         var moving = false
+        var held = false
     }
 
     private val entries = ArrayList<Entry>()
@@ -47,10 +50,26 @@ class FrameClock(private val scheduler: FrameScheduler) {
         entries.removeAll { it.screen === screen }
     }
 
-    /** [screen] changed and is drawn in the next tick. */
+    /** [screen] changed and is drawn in the next tick (once let go, if it is held). */
     fun invalidate(screen: Screen) {
-        entries.firstOrNull { it.screen === screen }?.invalid = true
-        requestFrame()
+        val e = entries.firstOrNull { it.screen === screen }
+        e?.invalid = true
+        if (e?.held != true) requestFrame()
+    }
+
+    /**
+     * Holds [screen] ([on]: something opaque covers it) or lets it go. Held, it is neither advanced nor drawn and asks
+     * for no frames, so the GPU has nothing of it to do; let go, it is drawn in the next tick, its animations where
+     * they are by then.
+     */
+    fun hold(screen: Screen, on: Boolean) {
+        val e = entries.firstOrNull { it.screen === screen } ?: return
+        if (e.held == on) return
+        e.held = on
+        if (!on) {
+            e.invalid = true
+            requestFrame()
+        }
     }
 
     /** Asks for one tick (animations started); a no-op while one is already waiting. */
@@ -65,6 +84,7 @@ class FrameClock(private val scheduler: FrameScheduler) {
         ticks++
         var again = false
         for (e in entries.toList()) {
+            if (e.held) continue
             val wasMoving = e.moving
             e.moving = e.screen.advance(frameTimeNanos)
             if (e.moving || wasMoving) e.invalid = true

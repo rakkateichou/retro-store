@@ -156,6 +156,9 @@ class ScreenRenderer(
     /** Something on this screen changed: draw it in the next frame. */
     fun invalidate() = clock.invalidate(this)
 
+    /** Something opaque covers this screen ([on]): no frames of it until it is uncovered ([FrameClock.hold]). */
+    fun hold(on: Boolean) = clock.hold(this, on)
+
     /** Animations started: keep frames coming while they run. */
     fun requestFrame() = clock.requestFrame()
 

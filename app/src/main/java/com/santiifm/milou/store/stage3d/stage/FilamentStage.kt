@@ -44,7 +44,8 @@ import kotlinx.coroutines.cancel
  * The 3D stage (three-d §5): the room in Filament on a SurfaceView under the Compose chrome, from the kit's
  * [Store3dCore], [ScreenRenderer] and objects. Falls back to [FlatStage] when Filament can't start (the JVM tests, a
  * device without the GL it needs). Idle, it draws no frames: the core's one frame clock ([Store3dCore.clock], the
- * bottom screen's turntable's too) draws only while something moves.
+ * bottom screen's turntable's too) draws only while something moves, and nothing while the settings page or a
+ * game's media viewer covers it ([StageScene.covered]: the viewer's WebView has the GPU to itself).
  *
  * [screenshots]: every change shows at its final state at once ([MotionMode.STILL]).
  */
@@ -161,6 +162,7 @@ class FilamentStage(
             page?.mode = mode
             r.show(scene, now)
             page?.update(scene.page, now)
+            screen?.hold(scene.covered)
         }
 
         fun destroy() {

@@ -38,8 +38,11 @@ object Scenes {
                 Tab.DOWNLOADS -> rows(state, World.DOWNLOADS, state.data.downloadRows, state.downloads, SizeMode.DL, empty = "No downloads")
             }
         }
-        return base.copy(page = page, fast = state.fast, tabDir = state.tabDir)
+        return base.copy(page = page, fast = state.fast, tabDir = state.tabDir, covered = covered(state))
     }
+
+    /** The settings page and a game's media viewer each cover the whole top screen, the stage too. */
+    fun covered(state: StoreState): Boolean = state.settings != null || state.gamePage?.media?.viewer != null
 
     private fun store(state: StoreState): StageScene {
         val data = state.data

@@ -100,6 +100,42 @@ class FrameClockTest {
     }
 
     @Test
+    fun `a covered screen is held - neither moved nor drawn, no frames asked for - and drawn at once when uncovered`() {
+        val s = FakeScreen()
+        clock.add(s)
+        scheduler.drain()
+        s.movingFor = 50
+        clock.requestFrame()
+        scheduler.vsync()
+        assertEquals(2, s.draws)
+        clock.hold(s, true)
+        assertEquals("the tick already asked for runs, and asks for no more", 1, scheduler.drain())
+        assertEquals(2, s.draws)
+        assertEquals("not advanced while held", 49, s.movingFor)
+        // A change while held (a print came) waits for the uncovering, without a tick.
+        clock.invalidate(s)
+        assertFalse(clock.pending)
+        clock.hold(s, false)
+        assertTrue(clock.pending)
+        scheduler.vsync()
+        assertEquals(3, s.draws)
+    }
+
+    @Test
+    fun `holding one screen leaves the other screen's frames alone`() {
+        val top = FakeScreen(); val bottom = FakeScreen()
+        clock.add(top); clock.add(bottom)
+        scheduler.drain()
+        clock.hold(top, true)
+        bottom.movingFor = 3
+        clock.invalidate(top)
+        clock.requestFrame()
+        assertEquals(4, scheduler.drain())
+        assertEquals(1, top.draws)
+        assertEquals(1 + 4, bottom.draws)
+    }
+
+    @Test
     fun `a removed screen is no longer drawn, and stop cancels the waiting tick`() {
         val s = FakeScreen(movingFor = 100)
         clock.add(s)

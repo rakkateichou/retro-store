@@ -1,13 +1,15 @@
 package com.santiifm.milou.store.stage3d
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
  * The store's two screens draw from one frame clock, the core's ([Store3dCore.clock]): the top screen's stage and the
  * bottom screen's turntable tick in the same Choreographer callback, and nothing but the core stops it (a screen that
- * stopped it would stall the other's frames). Filament never loads in JVM tests, so this reads the sources.
+ * stopped it would stall the other's frames); the stage is held on it while something covers it. Filament never
+ * loads in JVM tests, so this reads the sources.
  */
 class OneFrameClockTest {
     private val root = File("src/main/java/com/santiifm/milou/store")
@@ -38,5 +40,11 @@ class OneFrameClockTest {
             .toList()
         assertEquals(listOf("FilamentStage.kt", "Turntable3d.kt"), made.map { it.first }.sorted())
         made.forEach { (file, clock) -> assertEquals(file, "core.clock", clock) }
+    }
+
+    @Test
+    fun `the top screen's stage holds its frames while its scene is covered`() {
+        val stage = root.resolve("stage3d/stage/FilamentStage.kt").readText()
+        assertTrue(Regex("""\bscreen\?\.hold\(scene\.covered\)""").containsMatchIn(stage))
     }
 }

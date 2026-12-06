@@ -263,7 +263,8 @@ launcher entry yet, and the old screens are unchanged.
   shelves, as the mockup lays them out (`SceneLayout`). `store/stage3d/stage/FilamentStage` is the stage the store
   uses: the mockup's Shelves 3D room in Filament (a world per tab with its camera glide and swing, shelves of the kit's
   objects, the featured cards, Search's cubbies; `ShelfPlanner` plans it, taps pick objects on the CPU), no frames when
-  nothing moves; `FlatStage` stands in where Filament can't start. A game's page (`PageStage3d`) flies a copy of the
+  nothing moves, nor while the settings page or a game's media viewer covers it (`StageScene.covered`,
+  `FrameClock.hold`); `FlatStage` stands in where Filament can't start. A game's page (`PageStage3d`) flies a copy of the
   game from its shelf to the page, where it opens, over the game's first screenshot (or its box art tinted). Screenshot mode: the boolean extra
   `com.santiifm.milou.store.SCREENSHOTS` on `StoreActivity` shows every change at once.
 - The Store tab: the featured display and shelves (Featured, per console, With achievements, In your library).
