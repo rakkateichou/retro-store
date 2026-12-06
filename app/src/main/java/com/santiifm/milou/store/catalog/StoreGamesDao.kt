@@ -93,6 +93,17 @@ interface StoreGamesDao {
     @Query(GENRE_POOL)
     suspend fun genrePool(genre: String, pool: Int): List<RatedPick>
 
+    /** A game's LaunchBox id and genres; null when the media index has no row for it. */
+    @Query("SELECT lbId, genres FROM game_meta WHERE consoleId = :consoleId AND titleKey = :titleKey")
+    suspend fun ownGenres(consoleId: String, titleKey: String): OwnGenres?
+
+    /**
+     * The [limit] games of a genre ([genre]: as [genrePool]'s) rated most, other than the LaunchBox game [lbId]: of
+     * [consoleId] when [same], of the other consoles otherwise ([SIMILAR]).
+     */
+    @Query(SIMILAR)
+    suspend fun similar(genre: String, lbId: Long, consoleId: String, same: Boolean, limit: Int): List<RatedPick>
+
     /** When each console was built and its media index imported: the discovery shelves are picked again after either. */
     @Query(META_STAMPS)
     suspend fun metaStamps(): List<MetaStamp>
@@ -196,6 +207,10 @@ interface StoreGamesDao {
 
         const val GENRE_POOL = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
             "ORDER BY ratings DESC, consoleId, titleKey LIMIT :pool)" + JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
+
+        const val SIMILAR = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
+            "AND lbId != :lbId AND (consoleId = :consoleId) = :same ORDER BY ratings DESC, consoleId, titleKey LIMIT :limit)" +
+            JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
 
         const val META_STAMPS = "SELECT b.consoleId, b.builtAt, i.importedAt FROM store_builds b " +
             "LEFT JOIN game_meta_imports i ON i.consoleId = b.consoleId ORDER BY b.consoleId"

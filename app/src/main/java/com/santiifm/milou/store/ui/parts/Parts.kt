@@ -94,7 +94,7 @@ fun KeyGlyph(label: String, modifier: Modifier = Modifier, color: Color = Retro.
  * when there is none.
  */
 @Composable
-fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp) {
+fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, alignment: Alignment = Alignment.Center) {
     val covers = LocalCoverSource.current
     val url by produceState<String?>(null, item.consoleId, item.coverName) {
         value = runCatching { covers.url(item.consoleId, item.coverName) }.getOrNull()
@@ -123,7 +123,7 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp) 
             }
         }
         if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment, modifier = Modifier.fillMaxSize())
         }
     }
 }

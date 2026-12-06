@@ -85,6 +85,21 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         shelves
     }
 
+    /**
+     * Games like [key] for its page's bottom screen: the best known of its most telling genre ([Discovery.telling]) on
+     * its console, then on the others, in turn; none when the media index doesn't know it.
+     */
+    suspend fun similar(key: GameKey): List<Game> = io {
+        val own = dao.ownGenres(key.consoleId, key.titleKey) ?: return@io emptyList()
+        val genre = Discovery.telling(own.genres) ?: return@io emptyList()
+        val pattern = Discovery.pattern(genre)
+        suspend fun pick(same: Boolean, n: Int) =
+            Discovery.distinct(dao.similar(pattern, own.lbId, key.consoleId, same, n * 2)).filter { it != key }.take(n)
+        val same = pick(true, SIMILAR_SAME)
+        val other = pick(false, SIMILAR_OTHER)
+        games(interleave(listOf(same, other), SIMILAR_SAME + SIMILAR_OTHER))
+    }
+
     /** What [seed] picks for the shelves, and what it was picked from: the store reloads its shelves after every change. */
     private class Picks(
         val consoles: Map<String, List<GameKey>>,
@@ -240,6 +255,9 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         /** Discover picks from the games rated at least this many times: most of the store's, not its oddities. */
         const val DISCOVER_MIN = 30
         const val GENRE_SHELVES = 3
+        /** A game's similar games: this many of its console's, and of the others. */
+        const val SIMILAR_SAME = 12
+        const val SIMILAR_OTHER = 8
         const val PAGE_SIZE = 60
         const val SEARCH_LIMIT = 100
         /** SQLite's limit on bound arguments is 999 on older Androids. */

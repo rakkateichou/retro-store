@@ -140,19 +140,27 @@ data class InstallPanelModel(
     val action: ActionState,
     /** A PS Vita game's DLC ([com.santiifm.milou.store.state.DlcFlow]); the cursor's row's Get takes the action's place. */
     val dlc: DlcListModel? = null,
+    /** Games like it ([com.santiifm.milou.store.catalog.GameCatalog.similar]): with some, they fall down the left half. */
+    val similar: List<StoreItem> = emptyList(),
 ) {
+    /** The version tiles' columns: two across the screen, one beside the similar games. */
+    val cols: Int get() = if (similar.isEmpty()) 2 else 1
+
     companion object {
-        /** Version tiles on the screen at once: two columns, three rows. */
-        const val SHOWN = 6
+        /** Version tile rows on the screen at once. */
+        const val ROWS = 3
+
+        /** Version tiles on the screen at once across the whole screen: two columns, three rows. */
+        const val SHOWN = ROWS * 2
 
         /**
-         * The tiles on the screen out of [count]: whole rows, the [selected] one always among them (in the middle row
-         * when there are rows above and below it). The rest are a press of X or two away.
+         * The tiles on the screen out of [count], in rows of [cols]: whole rows, the [selected] one always among them
+         * (in the middle row when there are rows above and below it). The rest are a press of X or two away.
          */
-        fun shownVersions(count: Int, selected: Int): IntRange {
-            val rows = (count + 1) / 2
-            val firstRow = (selected.coerceAtLeast(0) / 2 - 1).coerceIn(0, (rows - SHOWN / 2).coerceAtLeast(0))
-            return firstRow * 2 until minOf(count, firstRow * 2 + SHOWN)
+        fun shownVersions(count: Int, selected: Int, cols: Int = 2): IntRange {
+            val rows = (count + cols - 1) / cols
+            val firstRow = (selected.coerceAtLeast(0) / cols - 1).coerceIn(0, (rows - ROWS).coerceAtLeast(0))
+            return firstRow * cols until minOf(count, (firstRow + ROWS) * cols)
         }
 
         fun of(state: StoreState, page: Page.GamePage): InstallPanelModel {
@@ -174,6 +182,7 @@ data class InstallPanelModel(
                 achievements = selected?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, selected),
                 dlc = DlcListModel.of(state, page, DlcListModel.BOTTOM_ROWS),
+                similar = item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) },
             )
         }
     }

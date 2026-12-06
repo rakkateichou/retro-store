@@ -182,7 +182,20 @@ private fun FactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 
 @Composable
 private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
-    Column(Modifier.fillMaxSize().testTag("bottom:install")) {
+    if (p.similar.isEmpty()) {
+        Box(Modifier.fillMaxSize().testTag("bottom:install")) { InstallColumn(p, tap, remove, Modifier.fillMaxSize()) }
+        return
+    }
+    // Games like it fall down the left half, where the turntable stands on a shelf; the game's own on the right.
+    Row(Modifier.fillMaxSize().testTag("bottom:install"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+        SimilarFall(p.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
+        InstallColumn(p, tap, remove, Modifier.fillMaxHeight().weight(1f))
+    }
+}
+
+@Composable
+private fun InstallColumn(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?, modifier: Modifier) {
+    Column(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(p.title, color = Retro.text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if ((p.versions?.size ?: 0) > 1) {
@@ -196,11 +209,11 @@ private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove:
         if (versions == null) {
             Box(Modifier.fillMaxWidth().height(42.dp).clip(RoundedCornerShape(10.dp)).background(Retro.s1))
         } else {
-            val range = InstallPanelModel.shownVersions(versions.size, versions.indexOfFirst { it.selected })
-            for (pair in versions.withIndex().toList().slice(range).chunked(2)) {
+            val range = InstallPanelModel.shownVersions(versions.size, versions.indexOfFirst { it.selected }, p.cols)
+            for (pair in versions.withIndex().toList().slice(range).chunked(p.cols)) {
                 Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((i, v) in pair) VersionTileView(v, Modifier.weight(1f)) { tap(TapTarget.Version(i)) }
-                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    repeat(p.cols - pair.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }

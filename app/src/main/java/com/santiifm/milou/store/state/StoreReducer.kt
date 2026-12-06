@@ -133,8 +133,12 @@ object StoreReducer {
     fun open(state: StoreState, item: StoreItem?): Result {
         item ?: return Result(state)
         val opened = state.copy(stack = state.stack + Page.GamePage(item))
-        val key = item.gameKey
-        return if (key != null && key !in state.data.versions) Result(opened, listOf(Effect.LoadVersions(key))) else Result(opened)
+        val key = item.gameKey ?: return Result(opened)
+        val effects = listOfNotNull(
+            Effect.LoadVersions(key).takeIf { key !in state.data.versions },
+            Effect.LoadSimilar(key).takeIf { key !in state.data.similar },
+        )
+        return Result(opened, effects)
     }
 
     private fun storeButton(state: StoreState, b: Button): Result {
@@ -402,7 +406,7 @@ object StoreReducer {
         val data = state.data
         val pages = state.stack.flatMap { p ->
             when (p) {
-                is Page.GamePage -> listOf(p.item)
+                is Page.GamePage -> listOf(p.item) + p.item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) }
                 is Page.SearchPage -> results(state, p)
                 is Page.ConsolePage -> consoleGames(state, p.consoleId)
             }
@@ -434,6 +438,7 @@ object StoreReducer {
                 )
                 is StoreInput.VersionsStale -> data.copy(versions = data.versions - d.keys, facts = data.facts - d.keys, dlc = data.dlc - d.keys)
                 is StoreInput.MetaLoaded -> data.copy(meta = data.meta + d.meta)
+                is StoreInput.SimilarLoaded -> data.copy(similar = data.similar + (d.key to d.games))
                 is StoreInput.ConsoleLoaded -> {
                     val had = data.consolePages[d.consoleId]?.games.orEmpty()
                     val games = if (d.from == 0) d.games else had.take(d.from) + d.games

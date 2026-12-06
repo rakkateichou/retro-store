@@ -80,6 +80,9 @@ interface StoreBackend {
     /** Games whose genre or developer matches [query] (from the media index; none until it is there). */
     suspend fun metaSearch(query: String): List<Game>
 
+    /** Games like [key], for its page's bottom screen (from the media index; none until it is there). */
+    suspend fun similar(key: GameKey): List<Game> = emptyList()
+
     /** Starts the downloads of catalog files, by `downloadable_files` id, in this order. */
     suspend fun start(fileIds: List<Long>)
 
@@ -155,6 +158,8 @@ class CatalogBackend @Inject constructor(
     override suspend fun search(query: String): List<Game> = catalog.search(query)
 
     override suspend fun metaSearch(query: String): List<Game> = catalog.games(metaSource.search(query, META_SEARCH_MAX))
+
+    override suspend fun similar(key: GameKey): List<Game> = catalog.similar(key)
 
     override suspend fun start(fileIds: List<Long>) {
         for (id in fileIds) browseDao.byId(id)?.let { downloadService.get().startDownload(it) }
