@@ -48,7 +48,7 @@ internal fun removalSummary(
         plan.keep.filter { it.why == why }.takeIf { it.isNotEmpty() }?.let { kept += "$prefix: ${names(it)}" }
     }
     line(KeepReason.NOT_A_ROM, "Kept in the folder")
-    line(KeepReason.PREEXISTING, "Kept, it was there before Milou r installed over it")
+    line(KeepReason.PREEXISTING, "Kept, it was there before Retro Store installed over it")
     line(KeepReason.SHARED, "Kept, another console's install uses it")
     line(KeepReason.BIOS, "BIOS files stay")
     line(KeepReason.LISTS_KEPT_FILES, "Kept, it lists files that stay")
