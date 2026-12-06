@@ -2,6 +2,8 @@ package com.santiifm.milou.util
 
 object TorrentConstants {
     const val METADATA_FETCH_TIMEOUT_MS = 20_000L
+    /** Milou r: the most metadata a torrent may have (libtorrent4j's own limit is 2 MB): TorrentHandleRegistry.start. */
+    const val MAX_METADATA_BYTES = 64 * 1024 * 1024
     const val METADATA_POLL_INTERVAL_MS = 500L
     const val SESSION_FLAGS = 0x003L
 

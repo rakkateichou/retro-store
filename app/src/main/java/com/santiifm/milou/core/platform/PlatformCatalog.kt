@@ -54,7 +54,7 @@ object PlatformCatalog {
     val DREAMCAST = Platform("dreamcast", "Dreamcast", "Sega - Dreamcast", ArchivePolicy.EXTRACT, discBased = true, shortName = "DC")
     val PC_ENGINE = Platform("pcengine", "PC Engine / TurboGrafx-16", "NEC - PC Engine - TurboGrafx 16", ArchivePolicy.KEEP_ZIP, shortName = "PCE")
     /** The CD-ROM² games: a folder of their own in ES-DE (and Cocoon), discs that need the System Card BIOS. */
-    val PC_ENGINE_CD = Platform("pcenginecd", "PC Engine CD / TurboGrafx-CD", "NEC - PC Engine CD - TurboGrafx-CD", ArchivePolicy.EXTRACT, discBased = true, shortName = "PCECD")
+    val PC_ENGINE_CD = Platform("pcenginecd", "PC Engine CD / TurboGrafx-CD", "NEC - PC Engine CD - TurboGrafx-CD", ArchivePolicy.EXTRACT, discBased = true, shortName = "PCE CD")
     val ATARI_2600 = Platform("atari2600", "Atari 2600", "Atari - 2600", ArchivePolicy.KEEP_ZIP, shortName = "2600")
     val NGP = Platform("ngp", "Neo Geo Pocket", "SNK - Neo Geo Pocket", ArchivePolicy.KEEP_ZIP, shortName = "NGP")
     val NGPC = Platform("ngpc", "Neo Geo Pocket Color", "SNK - Neo Geo Pocket Color", ArchivePolicy.KEEP_ZIP, shortName = "NGPC")
