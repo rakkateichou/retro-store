@@ -258,6 +258,8 @@ object CasePrints {
                 c.drawRoundRect(RectF(w - w * 0.04f - cw, top, w - w * 0.04f, top + ch), 2f * mm * 0.5f, 2f * mm * 0.5f, clip)
             }
         }
+        // Sometimes something left in the box by whoever had it before.
+        Wear.note(c, Wear.of(title), man, mm)
         return bmp
     }
 

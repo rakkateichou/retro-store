@@ -59,7 +59,8 @@ class SceneDiffTest {
             }
             plan = next
         }
-        assertTrue("most steps don't move the track ($still)", still >= 6)
+        // The shelf's props take room on the track too, so it moves a step sooner than it would for games alone.
+        assertTrue("most steps don't move the track ($still)", still >= 5)
     }
 
     @Test

@@ -88,9 +88,9 @@ class SceneLayoutTest {
         assertEquals(58f + 3 * 214f, SceneLayout.gridBayTop(3), 0f)
         assertEquals(0f + (112f - 80f) / 2, SceneLayout.cellX(0, 80f), 0f)
         assertEquals(5 * 130f + (112f - 64f) / 2, SceneLayout.cellX(5, 64f), 0f)
-        assertEquals(0f, SceneLayout.gridCamY3d(0), 0f)
-        assertEquals(214f, SceneLayout.gridCamY3d(1), 0f)
-        assertEquals(3 * 214f, SceneLayout.gridCamY3d(3), 0f)
+        assertEquals(-SceneLayout.GRID_DROP, SceneLayout.gridCamY3d(0), 0f)
+        assertEquals(214f - SceneLayout.GRID_DROP, SceneLayout.gridCamY3d(1), 0f)
+        assertEquals(3 * 214f - SceneLayout.GRID_DROP, SceneLayout.gridCamY3d(3), 0f)
         assertEquals(0f, SceneLayout.tilesCamY(0), 0f)
         assertEquals("the second row of cubbies at the top too", 114f, SceneLayout.tilesCamY(1), 0f)
     }

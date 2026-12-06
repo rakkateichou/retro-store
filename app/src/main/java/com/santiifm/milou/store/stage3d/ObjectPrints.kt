@@ -7,6 +7,7 @@ import com.santiifm.milou.store.stage3d.kit.CartridgePrints
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
 import com.santiifm.milou.store.stage3d.kit.CasePrints
 import com.santiifm.milou.store.stage3d.kit.KitShapes
+import com.santiifm.milou.store.stage3d.kit.Wear
 
 /**
  * One object's prints, from box art (or none) to the GPU: [keys] says which it needs, [load] puts on it those the
@@ -136,12 +137,20 @@ object ObjectPrints {
                 PrintKind.LABEL -> when (format.medium) {
                     MediumKind.DISC -> {
                         val dia = format.discMm * mpx
-                        PrintShop.discLabel(art, format, tones, PrintLayout.textureSize(dia, dia, k.tier)[0], title)
+                        PrintShop.discLabel(art, format, tones, PrintLayout.textureSize(dia, dia, k.tier)[0], title).also { b ->
+                            val r = b.width / 2f
+                            Wear.round(b, Wear.of(title), r, r, r, r * 0.35f, b.width / format.discMm)
+                        }
                     }
                     MediumKind.UMD -> PrintLayout.textureSize(KitShapes.UMD_W * mpx, KitShapes.UMD_H * mpx, k.tier).let {
-                        CasePrints.umdFace(art, title, format, tones, it[0], it[1])
+                        CasePrints.umdFace(art, title, format, tones, it[0], it[1]).also { b ->
+                            val mm = it[0] / KitShapes.UMD_W
+                            Wear.round(b, Wear.of(title), KitShapes.UMD_CENTRE.x * mm, KitShapes.UMD_CENTRE.y * mm, KitShapes.UMD_LABEL_R * mm, 0f, mm)
+                        }
                     }
-                    MediumKind.CARD -> cardSize(format, mpx, k.tier).let { CasePrints.cardFace(art, title, format, tones, it[0], it[1], grey = false) }
+                    MediumKind.CARD -> cardSize(format, mpx, k.tier).let {
+                        CasePrints.cardFace(art, title, format, tones, it[0], it[1], grey = false).also { b -> Wear.rect(b, Wear.of(title), it[0] / (format.card ?: CardKind.DS).w) }
+                    }
                     MediumKind.NONE -> continue
                 }
                 PrintKind.LABEL_GREY -> cardSize(format, mpx, k.tier).let { CasePrints.cardFace(art, title, format, tones, it[0], it[1], grey = true) }
