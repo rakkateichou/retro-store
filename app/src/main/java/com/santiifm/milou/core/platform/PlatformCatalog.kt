@@ -92,6 +92,7 @@ object PlatformCatalog {
         "sony_playstation_vita" to PSVITA,
         // The fork's (consoles_r.json).
         "nintendo_wii" to WII,
+        "nintendo_switch" to SWITCH,
         "sega_saturn" to SATURN,
         "sega_game_gear" to GAME_GEAR,
         "nec_pc_engine" to PC_ENGINE,
@@ -184,6 +185,7 @@ object PlatformCatalog {
         "gamegear" to listOf("Sega Game Gear"),
         "pcengine" to listOf("NEC TurboGrafx-16"),
         "pcenginecd" to listOf("NEC TurboGrafx-CD"),
+        "switch" to listOf("Nintendo Switch"),
     )
 
     /** The LaunchBox platforms of [platform] ([LAUNCHBOX]); empty when it has no media index. */

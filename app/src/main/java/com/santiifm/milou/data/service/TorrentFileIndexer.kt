@@ -11,7 +11,8 @@ import javax.inject.Singleton
  *
  * Filtering applied (in order):
  * 1. Zero-size entries and hidden files (leading dot) are always skipped.
- * 2. Files whose extension matches [BLOCKED_EXTENSIONS] are skipped.
+ * 2. Files whose extension matches [BLOCKED_EXTENSIONS] are skipped, and so are a MIG Switch flash cart's own files
+ *    ([isMigCartFile]).
  * 3. If [allowedFolders] is non-empty, only files whose torrent path contains
  *    one of the specified folder segments are included (case-insensitive).
  *    If empty, all surviving files are included.
@@ -43,6 +44,7 @@ class TorrentFileIndexer @Inject constructor() {
 
             val ext = ".${fileName.substringAfterLast('.', "")}".lowercase()
             if (ext in BLOCKED_EXTENSIONS) continue
+            if (isMigCartFile(fileName)) continue
 
             if (normalizedFolders.isNotEmpty()) {
                 val normalizedPath = rawPath.replace('\\', '/').lowercase()
@@ -62,6 +64,15 @@ class TorrentFileIndexer @Inject constructor() {
 
     companion object {
         private const val TAG = "TorrentFileIndexer"
+
+        /**
+         * Milou r: a MIG Switch flash cart's own files, which its Switch sets keep next to each game's .xci ("Earthion
+         * (Card ID Set).bin", "(Card UID)", "(Certificate)", "(Initial Data)"). No emulator reads them; in the catalog
+         * they were four "other files" on every Switch game.
+         */
+        fun isMigCartFile(fileName: String): Boolean = MIG_CART_FILE.containsMatchIn(fileName)
+
+        private val MIG_CART_FILE = Regex("""\((Card ID Set|Card UID|Certificate|Initial Data)\)\.bin$""", RegexOption.IGNORE_CASE)
 
         private val BLOCKED_EXTENSIONS = setOf(
             // Metadata / database

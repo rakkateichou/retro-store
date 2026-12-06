@@ -50,6 +50,12 @@ enum class CardKind(
      * guess (unverified).
      */
     HUCARD(53f, 84f, 2f, floatArrayOf(3f, 3f, 47f, 66f), null, 38, 0xFFEDEBE6.toInt(), 0xFFD2CFC8.toInt()),
+
+    /**
+     * Nintendo Switch: the game card, 21 x 31 x 3.3 mm (Wikipedia), dark grey, the label over most of its face and a
+     * chamfered corner as an SD card's (which corner, and the label's size, unverified).
+     */
+    SWITCH(21f, 31f, 3.3f, floatArrayOf(1.5f, 5f, 18f, 24f), null, 17, 0xFF34353B.toInt(), 0xFF1D1E22.toInt()),
 }
 
 /**
@@ -222,7 +228,14 @@ object KitFormats {
     val GG = KitFormat("GG", ObjectKind.CART, 68f, 53f, 8.5f, 0xFF1A1A1D.toInt(), 0f, MediumKind.NONE,
         band = CART_BAND, cropZoom = 1.1f, cropX = .5f, cropY = .35f, cart = CartKind.GG)
 
-    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, GENERIC)
+    /**
+     * Nintendo Switch (not in the mockup): the red keep case, 105 x 170 x 11 mm, with its game card
+     * ([CardKind.SWITCH]); LaunchBox's box fronts are its shape (0.62). Depth, red and crop unverified.
+     */
+    val NSW = KitFormat("NSW", ObjectKind.KEEP, 105f, 170f, 11f, 0xFFB8141C.toInt(), 4f, MediumKind.CARD,
+        band = "GAME CARD", cropZoom = 1.25f, cropX = .5f, cropY = .5f, card = CardKind.SWITCH)
+
+    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, NSW, GENERIC)
     val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS, GG)
     val ALL = CASES + CARTS
 

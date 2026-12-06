@@ -13,6 +13,7 @@ class ObjectFormatTest {
         assertEquals(KitFormats.SAT, ObjectFormat.of("sega_saturn"))
         assertEquals(KitFormats.PCE, ObjectFormat.of("nec_pc_engine"))
         assertEquals(KitFormats.PCECD, ObjectFormat.of("nec_pc_engine_cd"))
+        assertEquals(KitFormats.NSW, ObjectFormat.of("nintendo_switch"))
         assertEquals(KitFormats.PCE, ObjectFormat.of("nec_turbografx_16"))
         assertEquals(KitFormats.GG, ObjectFormat.of("sega_game_gear"))
         // Their ES-DE folders, for "ROMs/..." (the library already scans them).
