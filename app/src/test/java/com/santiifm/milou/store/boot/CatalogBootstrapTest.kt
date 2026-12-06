@@ -324,6 +324,16 @@ class CatalogBootstrapTest {
     }
 
     @Test
+    fun `after a console's scrape its library is filed by the catalog again, then its store games are built`() = runBlocking {
+        val calls = ArrayList<String>()
+        val after = CatalogBootstrap.afterScrape({ calls += "scan $it" }, { calls += "build $it" })
+
+        after(GB.id)
+
+        assertEquals(listOf("scan ${GB.id}", "build ${GB.id}"), calls)
+    }
+
+    @Test
     fun `each console's store games are built as soon as its scrape is done`() = runBlocking {
         val gamesWhenScraped = LinkedHashMap<String, List<String>>()
         val scraper = ConsoleScraper { console, _ ->

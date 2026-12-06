@@ -87,6 +87,15 @@ class LibraryScanner internal constructor(
         }
     }
 
+    /**
+     * Milou r: [consoleId]'s catalog came in or changed (a scrape, Refresh catalog). A console whose emulator installs
+     * the games (PS Vita) is scanned again: its stubs are filed by the catalog's title ids, which a scan before the
+     * catalog came didn't have.
+     */
+    suspend fun catalogChanged(consoleId: String) {
+        if (locator.platformFor(consoleId)?.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) scanConsole(consoleId)
+    }
+
     private suspend fun scanLocked(consoleId: String, root: File) {
         val platform = locator.platformFor(consoleId)
         if (platform == null) {

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import androidx.core.content.edit
 import androidx.sqlite.db.SimpleSQLiteQuery
+import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.data.local.dao.BrowseDao
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.dao.DownloadableFileDao
@@ -71,7 +72,7 @@ class CatalogBootstrap internal constructor(
     private val rescan: RescanStateHolder,
     private val ledger: ScrapeLedger,
     private val bundled: () -> BundledCatalog,
-    /** Runs after each console's scrape: builds its store games. */
+    /** Runs after each console's scrape: files its library by the catalog again, then builds its store games. */
     private val afterScrape: suspend (consoleId: String) -> Unit = {},
 ) {
     @Inject constructor(
@@ -83,13 +84,14 @@ class CatalogBootstrap internal constructor(
         scraping: DatabaseScrapingService,
         rescan: RescanStateHolder,
         storeGames: StoreGamesBuilder,
+        scanner: LibraryScanner,
     ) : this(
         consoleDao, manufacturerDao, browseDao, fileDao,
         ConsoleScraper { console, onError -> scraping.scrapeManufacturer(console.asManufacturer(), onError) },
         rescan,
         ScrapeLedger(context.getSharedPreferences(ScrapeLedger.FILE, Context.MODE_PRIVATE)),
         { BundledConsoles.read(context.assets) },
-        { consoleId -> storeGames.rebuild(consoleId) },
+        afterScrape(scanner::catalogChanged) { storeGames.rebuild(it) },
     )
 
     private val mutex = Mutex()
@@ -304,8 +306,15 @@ class CatalogBootstrap internal constructor(
     private suspend fun fileCount(consoleId: String): Int =
         browseDao.count(SimpleSQLiteQuery("SELECT COUNT(*) FROM downloadable_files WHERE consoleId = ?", arrayOf(consoleId)))
 
-    private companion object {
-        const val TAG = "CatalogBootstrap"
+    internal companion object {
+        private const val TAG = "CatalogBootstrap"
+
+        /**
+         * After a console's scrape: its library filed again where the catalog decides how (a PS Vita stub by the title
+         * id it names, [LibraryScanner.catalogChanged]), then its store games built, which count what the library has.
+         */
+        fun afterScrape(rescan: suspend (String) -> Unit, build: suspend (String) -> Unit): suspend (String) -> Unit =
+            { consoleId -> rescan(consoleId); build(consoleId) }
     }
 }
 

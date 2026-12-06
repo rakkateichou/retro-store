@@ -53,6 +53,30 @@ class LibraryScannerVitaTest {
     }
 
     @Test
+    fun `a stub scanned before its console's catalog came is filed by title id once the catalog is in`() {
+        kit.consoles("nintendo_gameboy_advance")
+        kit.file("psvita/P4G.dpt").writeText("[vita_game_id] PCSA00011")
+        kit.scan(VITA_CONSOLE)
+        kit.scan("nintendo_gameboy_advance")
+        assertEquals(mapOf("psvita/P4G.dpt" to "p4g"), nameKeys())
+
+        // The first start's scrape of the PS Vita catalog.
+        kit.vitaCatalog()
+        kit.file("gba/Later.gba").writeText("rom")
+        runBlocking {
+            kit.scanner.catalogChanged(VITA_CONSOLE)
+            kit.scanner.catalogChanged("nintendo_gameboy_advance")
+        }
+
+        assertEquals(mapOf("psvita/P4G.dpt" to "gravity rush (usa)"), nameKeys())
+        assertEquals(
+            "a console whose catalog doesn't file its games isn't scanned for it",
+            emptyList<String>(),
+            runBlocking { kit.db.libraryDao().allEntries() }.filter { it.consoleId == "nintendo_gameboy_advance" }.map { it.nameKey },
+        )
+    }
+
+    @Test
     fun `another console's files are filed by their names`() {
         kit.consoles("sony_playstation_portable")
         kit.file("psp/GR.iso").writeText("[vita_game_id] PCSA00011")
