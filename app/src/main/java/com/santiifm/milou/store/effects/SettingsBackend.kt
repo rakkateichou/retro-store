@@ -329,8 +329,12 @@ class AppSettings @Inject constructor(
         }.sortedWith(compareBy({ it.consoleName.lowercase() }, { it.title.lowercase() }))
     }
 
+    /** The saved tree's document id, only while the app still holds a persisted grant for it (a copied setting can
+     *  name a tree another package was granted). */
     private fun treeDocId(uri: String): String? =
-        uri.takeIf { it.isNotEmpty() }?.let { runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(it)) }.getOrNull() }
+        TreeGrant.docId(uri, context.contentResolver.persistedUriPermissions.filter { it.isWritePermission }.map { it.uri.toString() }) {
+            runCatching { DocumentsContract.getTreeDocumentId(Uri.parse(it)) }.getOrNull()
+        }
 
     companion object {
         private const val TAG = "StoreSettings"
