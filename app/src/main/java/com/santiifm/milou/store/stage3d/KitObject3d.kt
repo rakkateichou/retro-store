@@ -174,7 +174,7 @@ abstract class KitObject3d(
     /** The shadow stays on the shelf, under the object, toward the viewer as it lifts; it turns with the pose. */
     protected fun placeShadow(p: RigPose) {
         tm.setTransform(tm.getInstance(shadow),
-            m.identity().translate(0f, -(h / 2 - 0.6f), p.tz + shadowDepth * 0.16f).rotateY(p.ry).rotateX(-90f)
+            m.identity().translate(p.shift, -(h / 2 - 0.6f), p.tz + shadowDepth * 0.16f).rotateY(p.ry).rotateX(-90f)
                 .scale(p.shadowScale, p.shadowScale, 1f).m)
         shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity)
     }

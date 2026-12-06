@@ -40,6 +40,11 @@ class RoomKit(val core: Store3dCore) {
     private val plankMi: MaterialInstance = core.material(Store3dCore.Finish.PLASTIC, null)
     private val backMi: MaterialInstance = core.material(Store3dCore.Finish.MATTE_PRINT, null)
 
+    /** The Library's racks: the plank's mesh in dark lacquer (its wood colours darkened). */
+    private val rackMi: MaterialInstance = core.material(Store3dCore.Finish.PLASTIC, null, RACK_TINT).apply {
+        setParameter("roughnessFactor", 0.3f)
+    }
+
     /** A node under [parent] (0: none) at [at]. */
     fun node(parent: Int, at: Mat4 = Mat4()): Int {
         val e = em.create()
@@ -60,6 +65,12 @@ class RoomKit(val core: Store3dCore) {
     fun plank(parent: Int, at: Mat4, width: Float, depth: Float, lip: Float): Int {
         val mesh = meshes.getOrPut("plank:$width:$depth:$lip") { GpuMesh.upload(engine, StageSet.plankMesh(width, depth, lip)) }
         return furniture(parent, at, mesh, plankMi, shadows = true)
+    }
+
+    /** A Library rack's stand: a low dark plank, its top's middle at [at]; receives the games' shadows. */
+    fun rack(parent: Int, at: Mat4, width: Float, depth: Float, lip: Float): Int {
+        val mesh = meshes.getOrPut("plank:$width:$depth:$lip") { GpuMesh.upload(engine, StageSet.plankMesh(width, depth, lip)) }
+        return furniture(parent, at, mesh, rackMi, shadows = true)
     }
 
     /** A bay's back panel (StageSet.backMesh) under [parent], its top left at [at]. */
@@ -99,10 +110,17 @@ class RoomKit(val core: Store3dCore) {
         unit.destroy(engine)
         engine.destroyMaterialInstance(plankMi)
         engine.destroyMaterialInstance(backMi)
+        engine.destroyMaterialInstance(rackMi)
     }
 
     companion object {
         const val UI_BUDGET = 48L * 1024 * 1024
+
+        /** The rack's lacquer over the plank's wood colours (linear). */
+        val RACK_TINT = floatArrayOf(0.3f, 0.28f, 0.3f, 1f)
+
+        /** A rack's front lip: lower than a shelf's. */
+        const val RACK_LIP = 6f
     }
 }
 

@@ -39,6 +39,20 @@ object SceneLayout {
     /** The Library's first bay (the mockup's 104 less its chip row, which the owner dropped). */
     const val LIB_TOP = 62f
 
+    /**
+     * The Library's racks: games stand spine out, [RACK_GAP] apart, as large as fits [RACK_W] x [RACK_H] (a shelf's
+     * height: the one pulled out comes forward and must stay under the rack's title); the one under the cursor comes
+     * out facing front, [RACK_ROOM] clear of its neighbours. The stand reaches [RACK_PAD] past either end.
+     */
+    const val RACK_W = 170f
+    const val RACK_H = 136f
+    const val RACK_PAD = 22f
+    const val RACK_GAP = 4f
+    const val RACK_ROOM = 16f
+
+    /** How deep a rack is: a case standing spine out reaches this far back. */
+    const val RACK_DEPTH = 150f
+
     const val COLS = 6
     const val CELL_W = 112f
     const val CELL_P = 130f
@@ -72,6 +86,7 @@ object SceneLayout {
             SizeMode.DL -> f.fit(118f, 142f)
             SizeMode.TT -> f.fit(148f, 160f)
             SizeMode.PAGE -> if (f.kind == ObjectKind.CART) f.fit(250f, 232f) else f.fit(164f, 232f)
+            SizeMode.RACK -> f.fit(RACK_W, RACK_H)
         }
     }
 

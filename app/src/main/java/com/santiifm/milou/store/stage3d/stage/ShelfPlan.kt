@@ -16,6 +16,8 @@ import com.santiifm.milou.store.stage.SceneLayout.H
 import com.santiifm.milou.store.stage.SceneLayout.LINE
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
+import com.santiifm.milou.store.stage.SceneLayout.RACK_GAP
+import com.santiifm.milou.store.stage.SceneLayout.RACK_ROOM
 import com.santiifm.milou.store.stage.SceneLayout.TUP
 import com.santiifm.milou.store.stage.SceneLayout.VIEW
 import com.santiifm.milou.store.stage.SceneLayout.W
@@ -55,11 +57,13 @@ data class PlacedObject(
     val look: ObjLook,
     val label: ObjLabel?,
     val tap: TapTarget,
+    /** Where it stands across the plank's depth; null: near the plank's front edge. */
+    val zAt: Float? = null,
 ) {
     val consoleId: String get() = obj.item.consoleId
 
-    /** How far toward the viewer it stands: near the plank's front edge (dir-d.js `zObj`). */
-    val z: Float get() = ShelfPlanner.zObj(d)
+    /** How far toward the viewer it stands: near the plank's front edge (dir-d.js `zObj`), or a rack's middle. */
+    val z: Float get() = zAt ?: ShelfPlanner.zObj(d)
 
     /** Its object is built for this: another size is another object. */
     val buildKey: String get() = "$key@$px"
@@ -92,6 +96,10 @@ data class PlacedRow(
     val caption: Caption?,
     /** Labels that would show only a sliver at the screen's bottom edge wait (dir-d.js `labcut`). */
     val labelsCut: Boolean,
+    /** A Library rack: a low dark stand under spines, no back panel, instead of a wooden shelf. */
+    val rack: Boolean = false,
+    /** A rack's length along its track (dp): its stand is as long, plus [SceneLayout.RACK_PAD] at either end. */
+    val rackLength: Float = 0f,
 )
 
 /** A game standing in a console's cubby: [x] its left in the cubby, [z] its depth. */
@@ -136,7 +144,8 @@ class ShelfPlanner {
 
     fun plan(s: StageScene, now: GlideNow = GlideNow.AT_TARGET): StagePlan = when (s.world) {
         World.STORE -> store(s, now)
-        World.LIBRARY, World.DOWNLOADS -> shelves(s, now)
+        World.LIBRARY -> racks(s, now)
+        World.DOWNLOADS -> shelves(s, now)
         World.SEARCH -> if (s.tiles != null) tiles(s) else grid(s, now)
         World.CONSOLE -> grid(s, now)
     }
@@ -178,6 +187,66 @@ class ShelfPlanner {
         }
         if (s.rows.isNotEmpty()) pads(rows, SceneLayout.libraryRowTop(s.rows.size), BAY_L, LINE, camY, span)
         return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
+    }
+
+    // ---------- the Library's racks ----------
+
+    /**
+     * The Library: a rack per console, where the games stand spine out, side by side, like a shop's rack of cases.
+     * The one under the cursor slides out facing front, its neighbours making room; the focused rack's track keeps it
+     * in the middle where it can, and its title and console show under the rack.
+     */
+    private fun racks(s: StageScene, now: GlideNow): StagePlan {
+        val camY = SceneLayout.libraryCamY(s.row)
+        val span = span(camY, now.camera())
+        val rows = ArrayList<PlacedRow>()
+        s.rows.forEachIndexed { i, r ->
+            val top = SceneLayout.libraryRowTop(i)
+            if (!sees(span, top - 70f, top + LINE + 70f)) return@forEachIndexed
+            rows += rack(s.worldKey, r, top + LINE, -LINE - TUP, i == s.row, s.fast, now)
+        }
+        return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
+    }
+
+    private fun rack(world: String, r: SceneRow, line: Float, titleY: Float, active: Boolean, fast: Boolean, now: GlideNow): PlacedRow {
+        val sized = r.objects.map { size(it, r.mode) }
+        val depths = r.objects.mapIndexed { i, o -> depth(o, sized[i].third) }
+        val col = r.col.coerceIn(0, max(0, sized.size - 1))
+        val focus = if (active && sized.isNotEmpty()) col else -1
+        val slots = RackLayout.of(sized.map { it.first }, depths, focus)
+        val k = "$world/${r.key}"
+        val off = if (sized.isEmpty()) 0f else RackLayout.scroll(slots, col, offs[k] ?: 0f).also { offs[k] = it }
+        val offNow = now.track(r.key) ?: off
+        val lo = min(offNow, off) - 40f - PREFETCH_X
+        val hi = max(offNow, off) + VIEW + 40f + PREFETCH_X
+        val objects = ArrayList<PlacedObject>()
+        var focusAt = -1
+        r.objects.forEachIndexed { i, o ->
+            val (w, h, px) = sized[i]
+            val slot = slots.slots[i]
+            if (slot.right < lo || slot.left > hi) return@forEachIndexed
+            val f = i == focus
+            if (f) focusAt = objects.size
+            val x = slot.centre - w / 2
+            val sx = PX - off + slot.centre + slot.shift
+            val base = look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = !active, state = if (f) null else ObjState.SPINE)
+            objects += PlacedObject(
+                o.id, o, x, w, h, depths[i], px, x, base.copy(shift = slot.shift), null,
+                TapTarget.LibraryItem(r.key, o.id), zAt = RACK_Z,
+            )
+        }
+        val cap = if (focus >= 0) {
+            val o = r.objects[focus]
+            val sl = slots.slots[focus]
+            val left = sl.centre + sl.shift - sized[focus].first / 2
+            val right = PX - off + left > W - 330f
+            Caption(o.item.parts.full, o.caption, if (right) left + sized[focus].first else left, right)
+        } else null
+        return PlacedRow(
+            r.key, line, 0f, r.title, r.count, titleY, PX, off, active, focusAt,
+            if (focus >= 0) sized[focus].first else null, fast && active, objects, cap, labelsCut = false, rack = true,
+            rackLength = slots.length,
+        )
     }
 
     // ---------- a shelf ----------
@@ -379,6 +448,9 @@ class ShelfPlanner {
         /** dir-d.js: objects stand near the front edge of a 64 dp plank. */
         const val DEPTH = 64f
 
+        /** Games on a rack stand across its middle (spine out, a case reaches back as deep as it is wide). */
+        const val RACK_Z = 0f
+
         /** The next shelf, above or below the ones in view, is built too: its prints load before it shows. */
         const val PREFETCH_Y = BAY
 
@@ -472,3 +544,42 @@ data class PlanDiff(
         }
     }
 }
+
+/**
+ * Where a rack's games stand (pure): spine out, [SceneLayout.RACK_GAP] apart, each [RackSlot.centre] along the track;
+ * the focused one pulled out facing front, its neighbours [RackSlot.shift]ed to leave it [SceneLayout.RACK_ROOM] clear on
+ * either side (those before it stay, it moves half the room, those after it the whole room).
+ */
+data class RackLayout(val slots: List<RackSlot>, val length: Float) {
+    companion object {
+        fun of(widths: List<Float>, depths: List<Float>, focus: Int): RackLayout {
+            val room = if (focus in widths.indices) max(0f, RACK_ROOM + widths[focus] / 2 - depths[focus] / 2 - RACK_GAP) else 0f
+            var x = 0f
+            val slots = widths.indices.map { i ->
+                val c = x + depths[i] / 2
+                x += depths[i] + RACK_GAP
+                val shift = when {
+                    focus < 0 || i < focus -> 0f
+                    i == focus -> room
+                    else -> 2 * room
+                }
+                val half = if (i == focus) widths[i] / 2 else depths[i] / 2
+                RackSlot(c, shift, c + shift - half, c + shift + half)
+            }
+            return RackLayout(slots, if (slots.isEmpty()) 0f else slots.last().right)
+        }
+
+        /**
+         * The track's offset: the focused slot [col] in the middle of the view where it can be, the rack's start at
+         * the view's left and its end at the right otherwise; [prev] when there is nothing to scroll.
+         */
+        fun scroll(r: RackLayout, col: Int, prev: Float): Float {
+            val s = r.slots.getOrNull(col) ?: return prev
+            val maxOff = max(0f, r.length - VIEW)
+            return ((s.left + s.right) / 2 - VIEW / 2).coerceIn(0f, maxOff)
+        }
+    }
+}
+
+/** One game's place on a rack: its centre along the track, how far it is moved over for the pulled-out one, its extent. */
+data class RackSlot(val centre: Float, val shift: Float, val left: Float, val right: Float)

@@ -6,6 +6,8 @@ import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
+import com.santiifm.milou.store.stage.SceneLayout.RACK_DEPTH
+import com.santiifm.milou.store.stage.SceneLayout.RACK_PAD
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
 import com.santiifm.milou.store.stage.SceneLayout.TILE_W
 import com.santiifm.milou.store.stage.SceneLayout.W
@@ -405,7 +407,8 @@ class Room3d(
         private val track = kit.node(node)
         val glide = Glide(first.off)
         private val lineGlide = Glide(0f)
-        private val plank: Int
+        private var plank: Int
+        private var standLength = first.rackLength
         private var back = 0
         private var title: Quad? = null
         private var caption: Quad? = null
@@ -415,7 +418,8 @@ class Room3d(
         private val m = Mat4()
 
         init {
-            plank = kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, ShelfPlanner.DEPTH, LIP)
+            plank = if (first.rack) stand(first.rackLength)
+            else kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, ShelfPlanner.DEPTH, LIP)
             scene.addEntity(plank)
             if (first.back > 0f) {
                 back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -ShelfPlanner.DEPTH / 2), BACK_W, first.back)
@@ -423,7 +427,20 @@ class Room3d(
             }
         }
 
+        /** A rack's stand on the track (it scrolls with the games), as long as the rack plus a margin at either end. */
+        private fun stand(length: Float): Int {
+            val w = length + 2 * RACK_PAD
+            return kit.rack(track, Mat4().translate(length / 2, -line0, 0f), w, RACK_DEPTH, RoomKit.RACK_LIP)
+        }
+
         fun update(r: PlacedRow, now: Long, mode: MotionMode) {
+            if (r.rack && r.rackLength != standLength) {
+                // Games came or went: a stand of the new length.
+                kit.destroyNode(plank, scene)
+                plank = stand(r.rackLength)
+                standLength = r.rackLength
+                if (world.shown) scene.addEntity(plank)
+            }
             p = r
             StageGlides.retarget(lineGlide, r.line - line0, now, ROW_MS, 0f, mode)
             StageGlides.retarget(glide, r.off, now, StageGlides.trackMs(r.fast), StageGlides.trackLag(r.focusW), mode)
