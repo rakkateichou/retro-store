@@ -15,7 +15,7 @@ object ObjectFormat {
         "psvita" to KitFormats.VITA, "snes" to KitFormats.SNES, "nes" to KitFormats.NES, "n64" to KitFormats.N64,
         "genesis" to KitFormats.MD, "gba" to KitFormats.GBA, "gb" to KitFormats.GB, "gbc" to KitFormats.GBC,
         "mastersystem" to KitFormats.SMS, "wii" to KitFormats.WII, "saturn" to KitFormats.SAT,
-        "pcengine" to KitFormats.PCE, "gamegear" to KitFormats.GG,
+        "pcengine" to KitFormats.PCE, "pcenginecd" to KitFormats.PCECD, "gamegear" to KitFormats.GG,
     )
 
     fun of(consoleId: String): KitFormat =
@@ -23,7 +23,7 @@ object ObjectFormat {
 
     /** Pixel-art consoles: their screenshots scale without smoothing (the mockup's PIXEL set, plus the Game Boys). */
     fun isPixelArt(consoleId: String): Boolean =
-        PlatformCatalog.forConsole(consoleId)?.id in setOf("snes", "nes", "gba", "gb", "gbc", "genesis", "mastersystem", "nds", "gamegear", "pcengine")
+        PlatformCatalog.forConsole(consoleId)?.id in setOf("snes", "nes", "gba", "gb", "gbc", "genesis", "mastersystem", "nds", "gamegear", "pcengine", "pcenginecd")
 
     /** The console's short name for small labels ("PSP", "SNES"), or its id's last word. */
     fun shortName(consoleId: String): String =

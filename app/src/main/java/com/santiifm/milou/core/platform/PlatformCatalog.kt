@@ -53,6 +53,8 @@ object PlatformCatalog {
     val SATURN = Platform("saturn", "Saturn", "Sega - Saturn", ArchivePolicy.EXTRACT, discBased = true, shortName = "SAT")
     val DREAMCAST = Platform("dreamcast", "Dreamcast", "Sega - Dreamcast", ArchivePolicy.EXTRACT, discBased = true, shortName = "DC")
     val PC_ENGINE = Platform("pcengine", "PC Engine / TurboGrafx-16", "NEC - PC Engine - TurboGrafx 16", ArchivePolicy.KEEP_ZIP, shortName = "PCE")
+    /** The CD-ROM² games: a folder of their own in ES-DE (and Cocoon), discs that need the System Card BIOS. */
+    val PC_ENGINE_CD = Platform("pcenginecd", "PC Engine CD / TurboGrafx-CD", "NEC - PC Engine CD - TurboGrafx-CD", ArchivePolicy.EXTRACT, discBased = true, shortName = "PCECD")
     val ATARI_2600 = Platform("atari2600", "Atari 2600", "Atari - 2600", ArchivePolicy.KEEP_ZIP, shortName = "2600")
     val NGP = Platform("ngp", "Neo Geo Pocket", "SNK - Neo Geo Pocket", ArchivePolicy.KEEP_ZIP, shortName = "NGP")
     val NGPC = Platform("ngpc", "Neo Geo Pocket Color", "SNK - Neo Geo Pocket Color", ArchivePolicy.KEEP_ZIP, shortName = "NGPC")
@@ -64,7 +66,7 @@ object PlatformCatalog {
 
     val ALL = listOf(
         GB, GBC, GBA, NES, SNES, N64, NDS, N3DS, GC, WII, SWITCH, PSX, PS2, PSP, MASTER_SYSTEM, GENESIS, GAME_GEAR,
-        SEGA_CD, SEGA_32X, SATURN, DREAMCAST, PC_ENGINE, ATARI_2600, NGP, NGPC, WONDERSWAN, WONDERSWAN_COLOR, VIRTUAL_BOY,
+        SEGA_CD, SEGA_32X, SATURN, DREAMCAST, PC_ENGINE, PC_ENGINE_CD, ATARI_2600, NGP, NGPC, WONDERSWAN, WONDERSWAN_COLOR, VIRTUAL_BOY,
         PSVITA,
     )
     private val BY_ID = ALL.associateBy { it.id }
@@ -88,6 +90,12 @@ object PlatformCatalog {
         "sega_cd" to SEGA_CD,
         "sega_dreamcast" to DREAMCAST,
         "sony_playstation_vita" to PSVITA,
+        // The fork's (consoles_r.json).
+        "nintendo_wii" to WII,
+        "sega_saturn" to SATURN,
+        "sega_game_gear" to GAME_GEAR,
+        "nec_pc_engine" to PC_ENGINE,
+        "nec_pc_engine_cd" to PC_ENGINE_CD,
     )
 
     /**
@@ -118,6 +126,7 @@ object PlatformCatalog {
         add(SATURN, "saturn", "segasaturn")
         add(DREAMCAST, "dreamcast", "dc", "segadreamcast")
         add(PC_ENGINE, "pcengine", "turbografx16", "tg16", "pce")
+        add(PC_ENGINE_CD, "pcenginecd", "turbografxcd", "tgcd", "pcecd", "cdrom2", "supercdrom2", "turboduo")
         add(ATARI_2600, "atari2600", "2600")
         add(NGP, "neogeopocket", "ngp")
         add(NGPC, "neogeopocketcolor", "ngpc")
@@ -170,6 +179,11 @@ object PlatformCatalog {
         "genesis" to listOf("Sega Genesis"),
         "segacd" to listOf("Sega CD"),
         "dreamcast" to listOf("Sega Dreamcast"),
+        "wii" to listOf("Nintendo Wii"),
+        "saturn" to listOf("Sega Saturn"),
+        "gamegear" to listOf("Sega Game Gear"),
+        "pcengine" to listOf("NEC TurboGrafx-16"),
+        "pcenginecd" to listOf("NEC TurboGrafx-CD"),
     )
 
     /** The LaunchBox platforms of [platform] ([LAUNCHBOX]); empty when it has no media index. */

@@ -8,5 +8,53 @@
         }
       ]
     }
+  },
+  "nintendo": {
+    "wii": {
+      "urls": [
+        {
+          "url": "magnet:?xt=urn:btih:ae3e64f1d5ff936fe5027a14216453101a0ddbfa&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce",
+          "contentType": "GAME"
+        }
+      ]
+    }
+  },
+  "sega": {
+    "saturn": {
+      "urls": [
+        {
+          "url": "magnet:?xt=urn:btih:6bd38c243f510f9dfa47a3f770324649613c648e&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce",
+          "contentType": "GAME"
+        }
+      ]
+    },
+    "game_gear": {
+      "urls": [
+        {
+          "url": "magnet:?xt=urn:btih:297f8fb205827c49a31b0474027f66454a796b1c&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce",
+          "contentType": "GAME"
+        }
+      ]
+    }
+  },
+  "nec": {
+    "pc_engine": {
+      "name": "PC Engine",
+      "urls": [
+        {
+          "url": "magnet:?xt=urn:btih:f7c783dc6924839f9eb4aac1cdd3f2bdb84adb3f&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce",
+          "contentType": "GAME"
+        }
+      ]
+    },
+    "pc_engine_cd": {
+      "name": "PC Engine CD",
+      "urls": [
+        {
+          "url": "magnet:?xt=urn:btih:2cd2246137ac2da10f275fda3abc36f634cb0650&tr=udp%3A%2F%2Ftracker.opentrackr.org%3A1337%2Fannounce",
+          "contentType": "GAME"
+        }
+      ]
+    }
   }
 }

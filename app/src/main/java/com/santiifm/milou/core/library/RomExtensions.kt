@@ -37,6 +37,7 @@ object RomExtensions {
         "ngp" to "7z ngc ngp ngpc npc zip",
         "ngpc" to "7z ngc ngp ngpc npc zip",
         "pcengine" to "7z ccd chd cue img iso m3u pce rom sgx toc zip",
+        "pcenginecd" to "7z bin ccd chd cue img iso m3u pce sgx toc zip",
         "ps2" to "bin chd ciso cso dump elf gz img iso isz m3u mdf ngr nrg",
         "psp" to "7z chd cso elf iso pbp prx zip",
         "psvita" to "psvita dpt",

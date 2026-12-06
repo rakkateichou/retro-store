@@ -16,8 +16,9 @@ data class BundledCatalog(val manufacturers: List<ManufacturerEntity>, val conso
 /**
  * Milou r: the bundled console lists. Upstream's `assets/consoles.json` plus the fork's own
  * `assets/consoles_r.json`, which has the same format (`{"<manufacturer>": {"<console>": {"urls": [...]}}}`) and
- * holds the consoles the fork adds, so upstream's file is never edited (upstream changes it often, and the release CI
- * rebases the fork onto it in every run).
+ * holds the consoles the fork adds (a console there may also give its `"name"`, beside its `"urls"`, when its key
+ * doesn't make it: "PC Engine CD", not "Pc Engine Cd"), so upstream's file is never edited (upstream changes it
+ * often, and the release CI rebases the fork onto it in every run).
  *
  * The rows are made exactly as upstream's `DefaultSourcesLoader` makes them (ids, names, URL JSON), so a fresh install
  * gets the same consoles as before.
@@ -38,9 +39,10 @@ object BundledConsoles {
         val consoles = mutableListOf<ConsoleEntity>()
         root.keys().forEach { manufacturerName ->
             val manufacturerObj = root.getJSONObject(manufacturerName)
-            manufacturers += ManufacturerEntity(id = manufacturerName, name = formatManufacturerName(manufacturerName))
+            manufacturers += ManufacturerEntity(id = manufacturerName, name = MANUFACTURERS[manufacturerName] ?: formatManufacturerName(manufacturerName))
             manufacturerObj.keys().forEach { consoleName ->
-                val urlsArray = manufacturerObj.getJSONObject(consoleName).getJSONArray("urls")
+                val consoleObj = manufacturerObj.getJSONObject(consoleName)
+                val urlsArray = consoleObj.getJSONArray("urls")
                 val urlEntries = (0 until urlsArray.length()).map { i ->
                     val urlObj = urlsArray.getJSONObject(i)
                     var url = urlObj.getString("url")
@@ -53,7 +55,7 @@ object BundledConsoles {
                 }
                 consoles += ConsoleEntity(
                     id = "${manufacturerName}_${consoleName}",
-                    name = formatConsoleName(consoleName),
+                    name = consoleObj.optString("name").ifBlank { formatConsoleName(consoleName) },
                     manufacturerId = manufacturerName,
                     urls = JSONArray(urlEntries).toString(),
                 )
@@ -96,6 +98,9 @@ object BundledConsoles {
     } catch (_: FileNotFoundException) {
         null
     }
+
+    /** Manufacturers whose key doesn't make their name (upstream has none). */
+    private val MANUFACTURERS = mapOf("nec" to "NEC")
 
     // As DefaultSourcesLoader names them.
     private fun formatManufacturerName(name: String) =

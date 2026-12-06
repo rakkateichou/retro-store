@@ -570,7 +570,7 @@ class KitViewerActivity : ComponentActivity() {
         }
 
         /**
-         * The platforms added after the mockup (Wii, Saturn, PC Engine, Game Gear), two of each, with a PS2 case and a
+         * The platforms added after the mockup (Wii, Saturn, PC Engine, Game Gear; two of each, and a PC Engine CD), with a PS2 case and a
          * Master System cartridge beside them for scale. Thumbnail names checked against libretro's listings.
          */
         val MORE_ITEMS = listOf(
@@ -580,6 +580,7 @@ class KitViewerActivity : ComponentActivity() {
             KitItem("sat-2", "Burning Rangers", "SAT", 0, SAT_SYS, "Burning Rangers (USA)"),
             KitItem("pce-1", "Bonk's Adventure", "PCE", 0, PCE_SYS, "Bonk's Adventure (USA)", BackFacts("Bonk's Adventure", region = "USA")),
             KitItem("pce-2", "Blazing Lazers", "PCE", 0, PCE_SYS, "Blazing Lazers (USA)"),
+            KitItem("pcecd-1", "Ys Book I & II", "PCECD", 1, PCECD_SYS, "Ys Book I & II (USA)", BackFacts("Ys Book I & II", region = "USA")),
             KitItem("ps2-m", "Shadow of the Colossus", "PS2", 1, PS2, "Shadow of the Colossus (USA)"),
             KitItem("wii-2", "Kirby's Epic Yarn", "WII", 1, WII_SYS, null),
             KitItem("gg-1", "Columns", "GG", 1, GG_SYS, "Columns (USA, Europe, Brazil) (En)", region("Columns", "USA, Europe")),
@@ -652,6 +653,7 @@ class KitViewerActivity : ComponentActivity() {
         private const val WII_SYS = "Nintendo - Wii"
         private const val SAT_SYS = "Sega - Saturn"
         private const val PCE_SYS = "NEC - PC Engine - TurboGrafx 16"
+        private const val PCECD_SYS = "NEC - PC Engine CD - TurboGrafx-CD"
 
         private fun region(title: String, region: String) = BackFacts(title, region = region)
 

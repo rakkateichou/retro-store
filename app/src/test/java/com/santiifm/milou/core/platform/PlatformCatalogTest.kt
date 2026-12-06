@@ -25,6 +25,13 @@ class PlatformCatalogTest {
         "sega_genesis" to "genesis",
         "sega_dreamcast" to "dreamcast",
         "sega_cd" to "segacd",
+        // The fork's (consoles_r.json).
+        "sony_playstation_vita" to "psvita",
+        "nintendo_wii" to "wii",
+        "sega_saturn" to "saturn",
+        "sega_game_gear" to "gamegear",
+        "nec_pc_engine" to "pcengine",
+        "nec_pc_engine_cd" to "pcenginecd",
     )
 
     @Test
@@ -85,6 +92,20 @@ class PlatformCatalogTest {
         assertEquals("Sega - Mega Drive - Genesis", PlatformCatalog.GENESIS.libretroSystem)
         assertEquals("Sony - PlayStation", PlatformCatalog.PSX.libretroSystem)
         assertNull(PlatformCatalog.SWITCH.libretroSystem)
+    }
+
+    @Test
+    fun `PC Engine CD is a disc platform of its own, not the HuCards' or the Sega CD's`() {
+        val cd = PlatformCatalog.forConsole("nec_pc_engine_cd", "Pc Engine Cd")
+        assertEquals(PlatformCatalog.PC_ENGINE_CD, cd)
+        assertEquals("NEC - PC Engine CD - TurboGrafx-CD", cd?.libretroSystem)
+        assertEquals(ArchivePolicy.EXTRACT, cd?.archivePolicy)
+        assertEquals(true, cd?.discBased)
+        for (name in listOf("TurboGrafx-CD", "PC Engine CD", "CD-ROM2", "Turbo Duo")) {
+            assertEquals(name, "pcenginecd", PlatformCatalog.forConsole("custom_1", name)?.id)
+        }
+        assertEquals("pcengine", PlatformCatalog.forConsole("nec_pc_engine")?.id)
+        assertEquals("segacd", PlatformCatalog.forConsole("sega_cd")?.id)
     }
 
     @Test

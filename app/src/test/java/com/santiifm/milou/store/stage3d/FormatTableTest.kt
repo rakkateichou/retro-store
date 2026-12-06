@@ -184,7 +184,7 @@ class FormatTableTest {
 
     @Test
     fun `every format once`() {
-        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "WII", "SAT", "PCE", "X"), KitFormats.CASES.map { it.key })
+        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "WII", "SAT", "PCE", "PCECD", "X"), KitFormats.CASES.map { it.key })
         assertEquals(listOf("SNES", "NES", "N64", "MD", "GBA", "GB", "GBC", "SMS", "GG"), KitFormats.CARTS.map { it.key })
         assertEquals(KitFormats.CASES + KitFormats.CARTS, KitFormats.ALL)
         assertTrue(KitFormats.CASES.none { it.kind == ObjectKind.CART || it.cart != null })
@@ -232,6 +232,9 @@ class FormatTableTest {
         assertTrue(card.w * 2 < pce.w && card.h + 6f < pce.h)
         val l = card.label
         assertTrue(l[0] + l[2] <= card.w && l[1] + l[3] <= card.h)
+        val pcecd = KitFormats.PCECD
+        assertEquals(ObjectKind.JEWEL, pcecd.kind); assertEquals(MediumKind.DISC, pcecd.medium); assertEquals(120f, pcecd.discMm, 0f)
+        assertEquals(KitFormats.SCD.w, pcecd.w, 0f); assertEquals(KitFormats.SCD.h, pcecd.h, 0f)
         val gg = KitFormats.GG
         assertEquals(ObjectKind.CART, gg.kind); assertEquals(CartKind.GG, gg.cart)
         val gl = CartKind.GG.label
