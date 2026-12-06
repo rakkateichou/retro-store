@@ -119,6 +119,11 @@ class Turntable3d private constructor(
         s.obj.orient(inspect ?: Orient.IDENTITY, now, instant = instant && inspect != null)
     }
 
+    override fun margin(dp: Float) {
+        if (released) return
+        screen.panX = dp * RES
+    }
+
     override fun platter(shown: Boolean) {
         if (released) return
         set.showPlatter(shown)

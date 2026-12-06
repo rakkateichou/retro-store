@@ -104,4 +104,11 @@ class MediumLiftTest {
             assertTrue(left in 0f..1f)
         }
     }
+
+    @Test fun `a sent medium's shadow is gone a few dp into its drop, before it could slide under it`() {
+        assertEquals(1f, MediumLift.sent(0f), 0f)
+        assertTrue(MediumLift.sent(MediumLift.SENT_GONE / 2) in 0.1f..0.9f)
+        assertEquals(0f, MediumLift.sent(MediumLift.SENT_GONE), 0f)
+        assertEquals(0f, MediumLift.sent(300f), 0f)
+    }
 }

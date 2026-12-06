@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +49,9 @@ import kotlin.math.abs
 
 /** The page column's left edge and top (the mockup's game page), its width, and its bottom (the media strip's). */
 private const val COL_X = 410f
+
+/** Room between the back pill at its widest and the text column (dp). */
+private const val BACK_ROOM = 24f
 private const val COL_TOP = 62f
 private const val COL_W = SceneLayout.W - COL_X - SceneLayout.PX
 private const val COL_BOTTOM = 432f
@@ -122,7 +126,8 @@ fun GamePageView(
         // Where B goes back to (the mockup's "B Store"): a solid pill, so it stands out from the game's screenshot
         // behind it; level with the text column's top, clear of the header's bar and its shadow.
         Row(
-            Modifier.offset(36.dp, COL_TOP.dp).height(30.dp).testTag("page:back")
+            // A game's title can be long: never over the text column.
+            Modifier.offset(36.dp, COL_TOP.dp).height(30.dp).widthIn(max = (COL_X - 36f - BACK_ROOM).dp).testTag("page:back")
                 .clip(RoundedCornerShape(15.dp)).background(Retro.s3).border(1.dp, Retro.line, RoundedCornerShape(15.dp))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) }
                 .padding(start = 5.dp, end = 12.dp),
@@ -130,7 +135,10 @@ fun GamePageView(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             KeyGlyph("B", color = Retro.accent)
-            Text(m.back, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(
+                m.back, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false),
+            )
         }
 
         Column(

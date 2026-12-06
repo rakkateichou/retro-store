@@ -17,6 +17,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import com.santiifm.milou.store.model.StoreSize
 import com.santiifm.milou.store.stage.SceneTile
+import com.santiifm.milou.store.stage3d.GameObject3d
 import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.Tones
 import com.santiifm.milou.store.state.ActionState
@@ -176,6 +177,46 @@ object UiPrints {
         if (sub.isNotEmpty()) c.drawText(sub, tw + 9 * scale, base, s)
         return Unfilm.apply(bmp)
     }
+
+    /**
+     * Milou r: a label-maker tag on a Library plank's lip ([com.santiifm.milou.store.stage.LibraryShelf]): [text]
+     * embossed in white on a strip of tape ([TAPES], by [tone]), stuck on [tilt] degrees askew; [TAG_H] dp tall.
+     */
+    fun tag(text: String, tone: Int, tilt: Float, scale: Float): Bitmap {
+        val p = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = TAG_TEXT
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            letterSpacing = 0.14f
+        }
+        val w = p.measureText(text) + 2 * TAG_PAD
+        val h = TAG_H
+        val rise = kotlin.math.abs(kotlin.math.sin(Math.toRadians(tilt.toDouble()))).toFloat() * w
+        val (bmp, c) = canvasFor(w, h + rise, scale)
+        c.scale(scale, scale)
+        c.translate(0f, rise / 2)
+        c.rotate(tilt, w / 2, h / 2)
+        val tape = TAPES[Math.floorMod(tone, TAPES.size)]
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 0f, h, GameObject3d.mixWhite(tape, 0.12f), GameObject3d.mixBlack(tape, 0.2f), Shader.TileMode.CLAMP)
+        }
+        c.drawRoundRect(0f, 0f, w, h, 1.4f, 1.4f, fill)
+        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFFFFF; strokeWidth = 0.45f }
+        c.drawLine(1.2f, 0.5f, w - 1.2f, 0.5f, edge)
+        // Embossed: each letter's raised edge throws a shadow under it.
+        val base = h / 2 + TAG_TEXT * 0.36f
+        p.color = 0x73000000
+        c.drawText(text, TAG_PAD, base + 0.5f, p)
+        p.color = 0xF0F2F1EB.toInt()
+        c.drawText(text, TAG_PAD, base, p)
+        return Unfilm.apply(bmp)
+    }
+
+    const val TAG_H = 11f
+    const val TAG_TEXT = 7.6f
+    const val TAG_PAD = 4.5f
+
+    /** Label tape: black, red, blue, green. */
+    val TAPES = intArrayOf(0xFF1E1E21.toInt(), 0xFFB42A22.toInt(), 0xFF1D4F9E.toInt(), 0xFF1F6E3E.toInt())
 
     /** dir-d.css `.d-s-head`: a line over a world (15 dp, 600). */
     fun heading(text: String, scale: Float): Bitmap {

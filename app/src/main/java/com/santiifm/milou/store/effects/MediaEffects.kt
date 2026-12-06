@@ -83,8 +83,14 @@ class MediaEffects(
         }
     }
 
-    private suspend fun load(key: GameKey, coverName: String) = guard("media") {
-        dispatch(MediaInput.Loaded(key, source.media(key, coverName)))
+    /**
+     * [key]'s media; a lookup that fails is taken as none, so the bottom screen shows the game's box art rather than
+     * nothing on and on (its column waits for the media, not showing the box art first).
+     */
+    private suspend fun load(key: GameKey, coverName: String) {
+        var media: GameMedia? = null
+        guard("media") { media = source.media(key, coverName) }
+        dispatch(MediaInput.Loaded(key, media))
     }
 
     private suspend fun guard(what: String, block: suspend () -> Unit) {

@@ -97,7 +97,10 @@ abstract class StoreActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = vm.dispatch(StoreInput.Press(Button.B, atMs = android.os.SystemClock.uptimeMillis()))
         })
-        val coverSource = CoverSource { consoleId, name -> covers.coverUrl(consoleId, name) }
+        val coverSource = object : CoverSource {
+            override suspend fun url(consoleId: String, name: String) = covers.coverUrl(consoleId, name)
+            override fun known(consoleId: String, name: String) = covers.knownUrl(consoleId, name)
+        }
         setContent {
             val state by vm.state.collectAsStateWithLifecycle()
             RetroStoreTheme(coverSource) {

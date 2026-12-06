@@ -20,9 +20,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -96,8 +98,16 @@ fun KeyGlyph(label: String, modifier: Modifier = Modifier, color: Color = Retro.
 @Composable
 fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, alignment: Alignment = Alignment.Center) {
     val covers = LocalCoverSource.current
-    val url by produceState<String?>(null, item.consoleId, item.coverName) {
-        value = runCatching { covers.url(item.consoleId, item.coverName) }.getOrNull()
+    // Milou r: a cover already worked out shows at once; until the lookup says there is none (or the image fails), only
+    // the game's tones show, not its designed placeholder: no title flashing up before the art comes (a game page's
+    // waterfall of games like it filled with them as it opened).
+    val key = item.consoleId to item.coverName
+    var url by remember(key) { mutableStateOf(covers.known(item.consoleId, item.coverName)) }
+    var looked by remember(key) { mutableStateOf(url != null) }
+    var failed by remember(key) { mutableStateOf(false) }
+    LaunchedEffect(key) {
+        if (url == null) url = runCatching { covers.url(item.consoleId, item.coverName) }.getOrNull()
+        looked = true
     }
     val tones = remember(item.id) { Tones.of(item.id, item.parts.title) }
     Box(
@@ -105,7 +115,7 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, 
             .clip(RoundedCornerShape(corner))
             .background(Brush.verticalGradient(listOf(Color(tones.ph), Color(tones.ph2)))),
     ) {
-        Column(Modifier.fillMaxSize()) {
+        if (looked && (url == null || failed)) Column(Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxWidth().background(Color(0x59000000)).padding(vertical = 2.dp),
                 contentAlignment = Alignment.Center,
@@ -122,8 +132,11 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, 
                 )
             }
         }
-        if (url != null) {
-            AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment, modifier = Modifier.fillMaxSize())
+        url?.let { u ->
+            AsyncImage(
+                model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment,
+                onError = { failed = true }, modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }

@@ -52,6 +52,18 @@ class ZoomRectTest {
     }
 
     @Test
+    fun `the inspected medium's view may widen to the nearer side of the screen, the same at both, none on a narrow one`() {
+        val z = TurntableZoom.of(TurnState(inspect = true), slotX, slotY)
+        val m = z.margin(538f, slotX)
+        val left = slotX + z.dx - m * z.scale
+        val right = slotX + z.dx + (TurntableZoom.W + m) * z.scale
+        assertTrue("past the turntable: $m", m > 30f)
+        assertTrue("on the screen: $left..$right", left >= -0.01f && right <= 538.01f)
+        assertEquals("out to its nearer side", 0f, minOf(left, 538f - right), 0.01f)
+        assertEquals(0f, z.margin(300f, slotX), 0f)
+    }
+
+    @Test
     fun `a place elsewhere still zooms to the same spot`() {
         val a = rect(TurntableZoom.of(TurnState(180f), 16f, 16f), 16f, 16f)
         val b = rect(TurntableZoom.of(TurnState(180f), 30f, 40f), 30f, 40f)

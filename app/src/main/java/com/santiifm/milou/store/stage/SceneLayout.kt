@@ -40,18 +40,21 @@ object SceneLayout {
     const val LIB_TOP = 62f
 
     /**
-     * The Library's racks: games stand spine out, [RACK_GAP] apart, as large as fits [RACK_W] x [RACK_H] (a shelf's
-     * height: the one pulled out comes forward and must stay under the rack's title); the one under the cursor comes
-     * out facing front, [RACK_ROOM] clear of its neighbours. The stand reaches [RACK_PAD] past either end.
+     * The Library's games ([LibraryShelf]) are as large as fits [RACK_W] x [RACK_H] (the one pulled out comes forward
+     * and must stay under the header, or the plank over it).
      */
     const val RACK_W = 170f
     const val RACK_H = 136f
-    const val RACK_PAD = 22f
-    const val RACK_GAP = 4f
-    const val RACK_ROOM = 16f
 
-    /** How deep a rack is: a case standing spine out reaches this far back. */
-    const val RACK_DEPTH = 150f
+    /**
+     * Milou r: the Library's bookcase. Plank p's bay starts at [LIB0] + p * [LIB_BAY], the plank's top [LIB_LINE] down
+     * it; a plank is [LIB_DEPTH] deep, so a case standing spine out fits on it. The camera shows the focused plank
+     * where the first one is, under the header, and the next one under it.
+     */
+    const val LIB0 = 48f
+    const val LIB_LINE = 152f
+    const val LIB_BAY = 206f
+    const val LIB_DEPTH = 172f
 
     const val COLS = 6
     const val CELL_W = 112f
@@ -128,6 +131,11 @@ object SceneLayout {
     fun libraryCamY(row: Int): Float = if (row <= 0) 0f else LIB_TOP + row * BAY_L - TUP - TOP
 
     fun libraryRowTop(i: Int): Float = LIB_TOP + i * BAY_L
+
+    /** The top of the Library's plank [p]'s bay, and the camera that shows it under the header. */
+    fun plankTop(p: Int): Float = LIB0 + p * LIB_BAY
+
+    fun plankCamY(p: Int): Float = if (p <= 0) 0f else p * LIB_BAY
 
     /** A grid's row [r] (search results, a console's games) and the camera that shows it under the header. */
     fun gridRowTop(r: Int): Float = G_TOP + 24f + r * G_P

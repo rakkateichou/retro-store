@@ -76,6 +76,9 @@ class CoverRepository @Inject constructor(
         return url
     }
 
+    /** Milou r: [coverUrl] when this run has worked it out already (null when it hasn't, or there is none): at once. */
+    fun knownUrl(consoleId: String, baseName: String): String? = urls["$consoleId/$baseName"]?.ifEmpty { null }
+
     /** libretro's box art URL for [baseName] alone, whatever its region (its snap and title screen share its name). */
     suspend fun libretroUrl(consoleId: String, baseName: String): String? =
         if (LibretroThumbnails.wantsCover(baseName)) libretro(consoleId, baseName)?.url else null

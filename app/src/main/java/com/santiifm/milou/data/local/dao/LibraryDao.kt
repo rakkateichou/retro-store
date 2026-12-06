@@ -37,6 +37,25 @@ interface LibraryDao {
     @Query("SELECT COUNT(*) FROM library_entries")
     suspend fun entryCount(): Int
 
+    /**
+     * Milou r: which of [nameKeys] (at most 450) a console's catalog knows, as a file's name or a store game's key
+     * ([com.santiifm.milou.data.library.LibraryTitles]).
+     */
+    @Query(
+        "SELECT nameKey FROM downloadable_files WHERE consoleId = :consoleId AND nameKey IN (:nameKeys) " +
+            "UNION SELECT nameKey FROM store_game_keys WHERE consoleId = :consoleId AND nameKey IN (:nameKeys)"
+    )
+    suspend fun knownKeys(consoleId: String, nameKeys: List<String>): List<String>
+
+    /**
+     * Milou r: a console's catalog files of these titles: as written ([titles]), or in lower case ([titleKeys], at
+     * most 400 of each; SQLite lowers ASCII letters only, so a title with others is found as written).
+     */
+    @Query(
+        "SELECT * FROM downloadable_files WHERE consoleId = :consoleId AND (title IN (:titles) OR lower(title) IN (:titleKeys))"
+    )
+    suspend fun filesOfTitles(consoleId: String, titles: List<String>, titleKeys: List<String>): List<DownloadableFileEntity>
+
     // Installs
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

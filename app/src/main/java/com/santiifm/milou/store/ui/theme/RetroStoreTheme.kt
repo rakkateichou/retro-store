@@ -43,6 +43,9 @@ object Retro {
 /** Where box art comes from: (console id, No-Intro name) → an image URL, or null for the designed placeholder. */
 fun interface CoverSource {
     suspend fun url(consoleId: String, name: String): String?
+
+    /** Milou r: the URL when it is already known (worked out before), at once; null when it isn't (yet). */
+    fun known(consoleId: String, name: String): String? = null
 }
 
 /** Tests and previews draw placeholders; the store's activity provides the cover repository. */

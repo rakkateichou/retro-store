@@ -35,6 +35,14 @@ class ObjAppearanceTest {
     }
 
     @Test
+    fun `a game sent to the bottom screen asks for tier 2, its case opening where it stands, its medium out in front`() {
+        val a = ObjAppearance()
+        assertFalse(a.set(ObjLook(ObjState.FOCUS)).full)
+        assertTrue(a.set(ObjLook(ObjState.FOCUS, sent = true)).full)
+        assertTrue(a.full)
+    }
+
+    @Test
     fun `a turntable asks for tier 2 up front, and a look that needs it then asks for nothing`() {
         val a = ObjAppearance()
         assertTrue(a.takeFull())

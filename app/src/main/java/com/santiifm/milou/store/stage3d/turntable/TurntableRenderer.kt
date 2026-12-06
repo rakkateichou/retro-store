@@ -25,6 +25,13 @@ interface TurntableRenderer {
     /** Shows the platter, or hides it (Milou r: the bottom screen shows only an inspected medium, no platter). */
     fun platter(shown: Boolean) {}
 
+    /**
+     * Milou r: the view is [dp] turntable dp wider than the turntable at each side (laid out so by the host), the
+     * scene where it was in the middle: a medium turned every way has room (an NES cart's corners went past the
+     * turntable's sides).
+     */
+    fun margin(dp: Float) {}
+
     /** Gives back everything it holds (the view goes with the host). */
     fun release()
 

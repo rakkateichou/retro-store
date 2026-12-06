@@ -3,6 +3,7 @@ package com.santiifm.milou.store.ui.bottom
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -39,6 +41,7 @@ import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
+import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.TextClip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -88,6 +91,38 @@ class InstallPanelTest {
         val s = StoreFixtures.loaded().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(game))))
         val loaded = StoreReducer.reduce(s, StoreInput.VersionsLoaded(game.key, versions, null)).state
         return if (similar == null) loaded else StoreReducer.reduce(loaded, StoreInput.SimilarLoaded(game.key, similar)).state
+    }
+
+    @Test
+    fun `a page opening comes up from below as the details go, and going back brings them down from above`() {
+        val shelf = StoreFixtures.loaded()
+        show(shelf)
+        rule.waitForIdle()
+        val restTop = rule.onNodeWithTag("bottom:details").fetchSemanticsNode().positionInRoot.y
+        rule.mainClock.autoAdvance = false
+        state = page(ct, ctVersions)
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(120)
+        rule.onNodeWithTag("bottom:details").assertExists()
+        val rising = rule.onNodeWithTag("bottom:install").fetchSemanticsNode().positionInRoot.y
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("bottom:details").assertCountEquals(0)
+        val installTop = rule.onNodeWithTag("bottom:install").fetchSemanticsNode().positionInRoot.y
+        assertTrue("from below: $rising vs $installTop", rising > installTop + 2f)
+
+        rule.mainClock.autoAdvance = false
+        state = StoreReducer.reduce(state, StoreInput.Press(Button.B, atMs = 50_000)).state
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeBy(120)
+        rule.onNodeWithTag("bottom:install").assertExists()
+        val coming = rule.onNodeWithTag("bottom:details").fetchSemanticsNode().positionInRoot.y
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertTrue("from above: $coming vs $restTop", coming < restTop - 2f)
+        assertEquals(restTop, rule.onNodeWithTag("bottom:details").fetchSemanticsNode().positionInRoot.y, 0.5f)
     }
 
     @Test
@@ -389,14 +424,18 @@ class InstallPanelTest {
         s = StoreReducer.reduce(s, StoreInput.DownloadsChanged(listOf(loco(DownloadPhase.DOWNLOADING)))).state
         show(s)
         rule.onNodeWithText("Racing · 2005 · Studio Liverpool").assertIsDisplayed()
-        // Cut to the words its lines can show before it is measured (TextClip), the rest dropped.
-        val shown = TextClip.words(long, DESCRIPTION_LINES * TextClip.LINE_CHARS)
-        assertTrue(shown.length < long.length)
-        rule.onNodeWithText(shown).assertIsDisplayed()
+        // It takes the room the rest leaves, in whole lines: more than the four it had (the owner's ask).
+        rule.onNodeWithTag("bottom:description:text").assertIsDisplayed()
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val hold = rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot
         val strip = rule.onNodeWithTag("bottom:ministrip").fetchSemanticsNode().boundsInRoot
-        val text = rule.onNodeWithText(shown).fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithTag("bottom:description:text").fetchSemanticsNode().boundsInRoot
+        val room = rule.onNodeWithTag("bottom:description").fetchSemanticsNode().boundsInRoot
+        val line = with(rule.density) { Retro.body.lineHeight.toPx() }
+        assertTrue("room for more than four lines: ${room.height / line}", room.height >= 5f * line)
+        assertTrue("it runs down to the action: $room, $hold", hold.top - room.bottom <= 12f)
+        val shown = rule.onNodeWithTag("bottom:description:text").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+        assertTrue("more words than four lines held: ${shown.length}", shown.length > TextClip.words(long, 4 * TextClip.LINE_CHARS).length + TextClip.LINE_CHARS / 2)
         assertTrue("the description runs into the action: $text, $hold", text.bottom <= hold.top)
         assertTrue("the action runs into the strip: $hold, $strip", hold.bottom <= strip.top)
         assertTrue("the strip is past the screen: $strip in $root", strip.bottom <= root.bottom)

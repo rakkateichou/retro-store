@@ -3,6 +3,7 @@ package com.santiifm.milou.store.state
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.Version
 import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.stage.LibraryShelf
 import com.santiifm.milou.store.stage.ShelfTracks
 import kotlin.math.roundToInt
 
@@ -180,6 +181,7 @@ object StoreReducer {
         val row = rows.getOrNull(r) ?: return Result(state)
         val col = Focus.col(f, row)
         fun at(i: Int) = f.copy(row = i, rowKey = rows[i].key)
+        if (state.tab == Tab.LIBRARY && b in MOVES) return Result(libraryMove(rows, f, r, col, b)?.let { set(state, it) } ?: state)
         return when (b) {
             Button.LEFT -> Result(set(state, Focus.setCol(f, row, col - 1)))
             Button.RIGHT -> Result(set(state, Focus.setCol(f, row, col + 1)))
@@ -188,6 +190,31 @@ object StoreReducer {
             Button.A -> open(state, row.items.getOrNull(col))
             Button.X -> if (state.tab == Tab.DOWNLOADS) cancel(state, row.items.getOrNull(col)) else RemoveFlow.shelfX(state, row.items.getOrNull(col))
             else -> Result(state)
+        }
+    }
+
+    private val MOVES = setOf(Button.LEFT, Button.RIGHT, Button.UP, Button.DOWN)
+
+    /**
+     * Milou r: the Library is one bookcase ([LibraryShelf]): left and right go on along its planks, from one console's
+     * games to the next's; up and down go to the nearest game on the plank over or under. Null: nowhere to go.
+     */
+    private fun libraryMove(rows: List<ShelfRow>, f: RowsFocus, r: Int, col: Int, b: Button): RowsFocus? {
+        fun to(row: Int, c: Int) = Focus.setCol(f.copy(row = row, rowKey = rows[row].key), rows[row], c)
+        val n = rows[r].items.size
+        return when (b) {
+            Button.LEFT -> when {
+                col > 0 -> to(r, col - 1)
+                r > 0 -> to(r - 1, rows[r - 1].items.size - 1)
+                else -> null
+            }
+            Button.RIGHT -> when {
+                col < n - 1 -> to(r, col + 1)
+                r < rows.size - 1 -> to(r + 1, 0)
+                else -> null
+            }
+            else -> LibraryShelf.vertical(LibraryShelf.of(LibraryShelf.groupsOf(rows)), r, col, if (b == Button.UP) -1 else 1)
+                ?.let { (g, c) -> to(g, c) }
         }
     }
 

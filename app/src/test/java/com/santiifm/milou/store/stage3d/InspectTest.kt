@@ -1,5 +1,10 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.turntable.Turntable3d
+import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
+import com.santiifm.milou.store.state.TurnState
+import com.santiifm.milou.store.ui.bottom.TURNTABLE_X
+import com.santiifm.milou.store.ui.bottom.TURNTABLE_Y
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,14 +36,15 @@ class InspectTest {
             assertTrue("${f.key}: stepped back", p.tz < -r.h)
             near(0f, p.ry, "${f.key}: facing front whatever the turntable's turn")
             near(0f, p.tx + p.mx, "${f.key}: medium at the object's x")
-            near(-r.h * CaseRig.INSPECT_LIFT, p.ty + p.my, "${f.key}: medium over the object's centre")
+            val up = if (f.medium == MediumKind.DISC) r.h / 2f - CaseRig.INSPECT_DISC_UP else -r.h * CaseRig.INSPECT_LIFT
+            near(up, p.ty + p.my, "${f.key}: medium over the object's centre")
             assertTrue("${f.key}: medium in front", p.tz + p.mz > 0f)
             near(0f, p.mrx, "${f.key}: no tilt of its own"); near(0f, p.mry, "${f.key}: no turn of its own")
             assertTrue("${f.key}: shown", p.mediumShown)
             near(0f, p.mshOpacity, "${f.key}: no shadow on the far tray floor")
-            // Its longer side about 150 dp across, never smaller than it is.
+            // Its longer side 130 dp across (a full-size disc 165), never smaller than it is.
             val k = p.msc * r.mz
-            assertEquals(max(1f, CaseRig.INSPECT_DP / (longer(f) * r.px)), k, 1e-3f)
+            assertEquals(max(1f, CaseRig.inspectDp(f.medium, longer(f)) / (longer(f) * r.px)), k, 1e-3f)
             assertTrue("${f.key}: larger: $k", k > 1f)
         }
     }
@@ -103,13 +109,44 @@ class InspectTest {
 
     @Test
     fun `an inspected medium is far enough out of its case that a turn never has to lift it`() {
-        // The most a turn lifts a medium: half its diagonal (a medium no longer than INSPECT_DP shown), plus the margin.
+        // The most a turn lifts a medium: half its diagonal (its longer side as shown), plus the margin.
         for (f in KitFormats.CASES.filter { it.medium != MediumKind.NONE }) {
             val r = rig(f)
             r.set(ObjLook(ObjState.OPEN, inspect = true), t0)
             val p = settled(r)
             val room = p.mz - r.medRest()[2]
-            assertTrue("${f.key}: room $room", room > CaseRig.INSPECT_DP * 0.75f)
+            assertTrue("${f.key}: room $room", room > CaseRig.inspectDp(f.medium, longer(f)) * 0.75f)
         }
+    }
+
+    /** Where the point ([y], [z]) of the turntable (CSS axes, dp; z towards the viewer) shows on the bottom screen, dp down. */
+    private fun onScreen(y: Float, z: Float): Float {
+        val oy = Turntable3d.ORIGIN_Y * TurntableZoom.H
+        val seen = oy + (y - oy) * Turntable3d.PERSPECTIVE / (Turntable3d.PERSPECTIVE - z)
+        return TURNTABLE_Y + TurntableZoom.of(TurnState(inspect = true), TURNTABLE_X, TURNTABLE_Y).map(Turntable3d.CX, seen)[1]
+    }
+
+    @Test
+    fun `an inspected disc shows at the bottom screen's middle whatever its case, a full-size one as large as a cartridge`() {
+        val middle = 468f / 2f
+        val zoom = TurntableZoom.of(TurnState(inspect = true), TURNTABLE_X, TURNTABLE_Y).scale
+        fun across(f: KitFormat): Float {
+            val r = CaseRig(f, f.fit(Turntable3d.FIT_W, Turntable3d.FIT_H), Turntable3d.MEDIUM_MZ).also { it.set(ObjLook(), t0 - 5000 * ms) }
+            r.set(ObjLook(ObjState.OPEN, inspect = true), t0)
+            val p = settled(r)
+            // The object stands on the turntable's line, its centre half its height up.
+            val z = p.tz + p.mz
+            val y = onScreen(Turntable3d.LINE - r.h / 2f + p.ty + p.my, z)
+            assertEquals("${f.key}: its middle at the screen's (a tall case's had been near the top)", middle, y, 4f)
+            return f.discMm * r.px * p.msc * r.mz * zoom * Turntable3d.PERSPECTIVE / (Turntable3d.PERSPECTIVE - z)
+        }
+        val discs = KitFormats.CASES.filter { it.medium == MediumKind.DISC }
+        assertTrue(KitFormats.GC in discs && KitFormats.PS1 in discs && KitFormats.PS2 in discs)
+        for (f in discs - KitFormats.GC) {
+            val d = across(f)
+            assertTrue("${f.key}: about a cartridge's size on the screen, and all of it on it: $d", d in 300f..380f)
+        }
+        // A GameCube's disc is smaller, as it was: the size it had.
+        assertEquals(CaseRig.INSPECT_DP * zoom, across(KitFormats.GC), 0.06f * CaseRig.INSPECT_DP * zoom)
     }
 }

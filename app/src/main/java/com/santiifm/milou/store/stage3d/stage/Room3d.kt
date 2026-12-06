@@ -6,14 +6,13 @@ import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
-import com.santiifm.milou.store.stage.SceneLayout.RACK_DEPTH
-import com.santiifm.milou.store.stage.SceneLayout.RACK_PAD
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
 import com.santiifm.milou.store.stage.SceneLayout.TILE_W
 import com.santiifm.milou.store.stage.SceneLayout.W
 import kotlin.math.min
 import com.santiifm.milou.store.stage.StageScene
 import com.santiifm.milou.store.stage3d.Animated
+import com.santiifm.milou.store.stage3d.Ease
 import com.santiifm.milou.store.stage3d.Glide
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.Mat4
@@ -421,8 +420,8 @@ class Room3d(
         private val track = kit.node(node)
         val glide = Glide(first.off)
         private val lineGlide = Glide(0f)
-        private var plank: Int
-        private var standLength = first.rackLength
+        private val plank: Int
+        private val depth = first.depth
         private var back = 0
         private var title: Quad? = null
         private var caption: Quad? = null
@@ -430,34 +429,22 @@ class Room3d(
         private val labels = HashMap<String, Quad>()
         private val posters = HashMap<String, Poster>()
         private val keychains = HashMap<String, Charm>()
+        private val ends = HashMap<String, End>()
+        private val tags = HashMap<String, Tag>()
         private var dead = false
         private var p = first
         private val m = Mat4()
 
         init {
-            plank = if (first.rack) stand(first.rackLength)
-            else kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, ShelfPlanner.DEPTH, LIP)
+            plank = kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, depth, LIP)
             scene.addEntity(plank)
             if (first.back > 0f) {
-                back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -ShelfPlanner.DEPTH / 2), BACK_W, first.back)
+                back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -depth / 2), BACK_W, first.back)
                 scene.addEntity(back)
             }
         }
 
-        /** A rack's stand on the track (it scrolls with the games), as long as the rack plus a margin at either end. */
-        private fun stand(length: Float): Int {
-            val w = length + 2 * RACK_PAD
-            return kit.rack(track, Mat4().translate(length / 2, -line0, 0f), w, RACK_DEPTH, RoomKit.RACK_LIP)
-        }
-
         fun update(r: PlacedRow, now: Long, mode: MotionMode) {
-            if (r.rack && r.rackLength != standLength) {
-                // Games came or went: a stand of the new length.
-                kit.destroyNode(plank, scene)
-                plank = stand(r.rackLength)
-                standLength = r.rackLength
-                if (world.shown) scene.addEntity(plank)
-            }
             p = r
             StageGlides.retarget(lineGlide, r.line - line0, now, ROW_MS, 0f, mode)
             StageGlides.retarget(glide, r.off, now, StageGlides.trackMs(r.fast), StageGlides.trackLag(r.focusW), mode)
@@ -502,11 +489,12 @@ class Room3d(
             for (k in r.keychains) {
                 val charm = keychains.getOrPut(k.key) { Charm(k, Quad(kit, node, scene)) }
                 charm.quad.later("key|${k.kind}|${k.variant}|${k.drop}", { WallArt.keychain(k.kind, k.variant, k.drop, scale) }) {
-                    it.place(k.x - it.w / 2, line0 + WallDecor.KEY_TOP, KEY_Z)
+                    it.place(k.x - it.w / 2, line0 + WallDecor.KEY_TOP, depth / 2 + FRONT_Z)
                 }
                 charm.quad.dim(if (r.active) KEY_LIT else KEY_DIM)
                 charm.quad.show(world.shown)
             }
+            bookends(r, now, mode)
             val cap = r.caption
             caption = if (cap == null) { caption?.destroy(); null } else (caption ?: Quad(kit, track, scene)).also {
                 it.later("cap|${cap.title}|${cap.sub}", { UiPrints.caption(cap, scale) }) { q ->
@@ -521,7 +509,46 @@ class Room3d(
             val off = glide.value(now)
             kit.setTransform(track, m.identity().translate(p.x0 - off, 0f, 0f))
             val fading = fadeKeychains(now, off)
-            return glide.running(now) || lineGlide.running(now) || fading
+            var sliding = false
+            for (e in ends.values) {
+                kit.setTransform(e.entity, m.identity().translate(e.at.x + e.glide.value(now), -line0, 0f))
+                sliding = sliding or e.glide.running(now)
+            }
+            for (t in tags.values) {
+                if (t.quad.w > 0f) t.quad.place(t.at.x + t.glide.value(now) - UiPrints.PAD, line0 + TAG_Y - UiPrints.PAD, depth / 2 + FRONT_Z)
+                sliding = sliding or t.glide.running(now)
+            }
+            return glide.running(now) || lineGlide.running(now) || fading || sliding
+        }
+
+        /**
+         * The Library's bookends and tags ([PlacedRow.ends], [PlacedRow.tags]): built once, moving over with the games
+         * when one comes out (as the games beside them do); a tag lit with its plank.
+         */
+        private fun bookends(r: PlacedRow, now: Long, mode: MotionMode) {
+            val wantedEnds = r.ends.associateBy { it.key }
+            ends.keys.filter { k -> wantedEnds[k].let { it == null || it.h != ends.getValue(k).at.h || it.tone != ends.getValue(k).at.tone } }
+                .forEach { k -> ends.remove(k)?.let { kit.destroyNode(it.entity, scene) } }
+            for (pe in r.ends) {
+                val e = ends.getOrPut(pe.key) {
+                    End(kit.bookend(track, Mat4().translate(pe.x + pe.shift, -line0, 0f), pe.h, pe.tone), Glide(pe.shift), pe)
+                        .also { if (world.shown) scene.addEntity(it.entity) }
+                }
+                e.at = pe
+                StageGlides.retarget(e.glide, pe.shift, now, SLIDE_MS, 0f, mode, Ease.POSE)
+            }
+            val wantedTags = r.tags.associateBy { it.key }
+            tags.keys.filter { it !in wantedTags }.forEach { tags.remove(it)?.quad?.destroy() }
+            for (pt in r.tags) {
+                val t = tags.getOrPut(pt.key) { Tag(Quad(kit, track, scene), Glide(pt.shift), pt) }
+                t.at = pt
+                StageGlides.retarget(t.glide, pt.shift, now, SLIDE_MS, 0f, mode, Ease.POSE)
+                t.quad.later("tag|${pt.text}|${pt.tone}|${pt.tilt}", { UiPrints.tag(pt.text, pt.tone, pt.tilt, scale) }) {
+                    it.place(t.at.x + t.glide.value(System.nanoTime()) - UiPrints.PAD, line0 + TAG_Y - UiPrints.PAD, depth / 2 + FRONT_Z)
+                }
+                t.quad.dim(if (r.active) KEY_LIT else KEY_DIM)
+                t.quad.show(world.shown)
+            }
         }
 
         /**
@@ -589,7 +616,7 @@ class Room3d(
                 val q = poster.quad
                 // Its top where it was planned (a taller sheet goes on down behind the games), on the screen.
                 val x = min(wp.cx - q.w / 2, W - WallDecor.EDGE - q.w + WallArt.MARGIN)
-                q.place(x, line0 + wp.top - WallArt.MARGIN, POSTER_Z)
+                q.place(x, line0 + wp.top - WallArt.MARGIN, -depth / 2 + FRONT_Z)
                 screen.invalidate()
             }
         }
@@ -602,6 +629,8 @@ class Room3d(
             labels.values.forEach { it.show(on && !p.labelsCut) }
             posters.values.forEach { it.quad.show(on) }
             keychains.values.forEach { it.quad.show(on) }
+            ends.values.forEach { if (on) scene.addEntity(it.entity) else scene.removeEntity(it.entity) }
+            tags.values.forEach { it.quad.show(on) }
             objs.values.forEach { it.show(on) }
         }
 
@@ -615,6 +644,10 @@ class Room3d(
             posters.clear()
             keychains.values.forEach { it.quad.destroy() }
             keychains.clear()
+            ends.values.forEach { kit.destroyNode(it.entity, scene) }
+            ends.clear()
+            tags.values.forEach { it.quad.destroy() }
+            tags.clear()
             title?.destroy()
             caption?.destroy()
             kit.destroyNode(plank, scene)
@@ -628,6 +661,12 @@ class Room3d(
     private class Poster(val quad: Quad) {
         var of: WallPoster? = null
     }
+
+    /** A bookend on a Library plank: its entity, how far it has moved over, and where the plan has it. */
+    private class End(val entity: Int, val glide: Glide, var at: PlacedEnd)
+
+    /** A tag on a Library plank's lip: its quad, how far it has moved over, and where the plan has it. */
+    private class Tag(val quad: Quad, val glide: Glide, var at: PlacedTag)
 
     /** A keychain on a plank: its quad and how far it shows (it fades out of the caption's way). */
     private class Charm(val k: Keychain, val quad: Quad) {
@@ -691,11 +730,17 @@ class Room3d(
         const val PLANK_X = -20f
         const val PLANK_W = W + 40f
 
-        /** A poster is on the back wall (its face at -DEPTH / 2), just in front of it. */
-        const val POSTER_Z = -ShelfPlanner.DEPTH / 2 + 0.6f
+        /**
+         * A poster is just in front of the back wall (its face at -depth / 2), a keychain or a tag just in front of the
+         * plank's lip (at depth / 2).
+         */
+        const val FRONT_Z = 0.6f
 
-        /** A keychain hangs just in front of the plank's lip (its face at DEPTH / 2). */
-        const val KEY_Z = ShelfPlanner.DEPTH / 2 + 0.6f
+        /** A tag's top under the plank's top, on its lip. */
+        const val TAG_Y = 1.5f
+
+        /** How long bookends and tags take to move over for a game coming out (as the games beside them do: Timing.TURN). */
+        const val SLIDE_MS = 420L
 
         /** Their brightness on the shelf in focus and on the others (the room's light is on the one in focus). */
         const val POSTER_LIT = 0.62f

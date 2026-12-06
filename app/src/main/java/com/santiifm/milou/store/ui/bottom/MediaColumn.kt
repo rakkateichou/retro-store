@@ -20,37 +20,38 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Velocity
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.santiifm.milou.store.media.TrailerThumbs
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ScreenShape
 import com.santiifm.milou.store.model.StoreItem
-import com.santiifm.milou.store.state.MediaItem
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
+import com.santiifm.milou.store.state.MediaItem
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.theme.MediaIcons
@@ -60,13 +61,15 @@ import com.santiifm.milou.store.ui.theme.Retro
  * Milou r: the game under the cursor's media on the bottom screen, where the turntable stood (the owner's change):
  * the trailer (YouTube's thumbnail with a play glyph), then the gameplay shots and the title screen at the console's
  * screen shape, top to bottom, scrolled with a finger. A tap opens the game's page with the viewer on that tile. Until
- * the media come (or when the game has none), its box art. Pulled down from its top far enough ([ColumnPull]), its
- * medium comes down to be looked at ([onPull]), its little picture turning in the gap as the finger pulls.
+ * the media come ([loaded]) nothing: the shots come straight in, no box art showing first (the owner's ask); the box
+ * art only for a game with none. Pulled down from its top far enough ([ColumnPull]), its medium comes down to be
+ * looked at ([onPull]), its little picture turning in the gap as the finger pulls.
  */
 @Composable
 fun MediaColumn(
     item: StoreItem,
     media: List<MediaItem>,
+    loaded: Boolean,
     onTile: (Int) -> Unit,
     onFailed: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -118,8 +121,8 @@ fun MediaColumn(
                 .verticalScroll(scroll).padding(top = TURNTABLE_Y.dp, bottom = END_ROOM.dp),
             verticalArrangement = Arrangement.spacedBy(GAP.dp),
         ) {
-            if (media.isEmpty()) {
-                Box(Modifier.fillMaxWidth().height(TurntableZoom.H.dp), contentAlignment = Alignment.Center) {
+            if (loaded && media.isEmpty()) {
+                Box(Modifier.fillMaxWidth().height(TurntableZoom.H.dp).testTag("bottom:media:cover"), contentAlignment = Alignment.Center) {
                     CoverArt(item, Modifier.size(170.dp, 220.dp), corner = 4.dp)
                 }
             }
@@ -193,7 +196,8 @@ private fun ColumnTile(m: MediaItem, shape: Float, pixel: Boolean, onTap: () -> 
         contentAlignment = Alignment.Center,
     ) {
         AsyncImage(
-            model = m.image, contentDescription = null,
+            // A trailer's without its black bars (TrailerThumbs).
+            model = if (video) TrailerThumbs.model(m.image) else m.image, contentDescription = null,
             contentScale = if (video) ContentScale.Crop else ContentScale.FillBounds,
             filterQuality = if (pixel) FilterQuality.None else FilterQuality.Low,
             onError = { onFailed(m.image) },

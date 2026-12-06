@@ -107,8 +107,12 @@ class ObjAppearance {
         /** d-kit.css `.is-q`: brightness(.8). */
         const val MUTED = 0.8f
 
-        /** d-kit.js `tierNow()`: an open or turned object needs everything. */
-        fun needsFull(look: ObjLook): Boolean = look.state == ObjState.OPEN || look.turn % 360f != 0f
+        /**
+         * d-kit.js `tierNow()`: an open or turned object needs everything. Milou r: so does a sent one ([ObjLook.sent]):
+         * a case opens where it stands, its medium out in front of it, the inside of its lid showing (without them it
+         * opened to nothing, its lid's back and its empty tray all there was).
+         */
+        fun needsFull(look: ObjLook): Boolean = look.state == ObjState.OPEN || look.sent || look.turn % 360f != 0f
 
         /** The fill steps with the progress (no glide inside a 3D object); queued: muted, no fill yet. */
         fun fillOf(look: ObjLook): Float? = if (look.progress != null && !look.queued) look.progress.coerceIn(0f, 1f) else null

@@ -168,6 +168,34 @@ class StageSet(private val screen: ScreenRenderer, private val scene: Scene = sc
             }
         }
 
+        /**
+         * Milou r: a bookend's mesh, painted [argb]: an upright plate [BOOKEND_T] thick and [h] tall, its bottom left at
+         * the origin, and a thin foot under the games beside it, [BOOKEND_DEPTH] deep around z = 0. Its faces shade as
+         * the room's light falls (the top and front lighter, the sides darker).
+         */
+        fun bookendMesh(h: Float, argb: Int): MeshData {
+            val lit = linearRgba(argb)
+            fun shade(k: Float) = floatArrayOf(lit[0] * k, lit[1] * k, lit[2] * k, 1f)
+            return MeshData().apply {
+                slab(0f, BOOKEND_T, 0f, h, shade(1f), shade(0.62f))
+                slab(BOOKEND_T, BOOKEND_T + BOOKEND_FOOT, 0f, BOOKEND_FOOT_T, shade(0.9f), shade(0.7f))
+            }
+        }
+
+        /** A box from [x0] to [x1] and [y0] to [y1] (y up), [BOOKEND_DEPTH] deep around z = 0: its front and top [face], its sides [side]. */
+        private fun MeshData.slab(x0: Float, x1: Float, y0: Float, y1: Float, face: FloatArray, side: FloatArray) {
+            val z = BOOKEND_DEPTH / 2
+            quad(0, V3(x0, y1, z), V3(x1, y1, z), V3(x1, y0, z), V3(x0, y0, z), color = face)
+            quad(0, V3(x0, y1, -z), V3(x1, y1, -z), V3(x1, y1, z), V3(x0, y1, z), color = face)
+            quad(0, V3(x0, y1, -z), V3(x0, y1, z), V3(x0, y0, z), V3(x0, y0, -z), color = side)
+            quad(0, V3(x1, y1, z), V3(x1, y1, -z), V3(x1, y0, -z), V3(x1, y0, z), color = side)
+        }
+
+        const val BOOKEND_T = com.santiifm.milou.store.stage.LibraryShelf.BOOKEND_T
+        const val BOOKEND_FOOT = 30f
+        const val BOOKEND_FOOT_T = 0.8f
+        const val BOOKEND_DEPTH = 64f
+
         /** dir-d.css `.d-back`'s mesh: [width] x [height] from its top left corner. */
         fun backMesh(width: Float, height: Float): MeshData = MeshData().apply {
             quad(0, V3(0f, 0f, 0f), V3(width, 0f, 0f), V3(width, -height, 0f), V3(0f, -height, 0f),
