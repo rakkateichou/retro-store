@@ -42,6 +42,20 @@ data class Version(
 
     /** What Get downloads, summed: [size] unless some discs are in already. */
     val sizeToGet: Long get() = if (present.isEmpty()) size else toGet.sumOf { it.fileSize }
+
+    /**
+     * The discs Get downloads when the library has the others ("Disc 2", "Discs 2 and 3"): Get says it gets the rest of
+     * a game the owner has (Milou r: one disc of Metal Gear Solid's two showed a plain Get). Null when it gets it whole.
+     */
+    val rest: String? get() {
+        if (present.isEmpty() || toGet.size == discs.size) return null
+        val n = toGet.map { it.disc }.filter { it > 0 }.sorted()
+        return when {
+            n.isEmpty() || n.size != toGet.size -> null
+            n.size == 1 -> "Disc ${n[0]}"
+            else -> "Discs ${n.dropLast(1).joinToString(", ")} and ${n.last()}"
+        }
+    }
 }
 
 /** The versions of one game. */
@@ -52,6 +66,14 @@ data class GameVersions(
     val others: List<Version>,
 ) {
     val default: Version? get() = versions.firstOrNull()
+
+    /**
+     * The version a game shows first: one the library has whole, else the one it has the most discs of, else the
+     * store's [default] (Milou r: a game the owner has in another version than the store's first said Get).
+     */
+    val shown: Version? get() = versions.firstOrNull { it.inLibrary }
+        ?: versions.filter { it.present.isNotEmpty() }.maxByOrNull { it.present.size }
+        ?: default
 
     /** Not a game the store lists: nothing but hidden files. */
     val isEmpty: Boolean get() = versions.isEmpty()

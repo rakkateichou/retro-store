@@ -159,6 +159,26 @@ class InstallFactsTest {
     }
 
     @Test
+    fun `another of a game's files the library has, a hack, is one of its versions and the one it shows`() {
+        kit.consoles(GBA)
+        kit.catalog(GBA, "Apotris (World) (v3.4.5) (Aftermarket) (Unl).zip")
+        // The other two are RetroAchievements' files, as in the owner's catalog: behind "+2 other files".
+        kit.catalog(GBA, "Apotris (Ultimate Remix Soundpack) (Tudd) (v1.1) (Aftermarket).zip", source = "RETROACHIEVEMENTS")
+        kit.catalog(GBA, "Apotris (World) (v4.0.2) (Aftermarket).zip", source = "RETROACHIEVEMENTS")
+        kit.file("gba/Apotris (Ultimate Remix Soundpack) (Tudd) (v1.1) (Aftermarket).gba")
+        kit.scan(GBA)
+        val key = "Apotris (Ultimate Remix Soundpack) (Tudd) (v1.1) (Aftermarket)"
+        val (versions, facts) = store(GBA, "Apotris")
+        val unmarked = runBlocking { catalog.versions(GameKey(GBA, "apotris")) }
+        assertTrue("one of the other files in the catalog: ${unmarked.others.map { it.key }}", unmarked.others.any { it.key == key })
+        val had = versions.versions.single { it.key == key }
+        assertTrue(had.inLibrary)
+        assertTrue("not behind the other files any more", versions.others.none { it.key == key })
+        assertEquals(had.key, versions.shown?.key)
+        assertEquals("ROMs/gba/$key.gba", facts.installed[had.key])
+    }
+
+    @Test
     fun `a removed game, or one deleted by hand, isn't installed any more`() {
         kit.consoles(PSX)
         val ape = kit.catalog(PSX, "Ape Escape (USA).zip")

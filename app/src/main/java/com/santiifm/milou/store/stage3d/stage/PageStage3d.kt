@@ -184,6 +184,8 @@ class PageStage3d(
         loader.attach(obj, item, 1)
         val o = Open(item, obj, fly, place, st)
         open = o
+        // Where its game stands, for a game picked from the bottom screen's waterfall to fly toward.
+        HandUp.target((place.x - st.widthDp / 2f) * mmPerDp, (st.heightDp - place.y) * mmPerDp)
         val src = room.find(item.id)
         o.source = src
         val from = src?.obj

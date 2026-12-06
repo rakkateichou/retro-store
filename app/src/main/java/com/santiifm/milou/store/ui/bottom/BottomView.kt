@@ -112,7 +112,8 @@ data class DetailsModel(
     companion object {
         fun of(data: StoreData, item: StoreItem): DetailsModel {
             val versions = item.gameKey?.let { data.versions[it] }
-            val default = versions?.default
+            // The version it shows first: one the library has, else the store's default.
+            val default = versions?.shown
             val game = item.game
             val count = versions?.versions?.size ?: game?.versionCount ?: 0
             val facts = buildList {

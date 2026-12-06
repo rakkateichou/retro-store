@@ -58,7 +58,13 @@ object LibraryTitles {
                 .thenBy { c -> if (c.flags and KINDS and entry.flags.inv() != 0) 1 else 0 }
                 .thenBy { c -> if (regions.isEmpty() || c.info.regions.any { it in regions }) 0 else 1 }
                 .thenBy { c ->
-                    if (c.info.revision.equals(entry.revision, ignoreCase = true)) 0f else 1f + abs(revisionOf(c.info.revision) - revision)
+                    when {
+                        c.info.revision.equals(entry.revision, ignoreCase = true) -> 0f
+                        // A name that gives none says nothing of which: Apotris.gba isn't the v1.1 soundpack build for
+                        // v1.1 being nearer none than the plain build's v4.0.2.
+                        entry.revision == null -> 1f
+                        else -> 1f + abs(revisionOf(c.info.revision) - revision)
+                    }
                 }
                 .thenBy { it.regionRank }
                 .thenBy { it.info.tags.size }

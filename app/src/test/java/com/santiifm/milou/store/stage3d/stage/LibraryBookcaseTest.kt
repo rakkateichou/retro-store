@@ -27,14 +27,15 @@ class LibraryBookcaseTest {
 
     @Test
     fun `the library plans planks of every console's games, the focused one out facing front, the rest resting as packed`() {
-        val s = library(StoreFixtures.PSP to 4, StoreFixtures.GBA to 3, StoreFixtures.PSX to 1)
+        // As many as fit on one plank with room for the GBA pile's wide box to come out beside it.
+        val s = library(StoreFixtures.PSP to 1, StoreFixtures.GBA to 3, StoreFixtures.PSX to 1)
         val scene = Scenes.of(s)
         assertEquals(World.LIBRARY, scene.world)
         val plan = ShelfPlanner().plan(scene)
         val plank = plan.rows.first()
         assertEquals("plank:0", plank.key)
         assertEquals(SceneLayout.LIB_DEPTH, plank.depth, 0f)
-        assertEquals("all three consoles on it", 8, plank.objects.size)
+        assertEquals("all three consoles on it", 5, plank.objects.size)
         assertEquals(3, plank.ends.size)
         assertEquals(3, plank.tags.size)
         assertEquals(0, plank.focus)

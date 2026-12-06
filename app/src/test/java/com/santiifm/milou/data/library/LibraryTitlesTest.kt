@@ -44,6 +44,17 @@ class LibraryTitlesTest {
     }
 
     @Test
+    fun `a name without a version is the plain build, not a hack's whose version is nearer none`() {
+        // The owner's Apotris-v4.1.0GBA/Apotris.gba: the catalog's builds are all versioned, one an unlicensed one.
+        val apotris = candidates(
+            "Apotris (World) (v3.4.5) (Aftermarket) (Unl)",
+            "Apotris (Ultimate Remix Soundpack) (Tudd) (v1.1) (Aftermarket)",
+            "Apotris (World) (v4.0.2) (Aftermarket)",
+        )
+        assertEquals("apotris (world) (v4.0.2) (aftermarket)", LibraryTitles.best(LibraryTitles.info("Apotris.gba", folder = false), apotris))
+    }
+
+    @Test
     fun `a folder's dots aren't an extension, and an article may sit at either end`() {
         assertEquals("Apotris-v4.1.0GBA", LibraryTitles.info("Apotris-v4.1.0GBA", folder = true).title)
         assertEquals("Super Mario Odyssey", LibraryTitles.info("Super Mario Odyssey [NSP]", folder = true).title)

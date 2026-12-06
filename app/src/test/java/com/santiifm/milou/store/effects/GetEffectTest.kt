@@ -60,7 +60,7 @@ class GetEffectTest {
         assertEquals(listOf(discs[1]), GetPlan.files(partly, usa.key))
         val page = StoreState().copy(stack = listOf(Page.GamePage(StoreItem.OfGame(ff7))))
         val s = StoreReducer.reduce(page, StoreInput.VersionsLoaded(ff7.key, partly, null)).state
-        assertEquals(ActionState.Get(discs[1].fileSize), Actions.of(s.data, StoreItem.OfGame(ff7), two))
+        assertEquals(ActionState.Get(discs[1].fileSize, "Disc 2"), Actions.of(s.data, StoreItem.OfGame(ff7), two))
 
         val all = usa.copy(present = discs.map { it.fileName }.toSet())
         assertEquals("all in: Get gets it again", discs, GetPlan.files(GameVersions(listOf(all), emptyList()), usa.key))

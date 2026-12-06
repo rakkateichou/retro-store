@@ -40,7 +40,7 @@ data class TurntableGame(
          */
         fun of(data: StoreData, item: StoreItem, action: ActionState): TurntableGame {
             val key = item.gameKey
-            val default = key?.let { data.versions[it] }?.default
+            val default = key?.let { data.versions[it] }?.shown
             val meta = data.metaOf(key)
             val regions = default?.regions ?: (item as? StoreItem.OfGame)?.game?.defaultRegions.orEmpty()
             val facts = BackFacts(

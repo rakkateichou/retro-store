@@ -46,7 +46,9 @@ class InstallFacts internal constructor(
             inLibrary = key in owned.places,
             present = discs.map { it.fileName }.filterTo(HashSet()) { it in owned.discs },
         )
-        return GameVersions(versions.versions.map { it.marked() }, versions.others.map { it.marked() })
+        // Another of its files the library has (an aftermarket build, a hack) is one of its versions to the owner.
+        val (had, rest) = versions.others.map { it.marked() }.partition { it.inLibrary || it.present.isNotEmpty() }
+        return GameVersions(versions.versions.map { it.marked() } + had, rest)
     }
 
     /**

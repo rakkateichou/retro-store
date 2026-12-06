@@ -36,6 +36,8 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -141,6 +144,32 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, 
     }
 }
 
+/**
+ * Its children in a row [gap] apart on one line, each as wide as it is; the ones after the first that no longer fit
+ * are left out rather than squeezed or broken over two lines.
+ */
+@Composable
+fun FitRow(gap: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { ms, c ->
+        val g = gap.roundToPx()
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val placed = ArrayList<Placeable>(ms.size)
+        var w = 0
+        for ((i, m) in ms.withIndex()) {
+            val p = m.measure(if (i == 0) loose else loose.copy(maxWidth = Constraints.Infinity))
+            val after = if (i == 0) p.width else w + g + p.width
+            if (i > 0 && after > c.maxWidth) break
+            placed += p
+            w = after
+        }
+        val h = placed.maxOfOrNull { it.height } ?: 0
+        layout(w.coerceIn(c.minWidth, c.maxWidth), h.coerceIn(c.minHeight, c.maxHeight)) {
+            var x = 0
+            placed.forEach { it.placeRelative(x, (h - it.height) / 2); x += it.width + g }
+        }
+    }
+}
+
 /** The action pill's sizes: the featured display's, the bottom screen's, the game page's. */
 enum class ActionSize(val height: Dp, val text: Int) { PANEL(54.dp, 16), PAGE(46.dp, 16) }
 
@@ -157,8 +186,11 @@ fun ActionPill(state: ActionState, size: ActionSize, modifier: Modifier = Modifi
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (glyph) KeyGlyph("A", color = Retro.onAccent)
-            Text("Get", color = Retro.onAccent, fontSize = size.text.sp, fontWeight = FontWeight.Bold)
-            Text(StoreSize.text(state.size), color = Retro.onAccent.copy(alpha = 0.75f), fontSize = (size.text - 2).sp)
+            // Milou r: "Get Disc 2" and its size on one line, the size left out where the pill has no room for both.
+            FitRow(10.dp) {
+                Text(state.rest?.let { "Get $it" } ?: "Get", color = Retro.onAccent, fontSize = size.text.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(StoreSize.text(state.size), color = Retro.onAccent.copy(alpha = 0.75f), fontSize = (size.text - 2).sp, maxLines = 1, softWrap = false)
+            }
         }
         ActionState.Installed -> Row(
             base.background(Retro.s2).padding(horizontal = 18.dp),

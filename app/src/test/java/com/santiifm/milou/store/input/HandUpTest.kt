@@ -27,19 +27,43 @@ class HandUpTest {
     }
 
     @Test
-    fun `the top screen's game starts just under its bottom edge, above where the tile left the bottom screen`() {
+    fun `the top screen's game starts just under its bottom edge, on the line from where it crossed it to its place`() {
         val mmPerDp = 0.16f
         val place = P2(300f, 250f)
         val w = 160f
         val h = 230f
-        // A tile 10 mm left of the bottom screen's middle, 12 mm wide.
+        // Its line crossed the top screen's bottom edge 10 mm left of the middle; the tile was 12 mm wide.
         val m = PageLayout.handUpStart(-10f, 12f, mmPerDp, w, h, place, 833f, 468f)
         val k = 12f / mmPerDp / w
         assertEquals(k, m.m[0], 1e-4f)
         // The copy's middle is at place + translation (world y up = -CSS y).
         val x = place.x + m.m[12]
         val y = place.y - m.m[13]
-        assertEquals(833f / 2 - 10f / mmPerDp, x, 0.01f)
         assertTrue("below the edge: its top under it", y - h * k / 2 > 468f)
+        // On its way to its place (a straight line: the flight eases the translation) it crosses the edge where its
+        // line did.
+        val atEdge = x + (place.x - x) * (y - 468f) / (y - place.y)
+        assertEquals(833f / 2 - 10f / mmPerDp, atEdge, 0.01f)
+    }
+
+    @Test
+    fun `a picked tile's line runs to where the open page's game stands, across the hinge`() {
+        try {
+            HandUp.reset()
+            assertEquals("no page has said where: straight up", HandUp.Line(0f, -16f), HandUp.aim(-16f, 40f))
+            // The page's game 37 mm left of the top screen's middle and 35 mm above its bottom edge; a tile 16 mm left of
+            // the bottom screen's middle, 40 mm down it.
+            HandUp.target(-37f, 35f)
+            val line = HandUp.aim(-16f, 40f)
+            assertTrue("up and to the left: ${line.slope}", line.slope < -0.1f)
+            // Up 40 mm to the bottom screen's top edge and the hinge's 28 mm, it meets the top screen; on up 35 mm, the game.
+            assertEquals(-16f + line.slope * (40f + SendPath.GAP_MM), line.edgeMm, 1e-4f)
+            assertEquals(-37f, line.edgeMm + line.slope * 35f, 1e-3f)
+            // A game far to the side: the line is at its steepest, the tile still mostly rises.
+            HandUp.target(400f, 35f)
+            assertEquals(HandUp.MAX_SLOPE, HandUp.aim(-16f, 40f).slope, 1e-6f)
+        } finally {
+            HandUp.reset()
+        }
     }
 }
