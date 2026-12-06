@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import com.santiifm.milou.store.input.HandUp
 import com.santiifm.milou.store.input.PageFinger
 import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.stage3d.Orient
@@ -53,6 +54,8 @@ class PageStage3d(
     private val shots: ShotSource,
     private val scope: CoroutineScope,
     private val scale: Float,
+    /** Millimetres per dp on this screen: where a game handed up from the bottom screen comes in ([HandUp]). */
+    private val mmPerDp: Float = HandUp.mmPerDp(160f * scale, scale),
 ) : Animated {
     private val core = screen.core
     private val engine = core.engine
@@ -184,7 +187,13 @@ class PageStage3d(
         val src = room.find(item.id)
         o.source = src
         val from = src?.obj
-        if (mode.motion && src != null && from != null && !src.hidden) {
+        val up = HandUp.take(item.id, android.os.SystemClock.uptimeMillis())
+        if (mode.motion && up != null) {
+            // Handed up from the bottom screen: it comes in from this screen's bottom edge, above where it left that
+            // one, as large as it was there, and grows to its place.
+            o.flight.snap(PageLayout.handUpStart(up.mmX, up.wMm, mmPerDp, obj.w, obj.h, place, st.widthDp, st.heightDp))
+            o.flight.set(Mat4(), now, HAND_UP_MS, 0, Ease.CATCH)
+        } else if (mode.motion && src != null && from != null && !src.hidden) {
             // The copy starts as the shelf object is now, laid over it.
             obj.set(src.look.copy(dim = false), now, instant = true)
             fit(o, from, poseOf(obj, src.look, now), now)?.let {
@@ -360,6 +369,8 @@ class PageStage3d(
     private companion object {
         const val MS = 1_000_000L
         const val SHOT_PX = 1024
+        /** A game handed up from the bottom screen: how long it flies in. */
+        const val HAND_UP_MS = 560L
         /** The backdrop is a blurred or busy picture under scrims: 1.5 px per dp is plenty. */
         const val BACKDROP_SCALE = 1.5f
     }

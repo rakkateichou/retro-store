@@ -49,6 +49,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
+import android.os.SystemClock
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import com.santiifm.milou.store.input.HandUp
 import androidx.compose.ui.unit.dp
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
@@ -82,7 +89,8 @@ data class FallLayout(val places: List<Place>, val height: Float) {
 
 /**
  * Games like the one whose page is open, falling slowly down the bottom screen's left half as boxes and cartridges
- * in their own shapes, round and round; a finger drags them, a tap opens one. Still with reduced motion.
+ * in their own shapes, round and round; a finger drags them, a tap opens one: it flies up off the top of the screen
+ * and on into the top screen ([HandUp]) as its page opens. Still with reduced motion.
  */
 @Composable
 internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (StoreItem) -> Unit) {
@@ -96,11 +104,19 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
     var picked by remember(items) { mutableStateOf<Pair<Int, Int>?>(null) }
     val pick = remember(items) { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    Column(modifier.testTag("bottom:similar")) {
+    // Where the waterfall is on the screen, and the screen's size and pixels per inch: where a tile leaves for the top.
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    // The picked tile's place on the screen (px: left, top, width, height): its copy flies from there.
+    var pickedAt by remember(items) { mutableStateOf<FloatArray?>(null) }
+    var rootAt by remember { mutableStateOf(Offset.Zero) }
+    val screenView = LocalView.current
+    val xdpi = LocalContext.current.resources.displayMetrics.xdpi
+    Box(modifier.onPlaced { rootAt = it.positionInRoot() }) {
+    Column(Modifier.fillMaxSize().testTag("bottom:similar")) {
         Text("MORE LIKE THIS", style = Retro.eyebrow, maxLines = 1)
         Spacer(Modifier.height(8.dp))
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f).clipToBounds()
+            Modifier.fillMaxWidth().weight(1f).onPlaced { origin = it.positionInRoot() }.clipToBounds()
                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
@@ -152,10 +168,8 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
                                 .zIndex(if (mine) 1f else 0f)
                                 .graphicsLayer {
                                     val t = if (picked == null) 0f else pick.value
-                                    if (mine) {
-                                        scaleX = 1f + PICK_SCALE * t; scaleY = scaleX
-                                        translationY = -PICK_RISE.dp.toPx() * t
-                                    } else alpha = 1f - PICK_DIM * t
+                                    // The picked one flies as a copy over everything (the waterfall clips its own).
+                                    alpha = if (mine) 0f else 1f - PICK_DIM * t
                                 }
                                 .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
                                 .testTag("similar:${item.id}")
@@ -163,8 +177,12 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
                                     if (picked != null) return@clickable
                                     if (still) { onTap(item); return@clickable }
                                     picked = copy to i
+                                    pickedAt = floatArrayOf(origin.x + x, origin.y + p.top * colPx - shift() + copy * total, colPx, h)
+                                    val mmPerPx = 25.4f / (if (xdpi >= 100f) xdpi else 160f * density.density)
+                                    val mid = origin.x + x + colPx / 2f
                                     scope.launch {
-                                        pick.animateTo(1f, tween(PICK_MS, easing = FastOutSlowInEasing))
+                                        pick.animateTo(1f, tween(PICK_MS, easing = PICK_EASE))
+                                        HandUp.handUp(item.id, (mid - screenView.width / 2f) * mmPerPx, colPx * mmPerPx, SystemClock.uptimeMillis())
                                         onTap(item)
                                     }
                                 },
@@ -172,6 +190,24 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
                     }
                 }
             }
+        }
+    }
+        // The picked game, up and off the top of the screen toward the top screen, speeding up as it goes.
+        val at = pickedAt
+        val chosen = picked
+        if (at != null && chosen != null) {
+            val density = LocalDensity.current
+            MediumTile(
+                items[chosen.second], formats[chosen.second],
+                Modifier.offset { IntOffset((at[0] - rootAt.x).roundToInt(), (at[1] - rootAt.y).roundToInt()) }
+                    .size(with(density) { at[2].toDp() }, with(density) { at[3].toDp() })
+                    .graphicsLayer {
+                        val t = pick.value
+                        scaleX = 1f + PICK_SCALE * t; scaleY = scaleX
+                        translationY = -(at[1] + at[3] * scaleY + PICK_CLEAR.dp.toPx()) * t
+                    }
+                    .testTag("similar:flying"),
+            )
         }
     }
 }
@@ -242,6 +278,9 @@ private const val SPEED_DP_S = 14f
 
 /** A tapped tile's lift before its page opens: how much it grows and rises, how far the rest dim, how long. */
 private const val PICK_SCALE = 0.12f
-private const val PICK_RISE = 6f
+/** How far past the screen's top edge the picked tile goes (dp). */
+private const val PICK_CLEAR = 24f
+/** It speeds up as it goes, like the top screen's medium dropping toward this one. */
+private val PICK_EASE = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.85f, 0.4f)
 private const val PICK_DIM = 0.65f
-private const val PICK_MS = 240
+private const val PICK_MS = 300

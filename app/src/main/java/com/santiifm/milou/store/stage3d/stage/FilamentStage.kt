@@ -28,6 +28,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.santiifm.milou.store.input.HandUp
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.stage.PullGesture
@@ -163,7 +164,8 @@ class FilamentStage(
             val density = context.resources.displayMetrics.density
             val r = Room3d(s, loader, scope, density.coerceAtMost(3f), posters)
             room = r
-            page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f))
+            val dm = context.resources.displayMetrics
+            page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f), HandUp.mmPerDp(dm.xdpi, dm.density))
             val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
                 /** This touch has pulled a game down already. */
                 private var pulled = false
