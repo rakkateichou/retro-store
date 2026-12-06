@@ -7,6 +7,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Display
+import android.view.MotionEvent
 import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -21,6 +22,7 @@ import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.santiifm.milou.R
+import com.santiifm.milou.store.input.TouchModeExit
 
 /**
  * Milou r: the companion's window on the second screen. A Presentation (TYPE_PRESENTATION), not an activity: it
@@ -78,6 +80,9 @@ internal class CompanionPresentation(
         w.setBackgroundDrawable(ColorDrawable(backgroundArgb ?: surfaceArgb(context))) // no white flash (the XML theme is light)
         setCancelable(false)
     }
+
+    /** A touch here also puts the top screen in touch mode (the Thor's two share it): see [TouchModeExit]. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = super.dispatchTouchEvent(ev).also { TouchModeExit.after(ev, activity) }
 
     /**
      * After a show() that threw: show() runs onStart(), which registers the presentation's display listener, before

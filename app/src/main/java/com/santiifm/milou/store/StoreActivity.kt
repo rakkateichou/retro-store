@@ -2,6 +2,7 @@ package com.santiifm.milou.store
 
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -17,6 +18,7 @@ import com.santiifm.milou.store.audio.StoreMusicHost
 import com.santiifm.milou.store.boot.FrontScan
 import com.santiifm.milou.store.boot.StartupWork
 import com.santiifm.milou.store.input.ControllerMapper
+import com.santiifm.milou.store.input.TouchModeExit
 import com.santiifm.milou.store.media.MusicDuck
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.Stage
@@ -112,6 +114,8 @@ abstract class StoreActivity : ComponentActivity() {
         super.onResume()
         if (front.resumed()) lifecycleScope.launch { scanner.scanAll() }
     }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = super.dispatchTouchEvent(ev).also { TouchModeExit.after(ev, this) }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val mapped = mapper.onKey(
