@@ -176,7 +176,7 @@ class BottomViewTest {
         s = s.copy(tab = Tab.DOWNLOADS)
         var strip = (BottomView.of(s) as BottomView.Downloads).strip
         assertEquals("LocoRoco", strip.current?.title)
-        assertEquals("25% · 250 MB of 1.00 GB", strip.current?.line)
+        assertEquals("25% · 0.25 GB of 1.00 GB", strip.current?.line)
         assertEquals(listOf("LocoRoco", "Daxter"), strip.items.map { it.title })
         s = press(s, Button.DOWN)
         strip = (BottomView.of(s) as BottomView.Downloads).strip

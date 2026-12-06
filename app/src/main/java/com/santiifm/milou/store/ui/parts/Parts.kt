@@ -146,8 +146,7 @@ fun ActionPill(state: ActionState, size: ActionSize, modifier: Modifier = Modifi
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text("${(state.progress * 100).toInt()}%", color = Retro.text, fontSize = size.text.sp, fontWeight = FontWeight.Bold)
-                val doneText = if (state.done >= 1_000_000L) StoreSize.text(state.done) else "0 MB"
-                Text("$doneText of ${StoreSize.text(state.total)}", color = Retro.text2, fontSize = (size.text - 2).sp)
+                Text(StoreSize.progress(state.done, state.total), color = Retro.text2, fontSize = (size.text - 2).sp)
             }
         }
         // The library has some of it; until its versions say whether all of it, neither Get nor Installed.

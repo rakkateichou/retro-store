@@ -326,7 +326,7 @@ object UiPrints {
         val (bg, parts) = when (a) {
             is ActionState.Get -> ACCENT to listOf("Get" to big.apply { color = ON_ACCENT }, StoreSize.text(a.size) to small.apply { color = 0xBF241500.toInt() })
             ActionState.Installed -> S2 to listOf("Installed" to big)
-            is ActionState.Progress -> S2 to listOf("${(a.progress * 100).toInt()}%" to big, "${StoreSize.text(a.done)} of ${StoreSize.text(a.total)}" to small)
+            is ActionState.Progress -> S2 to listOf("${(a.progress * 100).toInt()}%" to big, StoreSize.progress(a.done, a.total) to small)
             ActionState.Checking -> S2 to emptyList()
             is ActionState.Queued -> S2 to listOfNotNull("Queued" to big, if (a.position > 0) "#${a.position} in line" to small else null)
         }

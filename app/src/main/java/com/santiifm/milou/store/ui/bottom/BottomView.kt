@@ -296,7 +296,7 @@ data class DownloadsStripModel(val items: List<StripItem>, val focused: Int) {
             val items = data.downloadRows.flatMap { it.items }.mapNotNull { item ->
                 val d = data.downloadOf(item.gameKey) ?: return@mapNotNull null
                 val line = when (d.phase) {
-                    DownloadPhase.DOWNLOADING -> "${(d.progress * 100).toInt()}% · ${StoreSize.text(d.doneBytes)} of ${StoreSize.text(d.totalBytes)}"
+                    DownloadPhase.DOWNLOADING -> "${(d.progress * 100).toInt()}% · ${StoreSize.progress(d.doneBytes, d.totalBytes)}"
                     DownloadPhase.INSTALLING -> "Installing"
                     DownloadPhase.QUEUED -> if (d.position > 0) "#${d.position} in line" else "Queued"
                     DownloadPhase.FAILED -> "Failed"

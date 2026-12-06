@@ -146,7 +146,7 @@ object Scenes {
         }
         val progress = dl?.takeIf { it.phase == DownloadPhase.DOWNLOADING || it.phase == DownloadPhase.INSTALLING }?.progress
         val caption = when (rowKey) {
-            DownloadSections.ACTIVE -> dl?.let { "${(it.progress * 100).toInt()}% · ${StoreSize.text(it.doneBytes)} of ${StoreSize.text(it.totalBytes)}" }
+            DownloadSections.ACTIVE -> dl?.let { "${(it.progress * 100).toInt()}% · ${StoreSize.progress(it.doneBytes, it.totalBytes)}" }
             DownloadSections.NEXT -> dl?.let { listOfNotNull(if (it.position > 0) "#${it.position} in line" else null, StoreSize.text(it.totalBytes)).joinToString(" · ") }
             DownloadSections.STOPPED -> dl?.let { if (it.phase == DownloadPhase.FAILED) "Failed" else "Stopped" }
             DownloadSections.DONE -> dl?.let { StoreSize.text(it.totalBytes) }
