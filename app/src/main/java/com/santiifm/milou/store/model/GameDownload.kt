@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.model
 
 import com.santiifm.milou.core.naming.RomName
+import com.santiifm.milou.data.library.VitaDlcFile
 import com.santiifm.milou.data.library.VitaInstaller
 import com.santiifm.milou.data.library.VitaLine
 import com.santiifm.milou.data.model.DownloadItemModel
@@ -53,7 +54,8 @@ data class GameDownload(
          */
         fun fold(items: List<DownloadItemModel>): List<GameDownload> {
             val byGame = LinkedHashMap<GameKey, MutableList<DownloadItemModel>>()
-            for (item in items) byGame.getOrPut(keyOf(item)) { ArrayList() } += item
+            // PS Vita DLC aren't games: their game's page shows them ([dlc]).
+            for (item in items.filterNot { it.source == VitaDlcFile.SOURCE }) byGame.getOrPut(keyOf(item)) { ArrayList() } += item
             val games = byGame.map { (key, files) -> of(key, files) }
             val order = compareBy<IndexedValue<GameDownload>>(
                 { rank(it.value.phase) },
@@ -62,6 +64,12 @@ data class GameDownload(
             )
             return games.withIndex().sortedWith(order).map { it.value }
         }
+
+        /** The PS Vita DLC downloads ([VitaDlcFile]), each on its own, by content id. */
+        fun dlc(items: List<DownloadItemModel>): Map<String, GameDownload> = items
+            .filter { it.source == VitaDlcFile.SOURCE }
+            .mapNotNull { item -> VitaDlcFile.contentIdOf(item.fileName)?.let { it to of(keyOf(item), listOf(item)) } }
+            .toMap()
 
         private fun rank(phase: DownloadPhase) = when (phase) {
             DownloadPhase.DOWNLOADING, DownloadPhase.INSTALLING -> 0

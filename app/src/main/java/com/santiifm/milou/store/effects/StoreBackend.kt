@@ -10,6 +10,7 @@ import com.santiifm.milou.data.service.DownloadKey
 import com.santiifm.milou.data.service.DownloadService
 import com.santiifm.milou.store.catalog.GameCatalog
 import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDlc
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.GameMeta
@@ -92,6 +93,12 @@ interface StoreBackend {
 
     /** What the confirmation says of [plan]. */
     suspend fun removalSummary(plan: RemovalPlan): RemovalSummary
+
+    /** A PS Vita game's DLC by version ([StoreDlc]); null for other games, and for a game with none. */
+    suspend fun dlc(key: GameKey, versions: GameVersions): GameDlc? = null
+
+    /** Starts the download of a PS Vita DLC, which then goes into Vita3K. */
+    suspend fun startDlc(consoleId: String, contentId: String) {}
 }
 
 @Singleton
@@ -106,6 +113,8 @@ class CatalogBackend @Inject constructor(
     private val downloadService: dagger.Lazy<DownloadService>,
     /** Lazily, as the downloads: the remover reaches the download service. */
     private val removals: dagger.Lazy<StoreRemovals>,
+    /** Lazily, as the downloads: PS Vita DLC reach Vita3K's storage and the download service. */
+    private val dlc: dagger.Lazy<StoreDlc> = dagger.Lazy { error("no PS Vita DLC here") },
 ) : StoreBackend {
     override suspend fun featured(): List<Game> {
         val curated = featuredList.keys
@@ -158,6 +167,10 @@ class CatalogBackend @Inject constructor(
     override suspend fun remove(plan: RemovalPlan): RemovalResult = removals.get().remove(plan)
 
     override suspend fun removalSummary(plan: RemovalPlan): RemovalSummary = removals.get().summary(plan)
+
+    override suspend fun dlc(key: GameKey, versions: GameVersions): GameDlc? = dlc.get().of(key.consoleId, versions)
+
+    override suspend fun startDlc(consoleId: String, contentId: String) = dlc.get().start(consoleId, contentId)
 
     companion object {
         /** The curated sixteen ([FeaturedList]), then the most rated. */

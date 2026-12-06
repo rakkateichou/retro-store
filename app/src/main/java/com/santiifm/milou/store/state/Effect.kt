@@ -28,6 +28,12 @@ sealed interface Effect {
     /** Stop the game's queued and running downloads. */
     data class Cancel(val key: GameKey) : Effect
 
+    /** Get a PS Vita DLC ([com.santiifm.milou.store.model.Dlc.contentId]) of [consoleId]. */
+    data class GetDlc(val consoleId: String, val contentId: String) : Effect
+
+    /** Stop a PS Vita DLC's download. */
+    data class CancelDlc(val contentId: String) : Effect
+
     /** B with nowhere to go back to: the store closes. */
     data object Leave : Effect
 }

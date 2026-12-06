@@ -33,6 +33,17 @@ object VitaDocIds {
     fun paramSfo(titleId: String) = "${app(titleId)}/sce_sys/param.sfo"
     fun eboot(titleId: String) = "${app(titleId)}/eboot.bin"
 
+    /** A title's DLC folders' folder. */
+    fun addcont(titleId: String) = "ux0/addcont/${checked(titleId)}"
+
+    /** A DLC's folder: [folder] is the end of its content id, as Vita3K's pkg installer names it. */
+    fun dlc(titleId: String, folder: String): String {
+        require(DLC_FOLDER.matches(folder)) { "not a DLC folder: $folder" }
+        return "${addcont(titleId)}/$folder"
+    }
+
+    private val DLC_FOLDER = Regex("""[A-Za-z0-9_]{1,16}""")
+
     /** The folders a removal of [titleId] deletes, if they are there: the app, its patch and its add-ons. */
     fun removable(titleId: String): List<String> =
         listOf("ux0/app", "ux0/patch", "ux0/addcont").map { "$it/${checked(titleId)}" }

@@ -433,6 +433,19 @@ again before each delete. Without the grant only the stub goes, and the confirma
 the store's own settings when the store's card asks). Vita3K's folders have no journal: one that can't be deleted is
 reported and stays.
 
+DLC: the scrape of `PSV_GAMES.tsv` also reads NoPayStation's `PSV_DLCS.tsv` beside it, the same way (rows without a
+PKG link or a zRIF, or whose content id isn't their title id's, are left out), into `psn_dlc` by the game's title id; a
+DLC list that can't be read is logged and leaves the games as they are. A PS Vita game's page lists the selected
+version's DLC under Get (name and size; Down from Get, then A, or a hold on the bottom screen's install panel), with
+the ones Vita3K has (`ux0/addcont/<TID>/<content id after its 20th character>`, no `_dec` beside it) as installed.
+They can be got once Vita3K has the game (with library install and the grant); until then the page says why. A DLC
+downloads over the games' HTTP path (its SHA-256 checked when the list has one; `VitaDlcFile`: source `DLC`, the
+content id in its file name, so the saved queue finds it) and goes to Vita3K through the same job and hand-off with
+its own zRIF; Vita3K's pkg installer handles DLC PKGs (content type 0x16). It is done once its folder is there, seen
+twice with the app in front; no stub. A DLC job whose game isn't in Vita3K waits for it. DLC downloads aren't games:
+the Downloads tab doesn't list them, their rows show their progress. Removing the game removes its DLC with
+`ux0/addcont/<TID>`; there is no removal of one DLC.
+
 ### Database
 
 Room version 9. The 2→3 migration parses every catalog row (title, regions, languages, flags, disc) and rebuilds the
@@ -445,7 +458,8 @@ gives `installs` the journal state a removal uses, the library root and the game
 (`InstallFilesMigrationTest`). 7→8 (`store/meta/GameMetaSchema.kt`) adds the media index's tables (`game_meta`,
 `game_meta_imports`, `video_checks`) empty; `MediaRepository` fills a console's rows the first time the store needs
 them (`GameMetaMigrationTest`, also from the owner's v4 database). 8→9 adds `psn_content` (the PS Vita files'
-licences) empty; the next catalog scrape of a Vita console fills it (`PsnContentMigrationTest`). Bump
+licences) and `psn_dlc` (their DLC) empty; the next catalog scrape of a Vita console fills them
+(`PsnContentMigrationTest`). Bump
 `StoreGamesBuilder.RULES` when `VersionGrouper` changes, or anything else that computes a column of `store_games`
 (`SearchRank.normalize`, `regionGroupOf`, the sort key), and every console is built again.
 

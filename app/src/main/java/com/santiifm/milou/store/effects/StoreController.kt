@@ -78,8 +78,8 @@ class StoreController(
             }
         }
         scope.launch {
-            backend.downloads.map { GameDownload.fold(it) }.distinctUntilChanged().conflate().collect {
-                dispatch(StoreInput.DownloadsChanged(it))
+            backend.downloads.map { GameDownload.fold(it) to GameDownload.dlc(it) }.distinctUntilChanged().conflate().collect {
+                dispatch(StoreInput.DownloadsChanged(it.first, it.second))
                 delay(DOWNLOADS_GAP_MS)
             }
         }
@@ -100,6 +100,8 @@ class StoreController(
             }
             is Effect.Get -> scope.launch { get(effect.key, effect.versionKey) }
             is Effect.Cancel -> cancel(effect.key)
+            is Effect.GetDlc -> scope.launch { guard("DLC") { backend.startDlc(effect.consoleId, effect.contentId) } }
+            is Effect.CancelDlc -> state().data.dlcDownloads[effect.contentId]?.let { backend.cancel(it.files) }
             Effect.Leave -> Unit // the activity's
             is SettingsEffect -> Unit // the view model's settings controller (or the activity)
             is RemoveEffect.Plan -> scope.launch { planned(effect.scope, changed = false) { backend.planRemoval(effect.scope) } }
@@ -219,7 +221,16 @@ class StoreController(
     private suspend fun loadVersions(key: GameKey) = guard("versions") {
         val versions = backend.versions(key)
         val facts = backend.facts(key, versions)
-        dispatch(StoreInput.VersionsLoaded(key, versions, facts))
+        // A PS Vita game's DLC: one that can't be read (Vita3K's storage) leaves the versions as they are.
+        val dlc = try {
+            backend.dlc(key, versions)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "DLC failed", e)
+            null
+        }
+        dispatch(StoreInput.VersionsLoaded(key, versions, facts, dlc))
         if (key !in state().data.meta) {
             val meta = backend.meta(listOf(key))
             if (meta.isNotEmpty()) dispatch(StoreInput.MetaLoaded(meta))

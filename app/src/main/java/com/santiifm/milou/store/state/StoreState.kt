@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.state
 
 import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDlc
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
@@ -49,6 +50,8 @@ sealed interface Page {
         val version: Int = 0,
         val onRemove: Boolean = false,
         val media: PageMedia = PageMedia(),
+        /** The cursor on a PS Vita DLC's row, under the action ([DlcFlow]); -1 when it isn't. */
+        val dlc: Int = -1,
     ) : Page
 
     /** Search: the field on top, the keyboard on the bottom screen, the results as shelves. */
@@ -103,6 +106,10 @@ data class StoreData(
     val settings: SettingsValues = SettingsValues(),
     /** The game pages' media strips: what was found for each game, and what didn't load or play. */
     val media: MediaData = MediaData(),
+    /** PS Vita games' DLC, loaded with their versions. */
+    val dlc: Map<GameKey, GameDlc> = emptyMap(),
+    /** PS Vita DLC downloads, by content id. */
+    val dlcDownloads: Map<String, GameDownload> = emptyMap(),
 ) {
     private val downloadsByKey: Map<GameKey, GameDownload> by lazy { downloads.associateBy { it.key } }
 

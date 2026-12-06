@@ -7,6 +7,7 @@ import com.santiifm.milou.store.model.game
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Actions
+import com.santiifm.milou.store.state.DlcListModel
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.RemoveFlow
 import com.santiifm.milou.store.state.StoreReducer
@@ -37,9 +38,11 @@ data class GamePageModel(
     val back: String,
     /** The media strip under the description (the video, gameplay shots, the title screen); null when there is none. */
     val strip: MediaStripModel? = null,
+    /** A PS Vita game's DLC under the action ([DlcFlow]); null when it has none. */
+    val dlc: DlcListModel? = null,
 ) {
-    /** The cursor is on the action (not on the media strip). */
-    val actionFocused: Boolean get() = strip == null || strip.focused < 0
+    /** The cursor is on the action (not on the DLC or the media strip). */
+    val actionFocused: Boolean get() = (strip == null || strip.focused < 0) && (dlc == null || dlc.focused < 0)
 
     companion object {
         fun of(state: StoreState, page: Page.GamePage): GamePageModel {
@@ -56,7 +59,7 @@ data class GamePageModel(
                 achievements = version?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, version),
                 removable = removable,
-                onRemove = page.onRemove && removable && !page.media.onStrip,
+                onRemove = page.onRemove && removable && !page.media.onStrip && page.dlc < 0,
                 description = data.metaOf(item.gameKey).description?.takeIf { it.isNotBlank() },
                 back = when (val below = state.stack.getOrNull(state.stack.size - 2)) {
                     is Page.SearchPage -> "Search"
@@ -64,6 +67,7 @@ data class GamePageModel(
                     else -> state.tab.title
                 },
                 strip = MediaStripModel.of(state, page),
+                dlc = DlcListModel.of(state, page, DlcListModel.TOP_ROWS),
             )
         }
 

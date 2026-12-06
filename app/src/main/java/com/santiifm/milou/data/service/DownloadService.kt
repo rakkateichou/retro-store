@@ -75,7 +75,7 @@ class DownloadService @Inject constructor(
 
     // Milou r: the queue (order, QUEUED state, concurrency, the saved queue) is DownloadQueue's; this downloads.
     private val queue = DownloadQueue(
-        downloadProgressTracker, RoomQueueStore(libraryDao, browseDao), serviceScope,
+        downloadProgressTracker, RoomQueueStore(libraryDao, browseDao, vita), serviceScope,
         onEnded = { checkServiceLifecycle() },
     )
 

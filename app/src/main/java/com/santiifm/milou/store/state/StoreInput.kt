@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.state
 
 import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameDlc
 import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameFacts
 import com.santiifm.milou.store.model.GameKey
@@ -44,9 +45,16 @@ sealed interface StoreInput {
         val libraryFiles: List<LibraryFile>,
     ) : DataChanged
 
-    data class DownloadsChanged(val downloads: List<GameDownload>) : DataChanged
+    /** [dlc]: the PS Vita DLC downloads, by content id ([GameDownload.dlc]). */
+    data class DownloadsChanged(val downloads: List<GameDownload>, val dlc: Map<String, GameDownload> = emptyMap()) : DataChanged
 
-    data class VersionsLoaded(val key: GameKey, val versions: GameVersions, val facts: GameFacts?) : DataChanged
+    /** [dlc]: a PS Vita game's DLC, when it has some. */
+    data class VersionsLoaded(
+        val key: GameKey,
+        val versions: GameVersions,
+        val facts: GameFacts?,
+        val dlc: GameDlc? = null,
+    ) : DataChanged
 
     /** The library changed: what was loaded for [keys] may be out of date, and is loaded again when they show. */
     data class VersionsStale(val keys: Set<GameKey>) : DataChanged
@@ -80,6 +88,12 @@ sealed interface TapTarget {
     data class Console(val consoleId: String) : TapTarget
     /** A version tile on the bottom screen. */
     data class Version(val index: Int) : TapTarget
+    /** A PS Vita DLC's row on a game's page: the cursor goes there (and, with [gets], gets it when it was there already). */
+    data class DlcRow(val index: Int, val gets: Boolean = true) : TapTarget
+    /** Hold-to-Get of a DLC on the bottom screen. */
+    data class GetDlc(val contentId: String) : TapTarget
+    /** Hold-to-Cancel of a DLC's download on the bottom screen. */
+    data class CancelDlc(val contentId: String) : TapTarget
     /** A key of the bottom screen's keyboard. */
     data class Key(val key: String) : TapTarget
     /** Opens the game [id] (from the bottom screen: the top result, the downloads strip's game...). */

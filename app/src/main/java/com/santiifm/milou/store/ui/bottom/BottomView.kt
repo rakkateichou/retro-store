@@ -9,6 +9,7 @@ import com.santiifm.milou.store.model.game
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Actions
+import com.santiifm.milou.store.state.DlcListModel
 import com.santiifm.milou.store.state.Focus
 import com.santiifm.milou.store.state.Page
 import com.santiifm.milou.store.state.RemoveCardModel
@@ -137,6 +138,8 @@ data class InstallPanelModel(
     val installedIn: String?,
     val achievements: Boolean,
     val action: ActionState,
+    /** A PS Vita game's DLC ([com.santiifm.milou.store.state.DlcFlow]); the cursor's row's Get takes the action's place. */
+    val dlc: DlcListModel? = null,
 ) {
     companion object {
         /** Version tiles on the screen at once: two columns, three rows. */
@@ -170,6 +173,7 @@ data class InstallPanelModel(
                 installedIn = inn,
                 achievements = selected?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, selected),
+                dlc = DlcListModel.of(state, page, DlcListModel.BOTTOM_ROWS),
             )
         }
     }

@@ -1,6 +1,8 @@
 package com.santiifm.milou.data.service
 
 import android.util.Log
+import com.santiifm.milou.data.library.VitaDlcFile
+import com.santiifm.milou.data.library.VitaInstaller
 import com.santiifm.milou.data.local.dao.BrowseDao
 import com.santiifm.milou.data.local.dao.LibraryDao
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
@@ -35,14 +37,20 @@ interface QueueStore {
     suspend fun fileFor(entry: QueueEntity): DownloadableFileEntity?
 }
 
-/** Milou r: [QueueStore] in the app's database. */
-class RoomQueueStore(private val libraryDao: LibraryDao, private val browseDao: BrowseDao) : QueueStore {
+/** Milou r: [QueueStore] in the app's database. A PS Vita DLC's download is found by [vita] ([VitaDlcFile]). */
+class RoomQueueStore(
+    private val libraryDao: LibraryDao,
+    private val browseDao: BrowseDao,
+    private val vita: VitaInstaller? = null,
+) : QueueStore {
     override suspend fun all() = libraryDao.allQueue()
     override suspend fun put(entry: QueueEntity) = libraryDao.putQueue(entry)
     override suspend fun setState(key: DownloadKey, state: String, message: String?) =
         libraryDao.setQueueState(key.consoleId, key.fileName, key.source, state, message)
     override suspend fun delete(key: DownloadKey) = libraryDao.deleteQueue(key.consoleId, key.fileName, key.source)
-    override suspend fun fileFor(entry: QueueEntity) = browseDao.queuedFile(entry.consoleId, entry.fileName, entry.source)
+    override suspend fun fileFor(entry: QueueEntity) =
+        if (entry.source == VitaDlcFile.SOURCE) vita?.dlcFile(entry.consoleId, entry.fileName)
+        else browseDao.queuedFile(entry.consoleId, entry.fileName, entry.source)
 }
 
 /**

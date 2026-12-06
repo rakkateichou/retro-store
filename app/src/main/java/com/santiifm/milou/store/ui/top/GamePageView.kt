@@ -38,6 +38,7 @@ import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
 import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
+import com.santiifm.milou.store.ui.parts.DlcRowsView
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.parts.RemoveButton
@@ -130,6 +131,8 @@ fun GamePageView(
                     RemoveButton(ActionSize.PAGE.height, m.onRemove, Modifier.testTag("page:remove")) { onTap(RemoveTap.Ask(m.item.id)) }
                 }
             }
+            // A PS Vita game's DLC, between the action and the description.
+            m.dlc?.let { DlcRowsView(it, 26.dp, tapGets = true, onTap = onTap, modifier = Modifier.padding(top = 12.dp)) }
             // The description takes the room left above the strip, in whole lines, 6 at most.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 14.dp)) {
                 m.description?.let {

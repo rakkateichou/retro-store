@@ -96,6 +96,10 @@ class AndroidVitaDevice(private val context: Context, foreground: AppForeground)
  *    file's install, unless a stub of the title is there already (the owner's `GRAVITY RUSH.dpt`): no second one. Then
  *    the library is scanned and Cocoon told.
  *
+ * A DLC ([VitaDlcFile]) goes the same way with its own zRIF, from `psn_dlc`: Vita3K's pkg installer puts it in
+ * `ux0/addcont/<title id>/<folder>`. It is installed once that folder is there (and no `<folder>_dec` beside it, which
+ * Vita3K decrypts into and renames), seen twice with the app in front; no stub is written for it.
+ *
  * zRIFs are never logged, and never leave the database but in Vita3K's start intent.
  */
 @Singleton
@@ -140,6 +144,8 @@ class VitaInstaller internal constructor(
         val handedAt: Long = 0,
         /** Hand-offs that installed nothing: such a job waits for a Get of the game. */
         val failures: Int = 0,
+        /** A DLC's folder in `ux0/addcont/<titleId>/` ([VitaDlcFile]); null for a game. */
+        val dlc: String? = null,
     ) {
         fun sameGame(other: VitaJob) = consoleId == other.consoleId && fileName == other.fileName
     }
@@ -159,7 +165,7 @@ class VitaInstaller internal constructor(
     /** One [process] at a time (it may copy gigabytes into Vita3K's storage). */
     private val processMutex = Mutex()
     private val jobsFile = File(dir, "jobs.json")
-    /** The eboot.bin size the last look saw, by title id. */
+    /** The eboot.bin size the last look saw (1 for a DLC's folder), by content id. */
     private val ebootSizes = HashMap<String, Long>()
     private var poller: Job? = null
     /** The staged files [stage] is moving in, not yet in the jobs file: [sweep] leaves them. */
@@ -175,8 +181,40 @@ class VitaInstaller internal constructor(
     /** The SHA-256 a PS Vita catalog file's PKG must have, when NoPayStation's list has one. */
     suspend fun sha256Of(file: DownloadableFileEntity): String? = licenceOf(file)?.sha256
 
-    /** [file]'s `psn_content` row, by its name: the download's file may be from before a refresh of the catalog. */
-    private suspend fun licenceOf(file: DownloadableFileEntity) = psn.byFile(file.consoleId, file.fileName)
+    /** What installing a download takes: its title and content ids, its SHA-256, and a DLC's folder. */
+    private data class Licence(val titleId: String, val contentId: String, val sha256: String?, val dlc: String?)
+
+    /**
+     * [file]'s `psn_content` row, by its name (the download's file may be from before a refresh of the catalog), or a
+     * DLC's `psn_dlc` row, by the content id its name carries.
+     */
+    private suspend fun licenceOf(file: DownloadableFileEntity): Licence? = if (VitaDlcFile.isDlc(file)) {
+        VitaDlcFile.contentIdOf(file.fileName)?.let { psn.dlc(file.consoleId, it) }
+            ?.let { Licence(it.titleId, it.contentId, it.sha256, it.folder) }
+    } else {
+        psn.byFile(file.consoleId, file.fileName)?.let { Licence(it.titleId, it.contentId, it.sha256, null) }
+    }
+
+    /** A DLC's download, from what a saved queue keeps of it (its console and file name); null when the list has it no more. */
+    suspend fun dlcFile(consoleId: String, fileName: String): DownloadableFileEntity? =
+        VitaDlcFile.contentIdOf(fileName)?.let { psn.dlc(consoleId, it) }?.let(VitaDlcFile::of)
+
+    /**
+     * What a PS Vita game's page says of [titleId]'s DLC: why none can go into Vita3K now (no grant, no Vita3K ZX, the
+     * game not in Vita3K), and which DLC folders Vita3K has (none known without the grant).
+     */
+    fun dlcState(titleId: String): VitaDlcState {
+        if (!storage.granted()) return VitaDlcState(VitaDlcState.Block.NO_GRANT, emptySet())
+        val installed = storage.list(VitaDocIds.addcont(titleId)).orEmpty()
+            .filter { it.directory && dlcIn(titleId, it.path.substringAfterLast('/')) }
+            .mapTo(HashSet()) { it.path.substringAfterLast('/') }
+        val block = when {
+            Vita3k.installer(device.installed()) == null -> VitaDlcState.Block.NO_ZX
+            !installedIn(titleId) -> VitaDlcState.Block.NO_GAME
+            else -> null
+        }
+        return VitaDlcState(block, installed)
+    }
 
     /**
      * Before [file] is downloaded: what makes the download needless. Its PKG is waiting for Vita3K already (the job
@@ -194,6 +232,9 @@ class VitaInstaller internal constructor(
         if (waiting) {
             kick()
             return READY
+        }
+        if (row.dlc != null) {
+            return if (storage.granted() && dlcIn(row.titleId, row.dlc)) already(VitaDocIds.dlc(row.titleId, row.dlc)) else null
         }
         if (storage.granted() && installedIn(row.titleId)) {
             val where = lock.withLock { placeStub(file.consoleId, file.fileName, row.titleId) }
@@ -221,7 +262,7 @@ class VitaInstaller internal constructor(
             }
             jobsMutex.withLock {
                 val jobs = load().filterNot { it.consoleId == file.consoleId && it.fileName == file.fileName }
-                save(jobs + VitaJob(file.consoleId, file.fileName, row.titleId, row.contentId, STAGED))
+                save(jobs + VitaJob(file.consoleId, file.fileName, row.titleId, row.contentId, STAGED, dlc = row.dlc))
             }
         } finally {
             synchronized(staging) { staging -= staged.name }
@@ -339,25 +380,28 @@ class VitaInstaller internal constructor(
             INBOX -> {
                 // Vita3K has it after all (a hand-off taken for failed that it finished later): confirmed as a
                 // hand-off is, never installed again.
-                ebootOf(job.titleId)?.let { size ->
-                    ebootSizes[job.titleId] = size
+                installedSize(job)?.let { size ->
+                    ebootSizes[job.contentId] = size
                     note(job, INSTALLING)
                     return job.copy(stage = HANDED, handedAt = clock(), failures = 0)
                 }
                 when {
                     handing -> note(job, WAITS_FOR_ANOTHER)
                     job.failures > 0 -> note(job, HANDOFF_FAILED)
+                    // A DLC goes in over its game only (the game removed meanwhile takes its DLC folders with it).
+                    job.dlc != null && !installedIn(job.titleId) -> note(job, NO_GAME)
                     !device.inFront.value -> note(job, READY)
                     else -> {
-                        val zrif = psn.byTitleId(job.titleId).firstOrNull { it.contentId == job.contentId }?.zrif
+                        val zrif = if (job.dlc != null) psn.dlc(job.consoleId, job.contentId)?.zrif
+                        else psn.byTitleId(job.titleId).firstOrNull { it.contentId == job.contentId }?.zrif
                         if (zrif == null) {
                             note(job, NO_LICENCE)
                             return job
                         }
                         val path = VitaDocIds.absolutePath(device.storageRoot, VitaDocIds.inboxPkg(job.contentId))
                         device.start(Vita3k.installIntent(vita3k, path, zrif))
-                        Log.i(TAG, "Vita3K started to install ${job.titleId}")
-                        ebootSizes.remove(job.titleId)
+                        Log.i(TAG, "Vita3K started to install ${job.contentId}")
+                        ebootSizes.remove(job.contentId)
                         note(job, INSTALLING)
                         return job.copy(stage = HANDED, handedAt = clock())
                     }
@@ -372,13 +416,18 @@ class VitaInstaller internal constructor(
     /** A job Vita3K was started for: finished, failed, or still under way. */
     private suspend fun handed(job: VitaJob): VitaJob? {
         val tid = job.titleId
-        val eboot = ebootOf(tid) ?: -1L
-        val stable = eboot > 0 && ebootSizes[tid] == eboot
-        ebootSizes[tid] = eboot
+        val eboot = installedSize(job) ?: -1L
+        val stable = eboot > 0 && ebootSizes[job.contentId] == eboot
+        ebootSizes[job.contentId] = eboot
         val front = device.inFront.value
         if (stable && front) {
-            ebootSizes.remove(tid)
+            ebootSizes.remove(job.contentId)
             storage.delete(VitaDocIds.inboxPkg(job.contentId))
+            if (job.dlc != null) {
+                Log.i(TAG, "Vita3K installed DLC ${job.contentId}")
+                note(job, installed(VitaDocIds.dlc(tid, job.dlc)))
+                return null
+            }
             val where = lock.withLock { placeStub(job.consoleId, job.fileName, tid) }
             Log.i(TAG, "Vita3K installed $tid")
             note(job, installed(where))
@@ -388,7 +437,7 @@ class VitaInstaller internal constructor(
         // for the time that passed, the next look confirms it.
         if (eboot > 0) return job
         val since = clock() - job.handedAt
-        val nothing = storage.stat(VitaDocIds.app(tid)) == null
+        val nothing = storage.stat(if (job.dlc != null) VitaDocIds.dlc(tid, job.dlc) else VitaDocIds.app(tid)) == null
         if (front && ((nothing && since > NOTHING_AFTER_MS) || since > GIVE_UP_AFTER_MS)) {
             note(job, HANDOFF_FAILED)
             return job.copy(stage = INBOX, failures = job.failures + 1)
@@ -407,6 +456,20 @@ class VitaInstaller internal constructor(
     }
 
     private fun installedIn(titleId: String) = ebootOf(titleId) != null
+
+    /**
+     * Whether Vita3K has [titleId]'s DLC [folder]: the folder is there, and no `<folder>_dec` beside it (Vita3K
+     * decrypts the extracted DLC into that, then puts it in the folder's place).
+     */
+    private fun dlcIn(titleId: String, folder: String): Boolean {
+        if (folder.endsWith(DEC) || !runCatching { VitaDocIds.dlc(titleId, folder) }.isSuccess) return false
+        return storage.stat(VitaDocIds.dlc(titleId, folder))?.directory == true &&
+            storage.stat(VitaDocIds.addcont(titleId) + "/" + folder + DEC) == null
+    }
+
+    /** What a job's install looks like in Vita3K: a game's eboot.bin size, 1 for a DLC that is there; null for nothing. */
+    private fun installedSize(job: VitaJob): Long? =
+        if (job.dlc != null) 1L.takeIf { dlcIn(job.titleId, job.dlc) } else ebootOf(job.titleId)
 
     /**
      * Once per process, holding [processMutex]: the PKGs no job has go, from the app's files (a job dropped while its
@@ -493,6 +556,7 @@ class VitaInstaller internal constructor(
                 VitaJob(
                     o.getString("consoleId"), o.getString("fileName"), o.getString("titleId"), o.getString("contentId"),
                     o.getString("stage"), o.optLong("handedAt"), o.optInt("failures"),
+                    o.optString("dlc").takeIf { it.isNotEmpty() },
                 )
             }
         }
@@ -507,7 +571,8 @@ class VitaInstaller internal constructor(
         jobs.forEach { j ->
             array.put(
                 JSONObject().put("consoleId", j.consoleId).put("fileName", j.fileName).put("titleId", j.titleId)
-                    .put("contentId", j.contentId).put("stage", j.stage).put("handedAt", j.handedAt).put("failures", j.failures),
+                    .put("contentId", j.contentId).put("stage", j.stage).put("handedAt", j.handedAt).put("failures", j.failures)
+                    .apply { j.dlc?.let { put("dlc", it) } },
             )
         }
         writeAtomically(jobsFile, array.toString().toByteArray())
@@ -525,6 +590,7 @@ class VitaInstaller internal constructor(
         const val NOTHING_AFTER_MS = 2 * 60_000L
         const val GIVE_UP_AFTER_MS = 20 * 60_000L
         private const val SPACE_MARGIN = 256L shl 20
+        private const val DEC = "_dec"
 
         // What a game's finished download says of its install ([onMessage]), by how far it has got.
         // Under way: the app or Vita3K goes on by itself.
@@ -540,11 +606,12 @@ class VitaInstaller internal constructor(
         const val NO_ZX = "Vita3K ZX isn't installed: it installs PS Vita games"
         const val GONE = "The download is gone: get the game again"
         const val NO_LICENCE = "No licence for it in the catalog: refresh PS Vita's catalog in Sources"
+        const val NO_GAME = "Vita3K doesn't have its game: get the game, then the DLC again"
         private const val NO_SPACE = "Not enough space for Vita3K's copy: needs "
         private const val COULD_NOT = "Couldn't install it into Vita3K: "
         fun noSpace(needed: Long) = NO_SPACE + FileSizeFormat.format(needed)
         fun couldNot(why: String) = COULD_NOT + why
-        private val STUCK = setOf(NEEDS_GRANT, HANDOFF_FAILED, NO_ZX, GONE, NO_LICENCE)
+        private val STUCK = setOf(NEEDS_GRANT, HANDOFF_FAILED, NO_ZX, GONE, NO_LICENCE, NO_GAME)
 
         // Done: Vita3K has the game, and its stub is in the library.
         fun installed(where: String) = "Installed in Vita3K: $where"
@@ -567,6 +634,16 @@ class VitaInstaller internal constructor(
             .mapNotNull { f -> runCatching { DptStub.titleIdOf(f.readText()) }.getOrNull()?.let { it to f } }
             .toMap()
     }
+}
+
+/** What a PS Vita game's page can do with its DLC ([VitaInstaller.dlcState]). */
+data class VitaDlcState(
+    /** Why no DLC can go into Vita3K now; null when it can. */
+    val block: Block?,
+    /** The DLC folders Vita3K has in `ux0/addcont/<title id>/`. */
+    val installed: Set<String>,
+) {
+    enum class Block { NO_GRANT, NO_ZX, NO_GAME }
 }
 
 /** How far a PS Vita game's install has got after its download ([VitaInstaller.lineOf]), until Vita3K has it. */

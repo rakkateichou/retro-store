@@ -56,6 +56,7 @@ import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.parts.ActionPill
 import com.santiifm.milou.store.ui.parts.ActionSize
 import com.santiifm.milou.store.ui.parts.CoverArt
+import com.santiifm.milou.store.ui.parts.DlcRowsView
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.parts.RemoveButton
@@ -210,8 +211,16 @@ private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove:
         if (p.languages.isNotEmpty()) FactRow(RetroIcons.lang, p.languages.joinToString(", "))
         (p.installedIn?.let { "Installed in $it" } ?: p.installsTo?.let { "Installs to $it" })?.let { FactRow(RetroIcons.folder, it) }
         if (p.achievements) FactRow(RetroIcons.trophy, "Achievements")
+        p.dlc?.let { DlcRowsView(it, 32.dp, tapGets = false, onTap = tap, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.weight(1f))
-        ActionRow(p.item.id, p.action, tap, remove)
+        // The cursor on a DLC that can be got (or is on its way): its hold in the game's action's place.
+        val dlc = p.dlc?.current?.takeIf { it.action != null }
+        if (dlc != null) {
+            val id = dlc.dlc.contentId
+            HoldAction("dlc:$id", dlc.action!!, tap, get = TapTarget.GetDlc(id), cancel = TapTarget.CancelDlc(id))
+        } else {
+            ActionRow(p.item.id, p.action, tap, remove)
+        }
     }
 }
 
@@ -417,11 +426,18 @@ private fun ActionRow(id: String, action: ActionState, tap: (TapTarget) -> Unit,
  * "Keep holding" carried over), and a hold under way when it changes is dropped (holdToConfirm's doc).
  */
 @Composable
-private fun HoldAction(id: String, action: ActionState, tap: (TapTarget) -> Unit, cancelLabel: String? = null) {
+private fun HoldAction(
+    id: String,
+    action: ActionState,
+    tap: (TapTarget) -> Unit,
+    cancelLabel: String? = null,
+    get: TapTarget = TapTarget.Get(id),
+    cancel: TapTarget = TapTarget.Cancel(id),
+) {
     val target = when (action) {
-        is ActionState.Get -> TapTarget.Get(id)
-        is ActionState.Progress -> if (action.cancellable) TapTarget.Cancel(id) else null
-        is ActionState.Queued -> TapTarget.Cancel(id)
+        is ActionState.Get -> get
+        is ActionState.Progress -> if (action.cancellable) cancel else null
+        is ActionState.Queued -> cancel
         ActionState.Installed, ActionState.Checking -> null
     }
     if (target == null) {
@@ -464,7 +480,7 @@ private fun HoldTarget(action: ActionState, target: TapTarget, tap: (TapTarget) 
         Text(
             when {
                 keep -> "Keep holding"
-                target is TapTarget.Get -> "Hold to get"
+                action is ActionState.Get -> "Hold to get"
                 cancelLabel == null -> "Hold to cancel"
                 else -> ""
             },

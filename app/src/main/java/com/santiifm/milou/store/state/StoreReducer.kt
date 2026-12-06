@@ -98,6 +98,8 @@ object StoreReducer {
             tabDir = 0,
         )
         val top = state.top
+        // A PS Vita game's DLC rows, between the action and the media strip.
+        (top as? Page.GamePage)?.let { DlcFlow.press(state, it, p.button) }?.let { return it }
         // The media strip and its viewer (which takes every button, L1/R1 and Y too).
         (top as? Page.GamePage)?.let { MediaReducer.press(state, it, p.button) }?.let { return it }
         when (p.button) {
@@ -387,6 +389,7 @@ object StoreReducer {
             val n = page?.item?.gameKey?.let { state.data.versions[it] }?.versions?.size ?: 0
             if (page != null && t.index in 0 until n) Result(replaceTop(state, page.copy(version = t.index))) else Result(state)
         }
+        is TapTarget.DlcRow, is TapTarget.GetDlc, is TapTarget.CancelDlc -> DlcFlow.tap(state, t)
         is TapTarget.Key -> {
             val page = state.top as? Page.SearchPage
             if (page == null) Result(state) else edit(state, page, t.key)
@@ -445,12 +448,13 @@ object StoreReducer {
                     loaded = true, featured = d.featured, shelves = d.shelves, consoles = d.consoles,
                     libraryGames = d.libraryGames, libraryFiles = d.libraryFiles,
                 )
-                is StoreInput.DownloadsChanged -> data.copy(downloads = d.downloads)
+                is StoreInput.DownloadsChanged -> data.copy(downloads = d.downloads, dlcDownloads = d.dlc)
                 is StoreInput.VersionsLoaded -> data.copy(
                     versions = data.versions + (d.key to d.versions),
                     facts = if (d.facts != null) data.facts + (d.key to d.facts) else data.facts,
+                    dlc = if (d.dlc != null) data.dlc + (d.key to d.dlc) else data.dlc - d.key,
                 )
-                is StoreInput.VersionsStale -> data.copy(versions = data.versions - d.keys, facts = data.facts - d.keys)
+                is StoreInput.VersionsStale -> data.copy(versions = data.versions - d.keys, facts = data.facts - d.keys, dlc = data.dlc - d.keys)
                 is StoreInput.MetaLoaded -> data.copy(meta = data.meta + d.meta)
                 is StoreInput.ConsoleLoaded -> {
                     val had = data.consolePages[d.consoleId]?.games.orEmpty()
@@ -477,7 +481,7 @@ object StoreReducer {
                     val count = if (p.query.isBlank()) state.data.consoles.size else results(state, p).size
                     p.copy(cursor = p.cursor.coerceIn(0, (count - 1).coerceAtLeast(0)))
                 }
-                is Page.GamePage -> RemoveFlow.settle(state, p)
+                is Page.GamePage -> DlcFlow.settle(state, RemoveFlow.settle(state, p))
             }
         }
         return state.copy(stack = stack)

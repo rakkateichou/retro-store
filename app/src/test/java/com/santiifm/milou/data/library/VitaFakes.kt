@@ -6,6 +6,7 @@ import com.santiifm.milou.core.psn.Vita3k
 import com.santiifm.milou.core.psn.VitaDocIds
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.PsnContentEntity
+import com.santiifm.milou.data.local.entity.PsnDlcEntity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -101,6 +102,20 @@ fun LibraryTestKit.vitaCatalog(
     return file
 }
 
+/** A DLC of the kit's PS Vita game in `psn_dlc`, as the DLC list's scrape leaves it. */
+fun LibraryTestKit.vitaDlc(
+    contentId: String = "UP9000-PCSA00011_00-GRAVITYDLC000001",
+    titleId: String = "PCSA00011",
+    name: String = "Costume Pack",
+    sha256: String? = null,
+    size: Long = 16,
+    zrif: String = TEST_DLC_ZRIF,
+): PsnDlcEntity {
+    val row = PsnDlcEntity(VITA_CONSOLE, contentId, titleId, name, "http://127.0.0.1:9/$contentId.pkg", size, sha256, zrif)
+    runBlocking { db.psnContentDao().insertDlc(listOf(row)) }
+    return row
+}
+
 /** A [VitaInstaller] over the kit's library, [storage] and [device], keeping its jobs in [dir]. */
 fun LibraryTestKit.vitaInstaller(
     storage: VitaStorage,
@@ -115,6 +130,9 @@ fun LibraryTestKit.vitaInstaller(
 )
 
 const val VITA_CONSOLE = "sony_playstation_vita"
+
+/** A made-up zRIF of a DLC: another licence than its game's. */
+const val TEST_DLC_ZRIF = "KO5ifR1dQ+eHBlxxxxTESTDLCZRIFxxxxBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=="
 
 /** A made-up zRIF: what must never be logged or written anywhere but Vita3K's start intent. */
 const val TEST_ZRIF = "KO5ifR1dQ+eHBlxxxxTESTZRIFxxxxAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
