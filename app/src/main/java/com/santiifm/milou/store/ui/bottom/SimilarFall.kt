@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.ui.bottom
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -23,9 +26,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -35,6 +40,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -51,6 +57,7 @@ import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 import com.santiifm.milou.store.ui.theme.Retro
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -84,6 +91,11 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
     val layout = remember(formats) { FallLayout.of(formats.map { it.h / it.w }) }
     var offset by remember(items) { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
+    // The tile tapped (its copy and index) and how far it has lifted: it rises toward the finger while the rest dim,
+    // then its page opens.
+    var picked by remember(items) { mutableStateOf<Pair<Int, Int>?>(null) }
+    val pick = remember(items) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     Column(modifier.testTag("bottom:similar")) {
         Text("MORE LIKE THIS", style = Retro.eyebrow, maxLines = 1)
         Spacer(Modifier.height(8.dp))
@@ -118,27 +130,46 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
                     while (true) {
                         withFrameNanos { now ->
                             // The waterfall flows down: the content moves down as the offset goes back.
-                            if (last != 0L && !held) offset -= speed * (now - last) / 1e9f
+                            if (last != 0L && !held && picked == null) offset -= speed * (now - last) / 1e9f
                             last = now
                         }
                     }
                 }
             }
-            val shift = if (loops) ((offset % total) + total) % total else 0f
+            // Every tile stays composed under its own key and only moves as the offset changes (read when placing, not
+            // when composing): a finger's drag or the flow never swaps one tile's cover for another's.
+            val shift = { if (loops) ((offset % total) + total) % total else 0f }
             for (copy in if (loops) listOf(0, 1) else listOf(0)) {
                 items.forEachIndexed { i, item ->
-                    val p = layout.places[i]
-                    val y = p.top * colPx - shift + copy * total
-                    val h = p.h * colPx
-                    if (y + h < 0f || y > view) return@forEachIndexed
-                    val x = p.col * (colPx + gapPx)
-                    MediumTile(
-                        item, formats[i],
-                        Modifier.offset { IntOffset(x.roundToInt(), y.roundToInt()) }
-                            .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
-                            .testTag("similar:${item.id}")
-                            .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(item) },
-                    )
+                    key(copy, i) {
+                        val p = layout.places[i]
+                        val h = p.h * colPx
+                        val x = p.col * (colPx + gapPx)
+                        val mine = picked == (copy to i)
+                        MediumTile(
+                            item, formats[i],
+                            Modifier.offset { IntOffset(x.roundToInt(), (p.top * colPx - shift() + copy * total).roundToInt()) }
+                                .zIndex(if (mine) 1f else 0f)
+                                .graphicsLayer {
+                                    val t = if (picked == null) 0f else pick.value
+                                    if (mine) {
+                                        scaleX = 1f + PICK_SCALE * t; scaleY = scaleX
+                                        translationY = -PICK_RISE.dp.toPx() * t
+                                    } else alpha = 1f - PICK_DIM * t
+                                }
+                                .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
+                                .testTag("similar:${item.id}")
+                                .clickable(remember { MutableInteractionSource() }, indication = null) {
+                                    if (picked != null) return@clickable
+                                    if (still) { onTap(item); return@clickable }
+                                    picked = copy to i
+                                    scope.launch {
+                                        pick.animateTo(1f, tween(PICK_MS, easing = FastOutSlowInEasing))
+                                        onTap(item)
+                                    }
+                                },
+                        )
+                    }
                 }
             }
         }
@@ -208,3 +239,9 @@ private fun Color.lighten(by: Float): Color {
 /** The gap between the waterfall's items, and how fast it flows. */
 private const val GAP = 8f
 private const val SPEED_DP_S = 14f
+
+/** A tapped tile's lift before its page opens: how much it grows and rises, how far the rest dim, how long. */
+private const val PICK_SCALE = 0.12f
+private const val PICK_RISE = 6f
+private const val PICK_DIM = 0.65f
+private const val PICK_MS = 240

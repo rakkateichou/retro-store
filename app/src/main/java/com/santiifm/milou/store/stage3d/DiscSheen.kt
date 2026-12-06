@@ -9,8 +9,8 @@ import kotlin.math.sqrt
  */
 object DiscSheen {
     /** Degrees the bands turn per unit of the disc's normal across the view (x) and up it (y). */
-    const val PER_X = 540f
-    const val PER_Y = 380f
+    const val PER_X = 280f
+    const val PER_Y = 200f
 
     /** How far the bands turn (degrees about the disc's axis) for a disc whose normal in the world is ([nx], [ny], [nz]). */
     fun angle(nx: Float, ny: Float, nz: Float): Float {

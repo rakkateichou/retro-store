@@ -1,6 +1,13 @@
 package com.santiifm.milou.store.ui.bottom
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -60,6 +67,7 @@ import com.santiifm.milou.store.ui.parts.DlcRowsView
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.parts.KeyGlyph
 import com.santiifm.milou.store.ui.parts.RemoveButton
+import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroIcons
 import kotlinx.coroutines.delay
@@ -82,30 +90,39 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
     val turntable = view is BottomView.Details || view is BottomView.Console
     val zoomed = turntable && TurntableZoom.of(state.turn, TURNTABLE_X, TURNTABLE_Y).zoomed
     val dim by animateFloatAsState(if (zoomed) TurntableZoom.DIM else 1f, tween(TurntableZoom.DIM_MS), label = "details dim")
-    Column(Modifier.fillMaxSize().background(Retro.bg).padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (view) {
-                is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove) {
-                    val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
-                    TurntableHost(game, view.details.item, state.turn, dispatch)
+    val shown = when (view) {
+        is BottomView.Details -> view.details.item
+        is BottomView.Install -> view.panel.item
+        is BottomView.Console -> view.console.game?.item
+        else -> null
+    }
+    Box(Modifier.fillMaxSize().background(Retro.bg)) {
+        CounterMat(shown)
+        Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp, end = 16.dp, bottom = 16.dp)) {
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                when (view) {
+                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove) {
+                        val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
+                        TurntableHost(game, view.details.item, state.turn, dispatch)
+                    }
+                    is BottomView.Install -> InstallPanel(view.panel, tap, remove)
+                    is BottomView.Remove -> RemoveCard(view.card, tap)
+                    is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
+                    is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
+                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap) { g ->
+                        val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
+                        TurntableHost(game, g.item, state.turn, dispatch)
+                    }
+                    is BottomView.Settings -> SettingsPanel(view.settings, tap)
+                    is BottomView.Viewer -> ViewerControls(view.controls, dispatch)
+                    BottomView.Empty -> Unit
                 }
-                is BottomView.Install -> InstallPanel(view.panel, tap, remove)
-                is BottomView.Remove -> RemoveCard(view.card, tap)
-                is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
-                is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-                is BottomView.Console -> ConsolePanel(view.console, { dim }, tap) { g ->
-                    val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
-                    TurntableHost(game, g.item, state.turn, dispatch)
-                }
-                is BottomView.Settings -> SettingsPanel(view.settings, tap)
-                is BottomView.Viewer -> ViewerControls(view.controls, dispatch)
-                BottomView.Empty -> Unit
             }
-        }
-        strip?.let {
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.graphicsLayer { alpha = if (turntable) dim else 1f }) {
-                MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
+            strip?.let {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.graphicsLayer { alpha = if (turntable) dim else 1f }) {
+                    MiniStrip(it) { tap(TapTarget.TabTarget(Tab.DOWNLOADS)) }
+                }
             }
         }
     }
@@ -182,14 +199,25 @@ private fun FactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 
 @Composable
 private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
-    if (p.similar.isEmpty()) {
-        Box(Modifier.fillMaxSize().testTag("bottom:install")) { InstallColumn(p, tap, remove, Modifier.fillMaxSize()) }
-        return
-    }
-    // Games like it fall down the left half, where the turntable stands on a shelf; the game's own on the right.
-    Row(Modifier.fillMaxSize().testTag("bottom:install"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-        SimilarFall(p.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
-        InstallColumn(p, tap, remove, Modifier.fillMaxHeight().weight(1f))
+    // Games like it fall down the left half, where the turntable stands on a shelf; the game's own on the right. A
+    // game opened from them comes in from below as the last one fades.
+    val still = LocalReducedMotion.current
+    AnimatedContent(
+        p, Modifier.fillMaxSize(), label = "install panel",
+        contentKey = { it.item.id },
+        transitionSpec = {
+            if (still) EnterTransition.None togetherWith ExitTransition.None
+            else (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320)) { it / 14 }) togetherWith fadeOut(tween(140))
+        },
+    ) { q ->
+        if (q.similar.isEmpty()) {
+            Box(Modifier.fillMaxSize().testTag("bottom:install")) { InstallColumn(q, tap, remove, Modifier.fillMaxSize()) }
+        } else {
+            Row(Modifier.fillMaxSize().testTag("bottom:install"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                SimilarFall(q.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
+                InstallColumn(q, tap, remove, Modifier.fillMaxHeight().weight(1f))
+            }
+        }
     }
 }
 

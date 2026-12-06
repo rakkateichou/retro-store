@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.turntable.TurntableDriver
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
@@ -149,8 +150,13 @@ private class HostedTurntable(val renderer: TurntableRenderer) : RememberObserve
     /** Where the renderer's view is, for the finger's position on the screen. */
     var coordinates: LayoutCoordinates? = null
 
-    override fun onRemembered() = Unit
-    override fun onForgotten() = renderer.release()
+    /** The right stick turns the inspected medium while the host shows it. */
+    private var unlisten: () -> Unit = {}
+
+    override fun onRemembered() {
+        unlisten = RightStick.listen { driver.stick(RightStick.x, RightStick.y) }
+    }
+    override fun onForgotten() { unlisten(); renderer.release() }
     override fun onAbandoned() = renderer.release()
 
     companion object {
