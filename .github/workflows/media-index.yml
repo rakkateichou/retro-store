@@ -1,15 +1,15 @@
 name: Media index
 
-# Builds the store's media index (FORK.md, "Media index"): the LaunchBox Games Database's Metadata.zip becomes one
+# Builds the store's media index (README.md, "Media index"): the LaunchBox Games Database's Metadata.zip becomes one
 # gzipped JSON file per library platform (tools/media-index), published on the orphan branch media-data. The app
 # fetches a console's file from raw.githubusercontent.com when the store first needs it, and asks again (with its
 # ETag) a week later.
-#   weekly, and on demand (Actions > Media index > Run workflow; the first run after this file reaches milou-r has to
-#   be started by hand). Only the default branch publishes: a run on another branch tests and builds the index, as a
-#   dry run, and leaves media-data alone.
+#   weekly, and on demand (Actions > Media index > Run workflow; the first run in a new repository has to be started
+#   by hand, or devices find no index until the Monday after). Only the default branch publishes: a run on another
+#   branch tests and builds the index, as a dry run, and leaves media-data alone.
 # media-data keeps a single commit: a run that changed a platform's file replaces the branch, so the repository
 # doesn't grow by an index a week, and a run that changed none leaves it alone (devices then get 304s). The push uses
-# GITHUB_TOKEN, which starts no other workflow; the release workflow only watches milou-r anyway.
+# GITHUB_TOKEN, which starts no other workflow; the release workflow only watches main anyway.
 
 on:
   schedule:
@@ -46,7 +46,7 @@ jobs:
       - name: Download LaunchBox's Metadata.zip
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 --retry-all-errors --retry-delay 30 -A "Milou-r-media-index" \
+          curl -fsSL --retry 3 --retry-all-errors --retry-delay 30 -A "Retro-Store-media-index" \
             -o "$RUNNER_TEMP/Metadata.zip" https://gamesdb.launchbox-app.com/Metadata.zip
           ls -l "$RUNNER_TEMP/Metadata.zip"
 
@@ -67,7 +67,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/media-data"
           git init -q -b media-data
-          git config user.name "Milou r CI"
+          git config user.name "Retro Store CI"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Media index $(date -u +%F) from LaunchBox's Metadata.zip (tools/media-index at $GITHUB_SHA)"

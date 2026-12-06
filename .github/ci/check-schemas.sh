@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Milou r CI, after the build: the Room schemas in app/schemas. See milou-r.yml and FORK.md.
+# CI, after the build: the Room schemas in app/schemas. See release.yml and README.md.
 #   LAST: the latest release's tag (empty when there is none, otherwise fetched).
 #
 # Room writes the current version's schema to app/schemas whenever it compiles, so the tests always see the schema of
