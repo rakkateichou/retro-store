@@ -316,7 +316,8 @@ class CatalogBootstrapTest {
             // The fork's own consoles (consoles_r.json) come on top, scraped after upstream's.
             val forkOnly = all.map { it.id } - consoles.map { it.id }.toSet()
             assertEquals(
-                setOf("sony_playstation_vita", "nintendo_wii", "sega_saturn", "sega_game_gear", "nec_pc_engine", "nec_pc_engine_cd"),
+                setOf("sony_playstation_vita", "nintendo_wii", "sega_saturn", "sega_game_gear", "nec_pc_engine", "nec_pc_engine_cd",
+                    "nintendo_switch"),
                 forkOnly.toSet(),
             )
             val manufacturers = old.manufacturerDao().getAllManufacturers().first()

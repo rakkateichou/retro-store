@@ -73,6 +73,7 @@ class BundledConsolesTest {
             "sega_game_gear" to ("Game Gear" to "gamegear"),
             "nec_pc_engine" to ("PC Engine" to "pcengine"),
             "nec_pc_engine_cd" to ("PC Engine CD" to "pcenginecd"),
+            "nintendo_switch" to ("Switch" to "switch"),
         )
         val hashes = HashSet<String>()
         for ((id, nameFolder) in later) {
@@ -81,7 +82,7 @@ class BundledConsolesTest {
             assertEquals(nameFolder.second, com.santiifm.milou.store.model.ObjectFormat.folder(id))
             val url = BundledConsoles.urlEntries(console.urls).single()
             assertEquals(ContentType.GAME, url.contentType)
-            assertTrue(id, url.url.matches(Regex("""magnet:\?xt=urn:btih:[0-9a-f]{40}&tr=.+""")))
+            assertTrue(id, url.url.matches(Regex("""magnet:\?xt=urn:btih:[0-9a-f]{40}&.*tr=.+""")))
             hashes += url.url.substringAfter("btih:").take(40)
         }
         assertEquals("a torrent of its own each", later.size, hashes.size)

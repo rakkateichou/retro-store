@@ -49,12 +49,18 @@ object KitShapes {
         P2(0f, 1f), P2(1f, 0f), P2(19f, 0f), P2(22f, 3f), P2(22f, 29f), P2(21f, 30f), P2(1f, 30f), P2(0f, 29f),
     )
 
+    /** The Switch's game card, 21 x 31 mm, SD-card-like: a 2 mm chamfer on the top right (unverified). */
+    fun switchCard(): List<P2> = listOf(
+        P2(0f, 1f), P2(1f, 0f), P2(19f, 0f), P2(21f, 2f), P2(21f, 30f), P2(20f, 31f), P2(1f, 31f), P2(0f, 30f),
+    )
+
     /** The PC Engine's HuCard, 53 x 84 mm, a card with rounded corners. */
     fun huCard(): List<P2> = Outline.roundedRect(53f, 84f, 3f, seg = 3)
 
     fun card(kind: CardKind): List<P2> = when (kind) {
         CardKind.VITA -> vitaCard()
         CardKind.HUCARD -> huCard()
+        CardKind.SWITCH -> switchCard()
         else -> dsCard()
     }
 

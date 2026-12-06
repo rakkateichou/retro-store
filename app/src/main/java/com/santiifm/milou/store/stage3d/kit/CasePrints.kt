@@ -433,7 +433,7 @@ object CasePrints {
         val ph = 4.5f * mm; val bottom = h - 1.2f * mm
         pin.shader = LinearGradient(0f, bottom - ph, 0f, bottom, 0xFFECC96C.toInt(), 0xFFA9832D.toInt(), Shader.TileMode.CLAMP)
         // The DS card's eight at 3.4 mm; any other card's spread across it the same way.
-        val fine = kind == CardKind.VITA || hu
+        val fine = kind == CardKind.VITA || kind == CardKind.SWITCH || hu
         val step = if (fine) (kind.w - 4f) / kind.pins else 3.4f
         val pw = when { hu -> 0.75f; fine -> 1.4f; else -> 2.2f }
         val x0 = if (fine) 2f + (step - pw) / 2 else 5f

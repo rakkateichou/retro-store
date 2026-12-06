@@ -14,7 +14,7 @@ import com.santiifm.milou.core.platform.PlatformCatalog
  */
 object ScreenShape {
     private val HANDHELD = mapOf(
-        "gb" to 160f / 144, "gbc" to 160f / 144, "gba" to 240f / 160, "psp" to 480f / 272, "psvita" to 960f / 544,
+        "gb" to 160f / 144, "gbc" to 160f / 144, "gba" to 240f / 160, "psp" to 480f / 272, "psvita" to 960f / 544, "switch" to 1280f / 720,
         "nds" to 256f / 384, "n3ds" to 400f / 480, "gamegear" to 160f / 144, "ngp" to 160f / 152, "ngpc" to 160f / 152,
         "wonderswan" to 224f / 144, "wonderswancolor" to 224f / 144, "lynx" to 160f / 102,
     )

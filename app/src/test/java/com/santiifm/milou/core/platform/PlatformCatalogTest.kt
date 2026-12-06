@@ -32,6 +32,7 @@ class PlatformCatalogTest {
         "sega_game_gear" to "gamegear",
         "nec_pc_engine" to "pcengine",
         "nec_pc_engine_cd" to "pcenginecd",
+        "nintendo_switch" to "switch",
     )
 
     @Test
@@ -81,7 +82,8 @@ class PlatformCatalogTest {
         assertEquals(listOf("Sony Playstation Vita"), PlatformCatalog.launchBoxNames(vita))
         // The app fetches a console's index file by its platform's id: every file is a catalog platform's.
         for (id in PlatformCatalog.LAUNCHBOX.keys) assertNotNull(id, PlatformCatalog.byId(id))
-        assertEquals(emptyList<String>(), PlatformCatalog.launchBoxNames(PlatformCatalog.SWITCH))
+        assertEquals(listOf("Nintendo Switch"), PlatformCatalog.launchBoxNames(PlatformCatalog.SWITCH))
+        assertEquals(emptyList<String>(), PlatformCatalog.launchBoxNames(PlatformCatalog.ATARI_2600))
         // One LaunchBox platform feeds one index file.
         val all = PlatformCatalog.LAUNCHBOX.values.flatten()
         assertEquals(all.size, all.toSet().size)
