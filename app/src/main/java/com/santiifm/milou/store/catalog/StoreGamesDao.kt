@@ -147,6 +147,17 @@ interface StoreGamesDao {
     )
     suspend fun gameFiles(consoleId: String, titleKey: String): List<CatalogFile>
 
+    /** Every key of a game: its files' and versions' names, and its other titles' keys ([StoreGamesBuilder.summarize]). */
+    @Query("SELECT nameKey FROM store_game_keys WHERE consoleId = :consoleId AND titleKey = :titleKey")
+    suspend fun gameKeys(consoleId: String, titleKey: String): List<String>
+
+    /**
+     * The games [keys] (at most 900) are keys of: a title key of a game sold under other names finds that game, whose
+     * key is its default version's title ([SameGames]).
+     */
+    @Query("SELECT * FROM store_game_keys WHERE consoleId = :consoleId AND nameKey IN (:keys)")
+    suspend fun keysOf(consoleId: String, keys: List<String>): List<StoreGameKeyEntity>
+
     /** The keys of a game that the library has. */
     @Query(
         "SELECT DISTINCT k.nameKey FROM store_game_keys k " +

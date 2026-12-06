@@ -7,6 +7,7 @@ import com.santiifm.milou.core.media.MediaRecord
 import com.santiifm.milou.core.platform.PlatformCatalog
 import com.santiifm.milou.data.local.dao.ConsoleDao
 import com.santiifm.milou.data.local.entity.joinBars
+import com.santiifm.milou.store.catalog.StoreGamesBuilder
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.MediaMeta
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -41,7 +42,9 @@ import javax.inject.Singleton
  * A fetch that fails, or brings something that isn't the platform's index, keeps the last file. The file's games are
  * matched to the console's store games ([MediaIndexFile.find]: overrides, then the exact key, then the loose one) and
  * imported into `game_meta`, again whenever the file or the console's store games change, so shelves and search can
- * join them.
+ * join them. Titles the file finds as one game are one store game ([com.santiifm.milou.store.catalog.SameGames]): an
+ * import that finds two store games of one game (a new file, or the first) has the console built again ([rebuild]),
+ * which groups them by this file, and imports what that built.
  */
 @Singleton
 class MediaRepository internal constructor(
@@ -52,12 +55,19 @@ class MediaRepository internal constructor(
     /** Where the platforms' files are: [BASE_URL]. */
     private val baseUrl: String,
     private val now: () -> Long,
+    /** Builds a console's store games again ([StoreGamesBuilder.rebuild]); false when that failed. */
+    private val rebuild: suspend (consoleId: String) -> Boolean = { false },
 ) {
-    @Inject constructor(@ApplicationContext context: Context, dao: GameMetaDao, consoles: ConsoleDao) : this(
+    @Inject constructor(
+        @ApplicationContext context: Context, dao: GameMetaDao, consoles: ConsoleDao, builder: dagger.Lazy<StoreGamesBuilder>,
+    ) : this(
         File(context.filesDir, DIR), dao, { consoles.getConsoleById(it)?.name }, BASE_URL, System::currentTimeMillis,
+        { builder.get().rebuild(it) },
     )
 
     private val locks = ConcurrentHashMap<String, Mutex>()
+    /** The consoles built again for an index file (its SHA-256) that grouped their games otherwise: once each. */
+    private val regrouped: MutableSet<Pair<String, String>> = ConcurrentHashMap.newKeySet()
     /** When each platform's last fetch failed, so a console without network isn't asked about at every shelf. */
     private val failedAt = ConcurrentHashMap<String, Long>()
 
@@ -73,6 +83,21 @@ class MediaRepository internal constructor(
         locks.computeIfAbsent(platform) { Mutex() }.withLock {
             refresh(platform)
             import(consoleId, platform)
+        }
+    }
+
+    /**
+     * [consoleId]'s index file as last fetched, without its games ([MediaIndexFile.idOf] only), or null when it has
+     * none or it can't be read. Never fetches: the store's build reads it ([StoreGamesBuilder]).
+     */
+    suspend fun lastIndex(consoleId: String): MediaIndexFile? = withContext(Dispatchers.IO) {
+        val file = indexFile(platformOf(consoleId) ?: return@withContext null)
+        if (!file.isFile) return@withContext null
+        try {
+            file.inputStream().buffered().use { MediaIndexFile.readGz(it, withGames = false) }
+        } catch (e: IOException) {
+            Log.w(TAG, "The media index of $consoleId can't be read for its build: ${e.message}")
+            null
         }
     }
 
@@ -179,6 +204,11 @@ class MediaRepository internal constructor(
         }
         val titles = dao.storeTitles(consoleId)
         val rows = titles.mapNotNull { t -> index.find(t.title)?.toEntity(consoleId, t.titleKey) }
+        if (rows.size != rows.distinctBy { it.lbId }.size && regrouped.add(consoleId to state.sha256)) {
+            // Store games of one LaunchBox game, built before this file was there: built again, grouped by it.
+            Log.i(TAG, "Building $consoleId again: the media index of $platform has games it lists twice")
+            if (rebuild(consoleId)) return import(consoleId, platform)
+        }
         dao.replaceConsole(
             consoleId, rows,
             GameMetaImportEntity(consoleId, platform, state.sha256, builtAt, index.imageBase, rows.size, now()),

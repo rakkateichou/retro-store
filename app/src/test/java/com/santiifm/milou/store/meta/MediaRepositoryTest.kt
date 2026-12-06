@@ -8,6 +8,7 @@ import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.store.catalog.StoreBuildEntity
 import com.santiifm.milou.store.catalog.StoreGameEntity
+import com.santiifm.milou.store.catalog.StoreGameKeyEntity
 import com.santiifm.milou.store.model.GameKey
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
@@ -193,6 +194,32 @@ class MediaRepositoryTest {
     }
 
     @Test
+    fun `store games of one LaunchBox game have their console built again, once for a file`() = runBlocking {
+        // "Dante's Inferno" and "Dantes Inferno": two titles, one game, built before the file was there.
+        storeGames(builtAt = 1, "Dante's Inferno", "Dantes Inferno")
+        val rebuilt = ArrayList<String>()
+        var groups = true
+        media = MediaRepository(dir, db.gameMetaDao(), { db.consoleDao().getConsoleById(it)?.name }, server.base, { now }) {
+            rebuilt += it
+            if (groups) storeGames(builtAt = 2, "Dante's Inferno", alias = "dantes inferno") else storeGames(3, "Dante's Inferno", "Dantes Inferno")
+            true
+        }
+
+        assertTrue(media.ensure(PSP))
+        assertEquals(listOf(PSP), rebuilt)
+        assertEquals("what the build made is imported", 1, db.gameMetaDao().importOf(PSP)!!.matched)
+        assertEquals(1001L, media.meta(GameKey(PSP, "dante's inferno"))?.launchBoxId)
+        assertEquals("the other title's key finds the game's facts", 1001L, media.meta(GameKey(PSP, "dantes inferno"))?.launchBoxId)
+
+        // The same file never builds the console again, even when a build didn't group them.
+        groups = false
+        storeGames(builtAt = 4, "Dante's Inferno", "Dantes Inferno")
+        assertTrue(media.ensure(PSP))
+        assertEquals(listOf(PSP), rebuilt)
+        assertEquals(2, db.gameMetaDao().importOf(PSP)!!.matched)
+    }
+
+    @Test
     fun `without network and without a file there is nothing, until a later try works`() = runBlocking {
         server.failWith = 503
         assertFalse(media.ensure(PSP))
@@ -237,11 +264,13 @@ class MediaRepositoryTest {
     }
 
     /** [titles] as [PSP]'s store games, built at [builtAt]. */
-    private suspend fun storeGames(builtAt: Long, vararg titles: String) {
+    /** [titles] as store games; [alias], a key of the first (another title of it). */
+    private suspend fun storeGames(builtAt: Long, vararg titles: String, alias: String? = null) {
         val games = titles.mapIndexed { i, title ->
             StoreGameEntity(PSP, title.lowercase(), title, title, i + 1L, "|USA|", 1, 0, 1, 1, 0, false)
         }
-        db.storeGamesDao().replaceConsole(PSP, games, emptyList(), StoreBuildEntity(PSP, titles.size, titles.size.toLong(), 1, builtAt))
+        val keys = listOfNotNull(alias?.let { StoreGameKeyEntity(PSP, it, titles[0].lowercase()) })
+        db.storeGamesDao().replaceConsole(PSP, games, keys, StoreBuildEntity(PSP, titles.size, titles.size.toLong(), 1, builtAt))
     }
 
     private fun index(vararg games: MediaRecord) = MediaIndexFile(

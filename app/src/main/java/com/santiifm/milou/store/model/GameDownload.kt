@@ -52,10 +52,13 @@ data class GameDownload(
          * Downloads tab lists them: downloading, then waiting in line order, then failed and stopped, then finished
          * (newest first: the list adds new entries at the end).
          */
-        fun fold(items: List<DownloadItemModel>): List<GameDownload> {
+        fun fold(items: List<DownloadItemModel>, canonical: Map<GameKey, GameKey> = emptyMap()): List<GameDownload> {
             val byGame = LinkedHashMap<GameKey, MutableList<DownloadItemModel>>()
             // PS Vita DLC aren't games: their game's page shows them ([dlc]).
-            for (item in items.filterNot { it.source == VitaDlcFile.SOURCE }) byGame.getOrPut(keyOf(item)) { ArrayList() } += item
+            for (item in items.filterNot { it.source == VitaDlcFile.SOURCE }) {
+                val key = keyOf(item)
+                byGame.getOrPut(canonical[key] ?: key) { ArrayList() } += item
+            }
             val games = byGame.map { (key, files) -> of(key, files) }
             val order = compareBy<IndexedValue<GameDownload>>(
                 { rank(it.value.phase) },

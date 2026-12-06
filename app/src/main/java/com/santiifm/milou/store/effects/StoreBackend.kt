@@ -62,6 +62,9 @@ interface StoreBackend {
     /** The game's versions, [com.santiifm.milou.store.model.Version.inLibrary] when the library has all of one. */
     suspend fun versions(key: GameKey): GameVersions
 
+    /** The games [keys] made from other titles of a game are keys of ([GameCatalog.canonicalKeys]); the rest are left out. */
+    suspend fun canonicalKeys(keys: Collection<GameKey>): Map<GameKey, GameKey> = emptyMap()
+
     /** Where the game's versions install and where the library has them. */
     suspend fun facts(key: GameKey, versions: GameVersions): GameFacts
 
@@ -145,6 +148,8 @@ class CatalogBackend @Inject constructor(
 
     /** A version is in the library when all of it is, by its installs ([InstallFacts]), not when a file of it is. */
     override suspend fun versions(key: GameKey): GameVersions = installs.mark(key.consoleId, catalog.versions(key))
+
+    override suspend fun canonicalKeys(keys: Collection<GameKey>): Map<GameKey, GameKey> = catalog.canonicalKeys(keys)
 
     override suspend fun facts(key: GameKey, versions: GameVersions): GameFacts = installs.of(key.consoleId, versions)
 

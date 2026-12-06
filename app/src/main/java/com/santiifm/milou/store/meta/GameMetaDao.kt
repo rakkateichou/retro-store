@@ -84,7 +84,9 @@ interface GameMetaDao {
     suspend fun putVideoCheck(check: VideoCheckEntity)
 
     companion object {
-        const val WHERE_GAME = "WHERE m.consoleId = :consoleId AND m.titleKey = :titleKey"
+        /** The game [titleKey] is a key of: its own, or the game it is another title of ([StoreGameKeyEntity]). */
+        const val WHERE_GAME = "WHERE m.consoleId = :consoleId AND m.titleKey = COALESCE(" +
+            "(SELECT k.titleKey FROM store_game_keys k WHERE k.consoleId = :consoleId AND k.nameKey = :titleKey), :titleKey)"
 
         /** Only games the store has now (a console's rows are matched again after its games are built again). */
         const val JOIN_STORE_GAMES = "JOIN store_games g ON g.consoleId = m.consoleId AND g.titleKey = m.titleKey"

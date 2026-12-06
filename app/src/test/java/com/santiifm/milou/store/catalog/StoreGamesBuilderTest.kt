@@ -3,6 +3,8 @@ package com.santiifm.milou.store.catalog
 import android.content.Context
 import android.database.sqlite.SQLiteDatabaseLockedException
 import androidx.room.Room
+import com.santiifm.milou.core.media.MediaIndexFile
+import com.santiifm.milou.core.media.MediaKey
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.state.RescanStateHolder
@@ -15,6 +17,7 @@ import com.santiifm.milou.store.catalog.CatalogFixtures.PSX
 import com.santiifm.milou.store.catalog.CatalogFixtures.RA
 import com.santiifm.milou.store.catalog.CatalogFixtures.ROMPACKS
 import com.santiifm.milou.store.catalog.CatalogFixtures.entity
+import com.santiifm.milou.store.model.GameKey
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.channels.Channel
@@ -100,6 +103,54 @@ class StoreGamesBuilderTest {
         assertTrue("final fantasy vii (usa) (disc 2)" in keys)
         assertTrue("final fantasy vii (t) (disc 1)" in keys)
         assertTrue("final fantasy vii (usa) (spirit bug fix)" in keys)
+    }
+
+    @Test
+    fun `titles the media index finds as one LaunchBox game are one game, with the other titles as versions`() = runBlocking {
+        // As the NES catalog has them: Brazil's pirate "Super Irmaos" is Super Mario Bros. under another name, and
+        // LaunchBox lists it as one of that game's names (so both had its box art, side by side on Featured).
+        db.consoleDao().insertConsoles(listOf(console(NES, "Nintendo Entertainment System")))
+        insert(
+            listOf(
+                entity(NES, "Super Mario Bros. (World).zip", 40_976),
+                entity(NES, "Super Irmaos (Brazil) (En) (Unl).zip", 40_976),
+                entity(NES, "Super Mario Bros. 3 (USA) (Rev 1).zip", 393_232),
+                entity(NES, "Mario Bros. (World).zip", 24_592),
+            )
+        )
+        val keys = MediaKey.index(
+            listOf(
+                MediaKey.Candidate(140, listOf("Super Mario Bros.", "Super Irmaos"), released = true, images = 9),
+                MediaKey.Candidate(141, listOf("Super Mario Bros. 3"), released = true, images = 9),
+            )
+        )
+        val index = MediaIndexFile("nes", listOf("Nintendo Entertainment System"), "img/", keys, emptyMap(), emptyMap())
+
+        builder.rebuild(NES)
+        assertEquals("no index yet: a game per title", 4, titleKeys(NES).size)
+
+        StoreGamesBuilder(db.storeGamesDao()) { if (it == NES) index else null }.rebuild(NES)
+
+        assertEquals(listOf("mario bros.", "super mario bros.", "super mario bros. 3"), titleKeys(NES))
+        val smb = game(NES, "super mario bros.")!!
+        assertEquals("Super Mario Bros.", smb.title)
+        assertEquals(fileId(NES, "Super Mario Bros. (World).zip"), smb.defaultFileId)
+        assertEquals(2, smb.versionCount)
+        assertEquals(2, smb.fileCount)
+        assertTrue("super irmaos (brazil) (en) (unl)" in keys(NES, "super mario bros."))
+        assertTrue("the other title's key is a key of it", "super irmaos" in keys(NES, "super mario bros."))
+
+        val catalog = GameCatalog(db.storeGamesDao())
+        assertEquals("a key made from the other title finds the game", GameKey(NES, "super mario bros."), catalog.game(GameKey(NES, "super irmaos"))?.key)
+        assertEquals(
+            listOf(GameKey(NES, "super mario bros.")),
+            catalog.games(listOf(GameKey(NES, "super mario bros."), GameKey(NES, "super irmaos"))).map { it.key },
+        )
+        assertEquals(mapOf(GameKey(NES, "super irmaos") to GameKey(NES, "super mario bros.")), catalog.canonicalKeys(listOf(GameKey(NES, "super irmaos"), GameKey(NES, "mario bros."))))
+        assertEquals(
+            listOf("World", "Brazil · Super Irmaos"),
+            catalog.versions(GameKey(NES, "super mario bros.")).versions.map { it.label },
+        )
     }
 
     @Test
@@ -307,6 +358,8 @@ class StoreGamesBuilderTest {
         db.openHelper.readableDatabase.query(sql).use { c -> c.moveToFirst(); c.getInt(0) }
 
     private companion object {
+        const val NES = "nintendo_nintendo_entertainment_system"
+
         /** Only so a broken watcher fails the test instead of hanging it; nothing waits for time to pass. */
         const val HANG = 30_000L
     }
