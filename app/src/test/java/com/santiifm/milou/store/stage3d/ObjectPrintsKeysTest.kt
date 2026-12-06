@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.kit.Wear
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -50,7 +51,8 @@ class ObjectPrintsKeysTest {
         // The UMD: its face and the silver disc behind the window.
         val umd = ObjectPrints.keys("a", KitFormats.PSP, 1, full = true)
         assertTrue(kinds(umd).containsAll(listOf(PrintKind.LABEL, PrintKind.DATA)))
-        assertEquals(PrintKey("kit:data:SILVER:60", PrintKind.DATA, 1), umd.first { it.kind == PrintKind.DATA })
+        assertEquals(ObjectPrints.shared(PrintKind.DATA, KitFormats.PSP, 1, Wear.dataWear("a")), umd.first { it.kind == PrintKind.DATA })
+        assertEquals(PrintKey("kit:data:SILVER:60", PrintKind.DATA, 1), ObjectPrints.shared(PrintKind.DATA, KitFormats.PSP, 1))
         // Every key once.
         for (f in KitFormats.ALL) {
             val k = ObjectPrints.keys("g", f, 0, full = true, grey = true)
@@ -61,7 +63,9 @@ class ObjectPrintsKeysTest {
     @Test
     fun `prints that don't depend on the game are shared`() {
         val a = ObjectPrints.keys("a", KitFormats.PS2, 0, full = true)
-        val b = ObjectPrints.keys("b", KitFormats.PS2, 0, full = true)
+        // Another game whose disc is as scratched (each step of that is a print of its own).
+        val other = (1..100).map { "b$it" }.first { Wear.dataWear(it) == Wear.dataWear("a") }
+        val b = ObjectPrints.keys(other, KitFormats.PS2, 0, full = true)
         val shared = a.intersect(b.toSet())
         assertEquals(setOf(PrintKind.FLOOR, PrintKind.DATA, PrintKind.SHADOW), kinds(shared.toList()))
         assertTrue(shared.all { it.gameId.startsWith("kit:") })

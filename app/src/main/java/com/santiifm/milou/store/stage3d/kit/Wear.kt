@@ -20,23 +20,62 @@ import kotlin.random.Random
 
 /**
  * A used game's history, the same every time for the same game: scratches and scuffs on its disc's or cartridge's
- * label, sometimes a name in marker, and sometimes a note left in the box (a sticky note, a shop's receipt, a page of
- * codes, a strip of tape with an owner's name, an index card of best times). Drawn over the kit's prints; the words
- * are made up. [of] is pure; the draw functions paint on a print's canvas.
+ * label (a cartridge's label sometimes torn at the corner fingers pull it by), a case's sleeve rubbed pale and nicked
+ * at its edges, its spine faded by the sun, often a shop's sticker on its front (a price, a red USED dot, or what is
+ * left of one peeled off), a disc's data side scratched, sometimes a name in marker, and sometimes a note left in the
+ * box (a sticky note, a shop's receipt, a page of codes, a strip of tape with an owner's name, an index card of best
+ * times). Drawn over the kit's prints at sizes in millimetres, so they read at a shelf's scale as well as up close;
+ * the words are made up. [of] and [dataWear] are pure; the draw functions paint on a print's canvas.
  */
 object Wear {
     enum class Note { STICKY, RECEIPT, CODES, TAPE, SCORES }
 
-    /** What [of] gives a game: its [note] (null: none), how scuffed its label is (0..1), a [marker] name or none. */
-    data class Spec(val seed: Int, val note: Note?, val scuff: Float, val marker: String?, val noteVariant: Int)
+    /** A shop's sticker on a case's front: a price tag, a red USED dot, or the paper and glue left of one peeled off. */
+    enum class Sticker { PRICE, USED, RESIDUE }
+
+    /**
+     * What [of] gives a game: its [note] (null: none), how worn it is (0..1: its labels, its case's sleeve and spine), a
+     * [marker] name or none, a [sticker] on its case's front or none, in [corner] (0, 3 top right; 1 bottom right; 2
+     * bottom left).
+     */
+    data class Spec(
+        val seed: Int,
+        val note: Note?,
+        val scuff: Float,
+        val marker: String?,
+        val noteVariant: Int,
+        val sticker: Sticker? = null,
+        val corner: Int = 0,
+    ) {
+        /** What it cost used, in dollars (and 99 cents): its price sticker's and its receipt's. */
+        val dollars: Int get() = priceOf(noteVariant)
+    }
 
     fun of(title: String): Spec {
         val seed = title.hashCode() * 0x2C1B3C6D + 0x297A2D39
         val r = Random(seed)
         val note = if (r.nextFloat() < NOTE_CHANCE) Note.entries[r.nextInt(Note.entries.size)] else null
-        val scuff = if (r.nextFloat() < 0.25f) 0f else 0.25f + 0.75f * r.nextFloat()
+        val scuff = if (r.nextFloat() < CLEAN_CHANCE) 0f else 0.25f + 0.75f * r.nextFloat()
         val marker = if (r.nextFloat() < MARKER_CHANCE) NAMES[r.nextInt(NAMES.size)] else null
-        return Spec(seed, note, scuff, marker, r.nextInt(1000))
+        val variant = r.nextInt(1000)
+        val st = r.nextFloat()
+        val sticker = when {
+            st < PRICE_CHANCE -> Sticker.PRICE
+            st < PRICE_CHANCE + USED_CHANCE -> Sticker.USED
+            st < PRICE_CHANCE + USED_CHANCE + RESIDUE_CHANCE -> Sticker.RESIDUE
+            else -> null
+        }
+        return Spec(seed, note, scuff, marker, variant, sticker, r.nextInt(4))
+    }
+
+    /**
+     * How scratched the data side of game [gameId]'s disc is: 0 (clean) to [DATA_WEARS]. A disc's data side is a print
+     * every game of its format shares ([com.santiifm.milou.store.stage3d.ObjectPrints.shared]), so its wear comes in
+     * these few steps. Pure.
+     */
+    fun dataWear(gameId: String): Int {
+        val r = Random(gameId.hashCode() xor 0xDA7A)
+        return if (r.nextFloat() < DATA_CLEAN_CHANCE) 0 else 1 + r.nextInt(DATA_WEARS)
     }
 
     // ---------- labels ----------
@@ -54,16 +93,25 @@ object Wear {
             style = Paint.Style.STROKE
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
-        val arcs = (s.scuff * 14).toInt()
-        repeat(arcs) {
-            val rr = hole + (r - hole) * (0.15f + 0.8f * rnd.nextFloat())
-            val start = rnd.nextFloat() * 360f
-            val sweep = 10f + rnd.nextFloat() * 50f
-            p.strokeWidth = max(0.6f, mm * (0.08f + 0.1f * rnd.nextFloat()))
-            p.color = if (rnd.nextBoolean()) 0x58FFFFFF else 0x3A000000
-            c.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, start, sweep, false, p)
+        if (s.scuff > 0f) {
+            repeat(LABEL_ARCS_MIN + (s.scuff * LABEL_ARCS).toInt()) {
+                val rr = hole + (r - hole) * (0.12f + 0.85f * rnd.nextFloat())
+                val start = rnd.nextFloat() * 360f
+                val sweep = 12f + rnd.nextFloat() * 70f
+                p.strokeWidth = max(0.8f, mm * (0.1f + 0.18f * rnd.nextFloat()))
+                p.color = if (rnd.nextInt(3) != 0) 0x80FFFFFF.toInt() else 0x50000000
+                c.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, start, sweep, false, p)
+            }
+            // A deep one or two, through the paint to the silver.
+            if (s.scuff > 0.6f) repeat(1 + rnd.nextInt(2)) {
+                val rr = hole + (r - hole) * (0.3f + 0.6f * rnd.nextFloat())
+                p.strokeWidth = max(1.2f, mm * 0.32f)
+                p.color = 0xC0E8EAF0.toInt()
+                c.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, rnd.nextFloat() * 360f, 40f + rnd.nextFloat() * 80f, false, p)
+            }
+            straight(c, p, rnd, (s.scuff * 8).toInt(), cx - r, cy - r, cx + r, cy + r, mm)
+            chips(c, rnd, (s.scuff * 14).toInt(), mm) { val a = rnd.nextFloat() * 2 * PI.toFloat(); val d = hole + (r - hole) * (0.1f + 0.88f * rnd.nextFloat()); floatArrayOf(cx + cos(a) * d, cy + sin(a) * d) }
         }
-        straight(c, p, rnd, (s.scuff * 4).toInt(), cx - r, cy - r, cx + r, cy + r, mm)
         s.marker?.let { name ->
             val t = marker(r * 0.2f, MARKER_INKS[s.noteVariant % MARKER_INKS.size])
             t.xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
@@ -75,7 +123,11 @@ object Wear {
         }
     }
 
-    /** Wear on a rectangular label ([bmp] whole): scuffs, a worn top corner, the owner's name in marker if it has one. */
+    /**
+     * Wear on a rectangular label ([bmp] whole, [mm] pixels per millimetre): scuffs, nicks along its edges, a top corner
+     * rubbed pale where fingers pull it out (a worn one torn there, the white paper under the print showing), the
+     * owner's name in marker if it has one.
+     */
     fun rect(bmp: Bitmap, s: Spec, mm: Float) {
         if (s.scuff <= 0f && s.marker == null) return
         val c = Canvas(bmp)
@@ -86,15 +138,19 @@ object Wear {
             style = Paint.Style.STROKE
             xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
         }
-        straight(c, p, rnd, (s.scuff * 9).toInt(), 0f, 0f, w, h, mm)
-        if (s.scuff > 0.5f) {
-            // A corner rubbed pale where fingers pull it out.
+        if (s.scuff > 0f) {
+            straight(c, p, rnd, LABEL_SCUFFS_MIN + (s.scuff * LABEL_SCUFFS).toInt(), 0f, 0f, w, h, mm)
+            edges(c, rnd, (s.scuff * 14).toInt(), w, h, mm)
+            chips(c, rnd, (s.scuff * 8).toInt(), mm) { floatArrayOf(w * rnd.nextFloat(), h * rnd.nextFloat()) }
+        }
+        if (s.scuff > 0.45f) {
             p.style = Paint.Style.FILL
             val right = rnd.nextBoolean()
             val x = if (right) w else 0f
-            p.shader = android.graphics.RadialGradient(x, 0f, min(w, h) * 0.22f * s.scuff, 0x70FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            p.shader = android.graphics.RadialGradient(x, 0f, min(w, h) * 0.32f * s.scuff, 0xA0FFFFFF.toInt(), 0x00FFFFFF, Shader.TileMode.CLAMP)
             c.drawRect(0f, 0f, w, h, p)
             p.shader = null
+            if (s.scuff > TORN_AT) torn(c, rnd, x, right, min(w, h) * (0.1f + 0.08f * rnd.nextFloat()), mm)
         }
         s.marker?.let { name ->
             val t = marker(min(w, h) * 0.16f, MARKER_INKS[s.noteVariant % MARKER_INKS.size])
@@ -112,9 +168,243 @@ object Wear {
             val y = t + (b - t) * rnd.nextFloat()
             val a = rnd.nextFloat() * PI.toFloat()
             val len = (r - l) * (0.05f + 0.18f * rnd.nextFloat())
-            p.strokeWidth = max(0.6f, mm * (0.06f + 0.08f * rnd.nextFloat()))
-            p.color = if (rnd.nextInt(3) == 0) 0x2A000000 else 0x38FFFFFF
+            p.strokeWidth = max(0.8f, mm * (0.08f + 0.14f * rnd.nextFloat()))
+            p.color = if (rnd.nextInt(3) == 0) 0x48000000 else 0x6EFFFFFF
             c.drawLine(x, y, x + cos(a) * len, y + sin(a) * len, p)
+        }
+    }
+
+    /** [n] nicks worn pale along the edges of a print [w] x [h] (more on its long edges, as they are longer). */
+    private fun edges(c: Canvas, rnd: Random, n: Int, w: Float, h: Float, mm: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+        repeat(n) {
+            val len = mm * (0.6f + 2.6f * rnd.nextFloat())
+            val deep = max(1f, mm * (0.2f + 0.5f * rnd.nextFloat()))
+            p.color = if (rnd.nextInt(4) == 0) 0xB0FFFFFF.toInt() else 0x80FFFFFF.toInt()
+            // A point along the outline, its sides as long as they are.
+            var at = rnd.nextFloat() * 2 * (w + h)
+            when {
+                at < w -> c.drawRect(at, 0f, at + len, deep, p)
+                at < w + h -> { at -= w; c.drawRect(w - deep, at, w, at + len, p) }
+                at < 2 * w + h -> { at -= w + h; c.drawRect(at, h - deep, at + len, h, p) }
+                else -> { at -= 2 * w + h; c.drawRect(0f, at, deep, at + len, p) }
+            }
+        }
+    }
+
+    /** [n] specks where the print has chipped off, at the points [at] picks. */
+    private fun chips(c: Canvas, rnd: Random, n: Int, mm: Float, at: () -> FloatArray) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP) }
+        repeat(n) {
+            val xy = at()
+            p.color = if (rnd.nextBoolean()) 0x9AFFFFFF.toInt() else 0x70FFFFFF
+            c.drawCircle(xy[0], xy[1], max(0.7f, mm * (0.12f + 0.3f * rnd.nextFloat())), p)
+        }
+    }
+
+    /** A label's top corner (at [x]: its [right] one or left) torn off, [size] pixels: the white paper under the print. */
+    private fun torn(c: Canvas, rnd: Random, x: Float, right: Boolean, size: Float, mm: Float) {
+        val dir = if (right) -1f else 1f
+        val path = Path().apply {
+            moveTo(x, 0f)
+            lineTo(x + dir * size, 0f)
+            // A ragged tear back down to the side.
+            val steps = 5
+            for (i in 1 until steps) {
+                val t = i / steps.toFloat()
+                val j = (rnd.nextFloat() - 0.5f) * size * 0.22f
+                lineTo(x + dir * size * (1 - t) + j, size * t + j)
+            }
+            lineTo(x, size * (0.8f + 0.4f * rnd.nextFloat()))
+            close()
+        }
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP); color = PAPER }
+        c.drawPath(path, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = max(0.8f, mm * 0.12f)
+        p.color = 0x40000000
+        c.drawPath(path, p)
+    }
+
+    // ---------- cases ----------
+
+    /**
+     * Wear on a case's front ([bmp] its cover print, [mm] pixels per millimetre): its sleeve's plastic rubbed by
+     * shelves and bags (pale hairlines, more at its edges, nicks along them) and its shop [Spec.sticker].
+     */
+    fun cover(bmp: Bitmap, s: Spec, mm: Float) {
+        if (s.scuff <= 0f && s.sticker == null) return
+        val c = Canvas(bmp)
+        val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
+        val rnd = Random(s.seed xor 0xC0FE)
+        if (s.scuff > 0f) {
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+            }
+            repeat(COVER_SCUFFS_MIN + (s.scuff * COVER_SCUFFS).toInt()) {
+                // Nearer the edges, where it is held and slid out; most of them across, as it slides off a shelf.
+                val ex = rnd.nextFloat().let { if (rnd.nextBoolean()) it * it else 1 - it * it }
+                val x = w * ex
+                val y = h * rnd.nextFloat()
+                val a = if (rnd.nextInt(4) == 0) rnd.nextFloat() * PI.toFloat() else (rnd.nextFloat() - 0.5f) * 0.5f
+                val len = w * (0.03f + 0.14f * rnd.nextFloat())
+                p.strokeWidth = max(0.8f, mm * (0.05f + 0.1f * rnd.nextFloat()))
+                p.color = if (rnd.nextInt(3) == 0) 0x64FFFFFF else 0x44FFFFFF
+                c.drawLine(x, y, x + cos(a) * len, y + sin(a) * len, p)
+            }
+            edges(c, rnd, (s.scuff * 26).toInt(), w, h, mm)
+            if (s.scuff > 0.7f) {
+                // A haze rubbed into the sleeve where a thumb holds it.
+                val right = rnd.nextBoolean()
+                p.style = Paint.Style.FILL
+                p.shader = android.graphics.RadialGradient(if (right) w * 0.92f else w * 0.08f, h * (0.35f + 0.3f * rnd.nextFloat()), mm * 22f,
+                    0x34FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+                c.drawRect(0f, 0f, w, h, p)
+                p.shader = null
+            }
+        }
+        s.sticker?.let { sticker(c, s, it, rnd, w, h, mm) }
+    }
+
+    /** Wear on a case's spine ([bmp] its print, [mm] pixels per millimetre): nicks along its edges, faded by the sun. */
+    fun spine(bmp: Bitmap, s: Spec, mm: Float) {
+        if (s.scuff <= 0f) return
+        val c = Canvas(bmp)
+        val w = bmp.width.toFloat()
+        val h = bmp.height.toFloat()
+        val rnd = Random(s.seed xor 0x5713)
+        edges(c, rnd, (s.scuff * 18).toInt(), w, h, mm)
+        if (s.scuff > FADED_AT) {
+            c.drawRect(0f, 0f, w, h, Paint().apply {
+                xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+                shader = LinearGradient(0f, 0f, 0f, h, 0x3CF4ECD8, 0x1CF4ECD8, Shader.TileMode.CLAMP)
+            })
+        }
+    }
+
+    /** Where a sticker [sw] x [sh] goes on a front [w] x [h], [m] in from its edges, in the spec's corner. */
+    private fun stickerAt(s: Spec, w: Float, h: Float, sw: Float, sh: Float, m: Float): RectF {
+        val x = if (s.corner == 2) m else w - m - sw
+        // Under the format's band at the top; above the foot.
+        val y = if (s.corner == 1 || s.corner == 2) h - m - sh else min(h * 0.17f, h - m - sh)
+        return RectF(x, y, x + sw, y + sh)
+    }
+
+    private fun sticker(c: Canvas, s: Spec, kind: Sticker, rnd: Random, w: Float, h: Float, mm: Float) {
+        val m = mm * 5f
+        c.save()
+        when (kind) {
+            Sticker.PRICE -> {
+                val r = stickerAt(s, w, h, mm * PRICE_W, mm * PRICE_H, m)
+                c.rotate(-5f + rnd.nextFloat() * 10f, r.centerX(), r.centerY())
+                shadow(c, r, mm * 0.8f, mm)
+                val paper = PRICE_PAPERS[s.noteVariant % PRICE_PAPERS.size]
+                c.drawRoundRect(r, mm * 1.2f, mm * 1.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = paper })
+                // A gloss across it, and the line it was torn off the roll along.
+                c.drawRoundRect(r, mm * 1.2f, mm * 1.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = LinearGradient(r.left, r.top, r.left, r.bottom, 0x30FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+                })
+                val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1C1C22.toInt(); typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD) }
+                ink.textSize = r.height() * 0.28f
+                fit(c, "USED", r.left + r.width() * 0.08f, r.top + r.height() * 0.34f, r.width() * 0.4f, ink)
+                ink.textSize = r.height() * 0.5f
+                val price = "\$${s.dollars}.99"
+                fit(c, price, r.left + r.width() * 0.08f, r.top + r.height() * 0.84f, r.width() * 0.84f, ink)
+                // A corner lifting off: its paler underside.
+                val k = r.height() * 0.32f
+                c.drawPath(Path().apply { moveTo(r.right, r.bottom - k); lineTo(r.right, r.bottom); lineTo(r.right - k, r.bottom); close() },
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x66FFFFFF })
+            }
+            Sticker.USED -> {
+                val d = mm * USED_D
+                val r = stickerAt(s, w, h, d, d, m)
+                c.rotate(-15f + rnd.nextFloat() * 30f, r.centerX(), r.centerY())
+                shadow(c, r, d / 2, mm)
+                c.drawOval(r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD8312B.toInt() })
+                c.drawCircle(r.centerX(), r.centerY(), d * 0.42f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE; strokeWidth = max(0.8f, mm * 0.35f); color = 0xCCFFFFFF.toInt()
+                })
+                val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = 0xFFFFFFFF.toInt(); typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD); textSize = d * 0.34f
+                }
+                val tw = min(ink.measureText("USED"), d * 0.7f)
+                fit(c, "USED", r.centerX() - tw / 2, r.centerY() + d * 0.12f, d * 0.7f, ink)
+            }
+            Sticker.RESIDUE -> {
+                val r = stickerAt(s, w, h, mm * PRICE_W, mm * PRICE_H, m)
+                c.rotate(-5f + rnd.nextFloat() * 10f, r.centerX(), r.centerY())
+                // Where it was: the glue's film, gone grey with dust, its outline darker; then the paper left in
+                // shreds along its edges.
+                c.drawRoundRect(r, mm * 1.2f, mm * 1.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x5CC8C0B0 })
+                c.drawRoundRect(r, mm * 1.2f, mm * 1.2f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE; strokeWidth = max(1f, mm * 0.6f); color = 0x50201A10
+                    maskFilter = BlurMaskFilter(max(1f, mm * 0.4f), BlurMaskFilter.Blur.NORMAL)
+                })
+                val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xF0ECE6D8.toInt() }
+                repeat(3 + rnd.nextInt(3)) {
+                    // On an edge of it, as a peeled sticker tears.
+                    val onSide = rnd.nextBoolean()
+                    val cx = if (onSide) (if (rnd.nextBoolean()) r.left else r.right) else r.left + r.width() * rnd.nextFloat()
+                    val cy = if (onSide) r.top + r.height() * rnd.nextFloat() else (if (rnd.nextBoolean()) r.top else r.bottom)
+                    val rad = r.height() * (0.15f + 0.25f * rnd.nextFloat())
+                    val path = Path()
+                    val n = 9
+                    for (i in 0 until n) {
+                        val a = i * 2 * PI.toFloat() / n
+                        val q = rad * (0.5f + 0.6f * rnd.nextFloat())
+                        val px = (cx + cos(a) * q).coerceIn(r.left, r.right)
+                        val py = (cy + sin(a) * q).coerceIn(r.top, r.bottom)
+                        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    }
+                    path.close()
+                    c.drawPath(path, p)
+                }
+            }
+        }
+        c.restore()
+    }
+
+    /** A sticker's soft shadow under [r] (rounded [rad]). */
+    private fun shadow(c: Canvas, r: RectF, rad: Float, mm: Float) {
+        c.drawRoundRect(r.left + mm * 0.3f, r.top + mm * 0.4f, r.right + mm * 0.3f, r.bottom + mm * 0.4f, rad, rad, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x50000000
+            maskFilter = BlurMaskFilter(max(1f, mm * 0.5f), BlurMaskFilter.Blur.NORMAL)
+        })
+    }
+
+    // ---------- a disc's data side ----------
+
+    /**
+     * Scratches on a disc's data side ([bmp] its print, the disc [r] round its centre, [hole] its hub's clear ring),
+     * [level] of [DATA_WEARS] ([dataWear]), [mm] pixels per millimetre: fine bright lines along its spin, a few dull
+     * ones across, and a smudge's haze. The same for the same level.
+     */
+    fun data(bmp: Bitmap, level: Int, r: Float, hole: Float, mm: Float) {
+        if (level <= 0) return
+        val c = Canvas(bmp)
+        val cx = bmp.width / 2f
+        val cy = bmp.height / 2f
+        val rnd = Random(0xDA7A + level * 7919)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP)
+        }
+        repeat(level * DATA_ARCS) {
+            val rr = hole + (r - hole) * (0.05f + 0.93f * rnd.nextFloat())
+            p.strokeWidth = max(0.8f, mm * (0.08f + 0.16f * rnd.nextFloat()))
+            p.color = if (rnd.nextInt(4) == 0) 0x40000000 else 0x90FFFFFF.toInt()
+            c.drawArc(cx - rr, cy - rr, cx + rr, cy + rr, rnd.nextFloat() * 360f, 15f + rnd.nextFloat() * 90f, false, p)
+        }
+        if (level >= 2) {
+            // A smudge: a pale ring of haze part way out.
+            val rr = hole + (r - hole) * (0.3f + 0.4f * rnd.nextFloat())
+            p.strokeWidth = (r - hole) * 0.25f
+            p.color = 0x22FFFFFF
+            p.maskFilter = BlurMaskFilter(max(1f, mm * 2f), BlurMaskFilter.Blur.NORMAL)
+            c.drawCircle(cx, cy, rr, p)
+            p.maskFilter = null
         }
     }
 
@@ -275,6 +565,8 @@ object Wear {
         typeface = Typeface.create("casual", Typeface.NORMAL)
     }
 
+    private fun priceOf(variant: Int) = 9 + variant % 21
+
     private fun receipt(c: Canvas, r: RectF, v: Int) {
         val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF55555C.toInt()
@@ -286,7 +578,7 @@ object Wear {
             "#0${42 + v % 50}  REG 2",
             "",
             "USED GAME",
-            "       \$${9 + v % 21}.99",
+            "       \$${priceOf(v)}.99",
             "TRADE CREDIT",
             "       -\$${2 + v % 6}.00",
             "",
@@ -307,6 +599,39 @@ object Wear {
     /** How often a box has a note in it, and a label a name in marker. */
     const val NOTE_CHANCE = 0.4f
     const val MARKER_CHANCE = 0.15f
+
+    /** How often a game is (nearly) as new: no scuffs at all. */
+    const val CLEAN_CHANCE = 0.12f
+
+    /** How often a case's front has each sticker. */
+    const val PRICE_CHANCE = 0.24f
+    const val USED_CHANCE = 0.1f
+    const val RESIDUE_CHANCE = 0.14f
+
+    /** How often a disc's data side is clean, and its scratched steps. */
+    const val DATA_CLEAN_CHANCE = 0.3f
+    const val DATA_WEARS = 3
+    private const val DATA_ARCS = 14
+
+    /** A label's scratches and scuffs: at least the min, and up to that many more as it is worn. */
+    private const val LABEL_ARCS_MIN = 6
+    private const val LABEL_ARCS = 30
+    private const val LABEL_SCUFFS_MIN = 4
+    private const val LABEL_SCUFFS = 20
+    private const val COVER_SCUFFS_MIN = 4
+    private const val COVER_SCUFFS = 18
+
+    /** How worn a label is torn at its corner, and a spine faded. */
+    const val TORN_AT = 0.8f
+    const val FADED_AT = 0.7f
+
+    /** A price sticker's size and a USED dot's (mm). */
+    const val PRICE_W = 28f
+    const val PRICE_H = 14f
+    const val USED_D = 19f
+
+    private const val PAPER = 0xFFE9E4D6.toInt()
+    private val PRICE_PAPERS = listOf(0xFFF6F3EA.toInt(), 0xFFFFA040.toInt(), 0xFFFFE15A.toInt(), 0xFFB5F06A.toInt(), 0xFFFF8FB8.toInt())
 
     private val NAMES = listOf("Alex", "Jamie", "Sam", "Robin", "Casey", "Max", "Jordan", "Riley", "Taylor", "Kim")
     private val INITIALS = listOf("AAA", "JMS", "KIM", "RJ", "MAX", "SAM", "ACE", "LOL", "ZZZ", "BOB")
