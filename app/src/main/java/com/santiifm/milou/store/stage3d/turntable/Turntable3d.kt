@@ -5,8 +5,8 @@ import android.graphics.Bitmap
 import android.util.Log
 import android.view.TextureView
 import com.google.android.filament.EntityManager
-import com.santiifm.milou.store.meta.CoverColorCache
 import com.santiifm.milou.store.meta.CoverColors
+import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.Mat4
 import com.santiifm.milou.store.stage3d.ObjLook
@@ -21,7 +21,6 @@ import com.santiifm.milou.store.stage3d.Tones
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer.Companion.RES
 import com.santiifm.milou.store.ui.theme.CoverSource
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +31,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * The bottom screen's turntable in 3D (dir-d.css `.d-tt`): a dark platter and the game's object from the kit standing
@@ -46,12 +44,14 @@ import java.io.File
  * rest of the screen and the kit's objects and prints stay as they are designed.
  *
  * The prints are the big tier: the front at once, every other side once the cursor rests on the game (the
- * turntable shows them all); a game that leaves takes its loads with it. Main thread only.
+ * turntable shows them all); a game that leaves takes its loads with it. Its colours are the process's cover colours
+ * ([CoverTones]), the top screen's too. Main thread only.
  */
 class Turntable3d private constructor(
     private val context: Context,
     private val core: Store3dCore,
     private val covers: CoverSource,
+    private val tones: CoverTones,
 ) : TurntableRenderer {
 
     override val view = TextureView(context)
@@ -114,7 +114,7 @@ class Turntable3d private constructor(
 
     private fun make(game: TurntableGame): Shown {
         val px = game.format.fit(FIT_W, FIT_H)
-        val o = KitObject3d.make(screen, game.id, game.title, game.format, px, tonesOf(game, colors.takeIf { colorsRead }?.get(colorKey(game))))
+        val o = KitObject3d.make(screen, game.id, game.title, game.format, px, tones.tones(game.id, game.title, game.consoleId, game.coverName))
         tm.setParent(tm.getInstance(o.root), tm.getInstance(scaled))
         o.placeAt(CX - o.w / 2, LINE + 1f, 0f)
         val s = Shown(game, o)
@@ -157,9 +157,9 @@ class Turntable3d private constructor(
         val shot = if (missing.any { it.kind == PrintKind.BACK }) s.shot.await() else null
         val drawn = withContext(Dispatchers.Default) {
             // The prints in the cover's own colours (the object's materials get them the next time it is made).
-            val c = if (art != null) colors.getOrPut(colorKey(game)) { CoverColors.of(art) } else null
-            val tones = if (c != null) tonesOf(game, c) else o.tones
-            ObjectPrints.draw(missing, art, game.title, game.format, tones, o.w, o.h, o.d, o.px, o.mz, game.facts, shot)
+            val c = if (art != null) tones.learn(game.consoleId, game.coverName) { CoverColors.of(art) } else null
+            val t = if (c != null) Tones.of(game.id, game.title, c.vivid, c.average) else o.tones
+            ObjectPrints.draw(missing, art, game.title, game.format, t, o.w, o.h, o.d, o.px, o.mz, game.facts, shot)
         }
         if (o.destroyed) drawn.values.forEach { it.recycle() }
         else show(drawn).forEach { Log.w(TAG, "${game.id}: no print for ${it.kind} (tier ${it.tier})") }
@@ -181,10 +181,10 @@ class Turntable3d private constructor(
     /** Makes the 3D turntable; [create] throws when Filament can't start (the host shows the box art then). */
     class Factory(private val covers: CoverSource) : TurntableRenderer.Factory {
         override fun create(context: Context): TurntableRenderer {
-            readColors(context)
+            val tones = CoverTones.of(context)
             val core = Store3dCore.acquire()
             return try {
-                Turntable3d(context, core, covers)
+                Turntable3d(context, core, covers, tones)
             } catch (e: Throwable) {
                 Store3dCore.release()
                 throw e
@@ -217,27 +217,6 @@ class Turntable3d private constructor(
 
         /** The box art and the screenshot as large as the big tier's prints use them. */
         const val ART_PX = 1024
-
-        /** Every store screen's cover colours: one cache for the file (it appends to it). */
-        private var colorCache: CoverColorCache? = null
-        private val colors: CoverColorCache get() = colorCache!!
-
-        /** Whether the file has been read (off the main thread): until then a new object takes the made-up tones. */
-        @Volatile private var colorsRead = false
-
-        private fun readColors(context: Context) {
-            if (colorCache != null) return
-            val cache = CoverColorCache(File(context.applicationContext.filesDir, CoverColorCache.FILE))
-            colorCache = cache
-            CoroutineScope(Dispatchers.IO).launch {
-                cache.load()
-                colorsRead = true
-            }
-        }
-
-        private fun colorKey(game: TurntableGame) = "${game.consoleId}/${game.coverName}".replace('\t', ' ').replace('\n', ' ')
-
-        private fun tonesOf(game: TurntableGame, c: CoverColors?): Tones = Tones.of(game.id, game.title, c?.vivid, c?.average)
 
         /** libretro's in-game screenshot of the box art at [coverUrl] (the same name; none when it has no such file). */
         fun shotUrl(coverUrl: String): String? =

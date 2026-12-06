@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.ObjectPrints
 import com.santiifm.milou.store.stage3d.PrintKey
@@ -28,22 +29,22 @@ fun interface ShotSource {
 
 /**
  * The 3D stage's prints (main thread): box art through the app's cover repository and image loader, the cover's
- * colours (kept for the session, so later objects of a game are built in them), and the kit's prints drawn off the
- * main thread and put on the objects ([ObjectPrints.load]).
+ * colours (the process's [CoverTones], which the bottom screen's turntable shares and the next session reads, so
+ * later objects of a game are built in them), and the kit's prints drawn off the main thread and put on the objects
+ * ([ObjectPrints.load]).
  */
 class PrintLoader(
     private val context: Context,
     private val core: Store3dCore,
     private val covers: CoverSource,
+    private val tones: CoverTones,
     private val scope: CoroutineScope,
 ) {
     // A few arts in flight or just loaded: the drawn prints are pooled, the art itself is the image loader's to cache.
     private val arts = object : LinkedHashMap<String, Deferred<Bitmap?>>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Deferred<Bitmap?>>) = size > ARTS
     }
-    private val colors = HashMap<String, CoverColors>()
-
-    fun tonesOf(item: StoreItem): Tones = colors[item.id].let { Tones.of(item.id, item.parts.title, it?.vivid, it?.average) }
+    fun tonesOf(item: StoreItem): Tones = tones.tones(item.id, item.parts.full, item.consoleId, item.coverName)
 
     /** The box art of [item], at most [maxPx] long (null: none to be had). */
     fun art(item: StoreItem, maxPx: Int = 512): Deferred<Bitmap?> = arts.getOrPut("${item.id}@$maxPx") {
@@ -51,7 +52,9 @@ class PrintLoader(
             try {
                 val url = covers.url(item.consoleId, item.coverName) ?: return@async null
                 PrintShop.loadArt(context, url, maxPx)?.also { bmp ->
-                    if (item.id !in colors) withContext(Dispatchers.Default) { CoverColors.of(bmp) }?.let { colors[item.id] = it }
+                    if (tones.colorsOf(item.consoleId, item.coverName) == null) {
+                        withContext(Dispatchers.Default) { tones.learn(item.consoleId, item.coverName) { CoverColors.of(bmp) } }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

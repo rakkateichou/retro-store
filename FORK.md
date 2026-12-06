@@ -224,7 +224,9 @@ progress line with an accent edge, the spine's veil, the progress ring on the me
 the focus ring, the contact shadow and the lifted medium's shadow on the tray floor, and a small prefiltered cubemap
 of a soft box for the gloss. The back prints only the facts the data has. `store/meta/CoverColors.kt` reads a
 cover's vivid and average colours (as the mockup's scripts/images.py) and keeps them in `cover-colors.tsv` in the
-app's files dir, so there is no database change.
+app's files dir, so there is no database change. The store's objects on both screens take them from one cache for
+the process (`store/stage3d/CoverTones.kt`), by console and cover name, so a game has the same colours on the
+shelves, its page and the turntable, and in the next session.
 
 The cartridges (`store/stage3d/kit/Cartridge*.kt`): SNES, NES, N64, Mega Drive, GBA (the mockup's), and the Game
 Boy, Game Boy Color and Master System (sizes from Wikipedia and ConsoleMods, faces and crops a first drawing,

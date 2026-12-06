@@ -28,6 +28,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.stage.StageScene
+import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.ScreenRenderer
 import com.santiifm.milou.store.stage3d.Store3dCore
 import com.santiifm.milou.store.state.TapTarget
@@ -130,7 +131,7 @@ class FilamentStage(
             // The core's clock: one Choreographer callback draws both screens' frames (the turntable's is on it too).
             val s = ScreenRenderer(core, core.clock, sv)
             screen = s
-            val loader = PrintLoader(context, core, covers, scope)
+            val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope)
             val density = context.resources.displayMetrics.density
             val r = Room3d(s, loader, scope, density.coerceAtMost(3f))
             room = r
