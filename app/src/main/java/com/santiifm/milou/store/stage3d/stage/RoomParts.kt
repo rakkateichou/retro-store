@@ -13,6 +13,10 @@ import com.santiifm.milou.store.stage3d.StageSet
 import com.santiifm.milou.store.stage3d.Store3dCore
 import com.santiifm.milou.store.stage3d.TexturePool
 import com.santiifm.milou.store.stage3d.V3
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * What the room's parts share (main thread): one unit quad mesh for every flat print, the furniture's meshes and
@@ -130,6 +134,11 @@ class Quad(
 
     /** Shows nothing until it has a print or a colour (not the white it starts with). */
     private var ready = false
+    private var dead = false
+
+    /** The print [printAsync] draws now, and what to do once it is shown. */
+    private var drawing: String? = null
+    private var onShown: ((Quad) -> Unit)? = null
 
     init {
         val (e, mat) = kit.quad(parent, floatArrayOf(0f, 0f, 0f, 0f), priority, depthCulling)
@@ -164,11 +173,45 @@ class Quad(
         kit.prints.trim()
     }
 
+    /**
+     * Shows the print [key] as [print] does, but a print the pool doesn't have is drawn on [Dispatchers.Default] (text
+     * layout, its shadow and [Unfilm] are milliseconds a print, too many for the turn of a key press): the print shown
+     * until then stays. [shown] runs on the main thread once [key] is shown (at once when the pool has it), with the
+     * quad's new size; a newer key, a plain colour or the quad's end drop a drawing under way.
+     */
+    fun printAsync(key: String, scale: Float, scope: CoroutineScope, draw: () -> Bitmap, shown: (Quad) -> Unit) {
+        if (key == this.key || key in kit.prints) {
+            drawing = null
+            onShown = null
+            print(key, scale) { error("pooled") }
+            shown(this)
+            return
+        }
+        onShown = shown
+        if (key == drawing) return
+        drawing = key
+        scope.launch {
+            val bmp = withContext(Dispatchers.Default) { draw() }
+            if (dead || drawing != key) {
+                bmp.recycle()
+                return@launch
+            }
+            val then = onShown
+            drawing = null
+            onShown = null
+            if (key in kit.prints) bmp.recycle() // another quad drew it meanwhile
+            print(key, scale) { bmp }
+            then?.invoke(this@Quad)
+        }
+    }
+
     /** Whether the pool has the print [key] now (an async drawer then needn't draw it). */
     fun has(key: String) = key == this.key || key in kit.prints
 
     /** A plain colour (linear RGBA factor): no print. */
     fun plain(rgba: FloatArray) {
+        drawing = null
+        onShown = null
         key?.let { kit.prints.release(it) }
         key = null
         tint = rgba
@@ -206,6 +249,9 @@ class Quad(
     }
 
     fun destroy() {
+        dead = true
+        drawing = null
+        onShown = null
         key?.let { kit.prints.release(it) }
         key = null
         kit.destroyNode(entity, scene)

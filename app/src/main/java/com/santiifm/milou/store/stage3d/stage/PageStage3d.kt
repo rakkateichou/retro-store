@@ -3,9 +3,7 @@ package com.santiifm.milou.store.stage3d.stage
 import android.os.Handler
 import android.os.Looper
 import com.google.android.filament.Camera
-import com.google.android.filament.ColorGrading
 import com.google.android.filament.EntityManager
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
@@ -60,7 +58,6 @@ class PageStage3d(
     private val view = engine.createView()
     private val cameraEntity = EntityManager.get().create()
     private val camera: Camera = engine.createCamera(cameraEntity)
-    private val grading = ColorGrading.Builder().toneMapper(ToneMapper.Filmic()).build(engine)
     private val set = StageSet(screen, scene).light()
     private val handler = Handler(Looper.getMainLooper())
 
@@ -83,6 +80,8 @@ class PageStage3d(
         var finishAt = Long.MAX_VALUE
         var coverAt = Long.MAX_VALUE
         var finishing = false
+        /** The look the page set last. */
+        var look: ObjLook? = null
         val placeM = PageLayout.placeMatrix(place)
         val placeInv = placeM.inverted() ?: Mat4()
     }
@@ -92,22 +91,30 @@ class PageStage3d(
         view.camera = camera
         view.multiSampleAntiAliasingOptions = View.MultiSampleAntiAliasingOptions().apply { enabled = true; sampleCount = 4 }
         view.antiAliasing = View.AntiAliasing.NONE
-        view.colorGrading = grading
+        view.colorGrading = core.filmic
         view.setShadowingEnabled(true)
         screen.add(this)
         room.stepBack = { now -> back.value(now) }
     }
 
-    /** The scene's page: [page] open over the room, or none. Called with every scene, never inside a frame. */
+    /**
+     * The scene's page: [page] open over the room, or none. Called with every scene, never inside a frame; a scene
+     * that changes nothing of the page draws nothing.
+     */
     fun update(page: SceneObject?, now: Long) {
         if (destroyed) return
         val o = open
         when {
-            page == null -> if (o != null && !o.closing) close(o, now)
+            page == null -> if (o != null && !o.closing) close(o, now) else return
             o == null -> start(page, now)
             o.id != page.id -> { finish(o); start(page, now) }
             o.closing -> reopen(o, page, now)
-            else -> o.obj.set(openLook(page), now, instant = !mode.motion)
+            else -> {
+                val look = openLook(page)
+                if (look == o.look) return
+                o.look = look
+                o.obj.set(look, now, instant = !mode.motion)
+            }
         }
         screen.invalidate()
         screen.requestFrame()
@@ -145,6 +152,7 @@ class PageStage3d(
             }
         }
         src?.hide(true)
+        o.look = openLook(page)
         obj.set(openLook(page), now, instant = !mode.motion)
         kit.setTransform(fly, o.placeM * o.flight.value(now) * o.placeInv)
         if (!overlaid) { screen.addOverlay(view); overlaid = true }
@@ -158,6 +166,7 @@ class PageStage3d(
         o.closing = false
         o.finishAt = Long.MAX_VALUE
         o.finishing = false
+        o.look = openLook(page)
         o.obj.set(openLook(page), now, instant = !mode.motion)
         o.flight.set(Mat4(), now, PageMotion.openMs(mode))
         bgFade.set(1f, now, PageMotion.backdropInMs(mode))
@@ -172,6 +181,7 @@ class PageStage3d(
         val src = room.find(o.id)?.takeIf { it.obj != null }
         if (src !== o.source) { o.source?.hide(false); o.source = src; src?.hide(true) }
         val land = src?.look?.copy(dim = false) ?: ObjLook(state = ObjState.FOCUS)
+        o.look = land
         o.obj.set(land, now, instant = !mode.motion)
         if (PageMotion.stepBack(mode)) back.set(0f, now, StageTimes.SWING_MS, easing = Ease.SWING) else back.set(0f, now, 0)
         bgFade.set(0f, now, PageMotion.backdropOutMs(mode), if (mode.fades) StageTimes.PAGE_BG_CLOSE_DELAY_MS else 0)
@@ -278,7 +288,6 @@ class PageStage3d(
         set.destroy()
         engine.destroyView(view)
         engine.destroyScene(scene)
-        engine.destroyColorGrading(grading)
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)
     }

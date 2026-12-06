@@ -25,6 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.stage.StageScene
@@ -45,7 +48,8 @@ import kotlinx.coroutines.cancel
  * [Store3dCore], [ScreenRenderer] and objects. Falls back to [FlatStage] when Filament can't start (the JVM tests, a
  * device without the GL it needs). Idle, it draws no frames: the core's one frame clock ([Store3dCore.clock], the
  * bottom screen's turntable's too) draws only while something moves, and nothing while the settings page or a
- * game's media viewer covers it ([StageScene.covered]: the viewer's WebView has the GPU to itself).
+ * game's media viewer covers it ([StageScene.covered]: the viewer's WebView has the GPU to itself) or the activity is
+ * stopped ([StageHold]). A scene equal to the last one ([SceneGate]) changes and draws nothing.
  *
  * [screenshots]: every change shows at its final state at once ([MotionMode.STILL]).
  */
@@ -97,6 +101,12 @@ class FilamentStage(
             Box(Modifier.fillMaxSize().drawBehind { vignette() })
         }
         SideEffect { host.show(scene, mode) }
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        DisposableEffect(host, lifecycle) {
+            val started = LifecycleEventObserver { _, _ -> host.started(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) }
+            lifecycle.addObserver(started)
+            onDispose { lifecycle.removeObserver(started) }
+        }
         DisposableEffect(host) {
             onDispose {
                 running = false
@@ -126,6 +136,8 @@ class FilamentStage(
         private var room: Room3d? = null
         private var page: PageStage3d? = null
         private var last: Pair<StageScene, MotionMode>? = null
+        private val gate = SceneGate()
+        private val hold = StageHold()
         private var released = false
 
         fun attach(sv: SurfaceView, onTap: (TapTarget) -> Unit): Boolean = try {
@@ -146,6 +158,8 @@ class FilamentStage(
                 }
             })
             sv.setOnTouchListener { v, e -> taps.onTouchEvent(e).also { if (e.action == MotionEvent.ACTION_UP) v.performClick() } }
+            hold.attach(s::hold)
+            gate.reset()
             last?.let { (sc, m) -> show(sc, m) }
             true
         } catch (t: Throwable) {
@@ -157,12 +171,18 @@ class FilamentStage(
         fun show(scene: StageScene, mode: MotionMode) {
             last = scene to mode
             val r = room ?: return
+            if (!gate.admits(scene, mode)) return
             val now = System.nanoTime()
             r.mode = mode
             page?.mode = mode
             r.show(scene, now)
             page?.update(scene.page, now)
-            screen?.hold(scene.covered)
+            hold.covered = scene.covered
+        }
+
+        /** The activity is started ([on]) or stopped: stopped, the screen is held ([StageHold]). */
+        fun started(on: Boolean) {
+            hold.started = on
         }
 
         fun destroy() {

@@ -4,11 +4,9 @@ import android.view.Surface
 import android.view.SurfaceView
 import android.view.TextureView
 import com.google.android.filament.Camera
-import com.google.android.filament.ColorGrading
 import com.google.android.filament.EntityManager
 import com.google.android.filament.Renderer
 import com.google.android.filament.SwapChain
-import com.google.android.filament.ToneMapper
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
@@ -45,7 +43,6 @@ class ScreenRenderer(
     private val cameraEntity = EntityManager.get().create()
     val camera: Camera = engine.createCamera(cameraEntity)
     private val renderer: Renderer = engine.createRenderer()
-    private val colorGrading = ColorGrading.Builder().toneMapper(ToneMapper.Filmic()).build(engine)
     private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
     private val displayHelper = DisplayHelper(target.context)
     // Not engine.createSwapChain(surface): Filament 1.75.1 would keep the surface's window, and a fence fd with it.
@@ -75,7 +72,7 @@ class ScreenRenderer(
         // 4x MSAA rather than TAA: TAA needs several frames to settle, which on-demand frames never give it.
         view.multiSampleAntiAliasingOptions = View.MultiSampleAntiAliasingOptions().apply { enabled = true; sampleCount = 4 }
         view.antiAliasing = View.AntiAliasing.NONE
-        view.colorGrading = colorGrading
+        view.colorGrading = core.filmic
         view.setShadowingEnabled(true)
         if (translucent) {
             uiHelper.isOpaque = false
@@ -192,7 +189,6 @@ class ScreenRenderer(
         engine.destroyRenderer(renderer)
         engine.destroyView(view)
         engine.destroyScene(scene)
-        engine.destroyColorGrading(colorGrading)
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)
     }

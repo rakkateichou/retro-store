@@ -3,10 +3,12 @@ package com.santiifm.milou.store.stage3d
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.google.android.filament.ColorGrading
 import com.google.android.filament.Engine
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
+import com.google.android.filament.ToneMapper
 import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.UbershaderProvider
@@ -50,6 +52,19 @@ class Store3dCore private constructor(val engine: Engine) {
         }
 
     private var shadowTexture: Texture? = null
+    private var filmicGrading: ColorGrading? = null
+    private var roomCube: Texture? = null
+
+    /** The Filmic tone mapping of every view of the store (its LUT is baked once, for both screens). */
+    val filmic: ColorGrading
+        get() = filmicGrading ?: ColorGrading.Builder().toneMapper(ToneMapper.Filmic()).build(engine).also { filmicGrading = it }
+
+    /**
+     * What glossy faces reflect ([StageSet.light]): the room's soft box, prefiltered once for every scene of both
+     * screens (a turntable or a page made again doesn't compute it again).
+     */
+    val roomReflections: Texture
+        get() = roomCube ?: StageSet.roomReflections(engine).also { roomCube = it }
 
     /** The soft contact shadow every object lies on (one texture for all). */
     val contactShadow: Texture
@@ -122,6 +137,8 @@ class Store3dCore private constructor(val engine: Engine) {
         prints.clear()
         engine.destroyTexture(white)
         shadowTexture?.let { engine.destroyTexture(it) }
+        roomCube?.let { engine.destroyTexture(it) }
+        filmicGrading?.let { engine.destroyColorGrading(it) }
         ubershaders.destroyMaterials()
         ubershaders.destroy()
         engine.destroy()

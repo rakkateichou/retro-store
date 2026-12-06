@@ -58,6 +58,7 @@ class Room3d(
     private val set = StageSet(screen).light()
     private val planner = ShelfPlanner()
     private val worlds = LinkedHashMap<String, World3d>(8, 0.75f, true)
+    private val covering = RoomCover()
 
     var current: World3d? = null
         private set
@@ -107,15 +108,16 @@ class Room3d(
 
     // ---------- scenes ----------
 
-    /** Shows [s]: plans it, switches worlds when its world changed, applies what changed. */
+    /** Shows [s]: plans it, switches worlds when its world changed, applies what changed (nothing: nothing is drawn). */
     fun show(s: StageScene, now: Long = System.nanoTime()) {
         if (destroyed) return
         val cur = current
         if (cur != null && cur.key == s.worldKey) {
-            cur.apply(planner.plan(s, cur.glideNow(now)), now, instant = false)
+            if (!cur.apply(planner.plan(s, cur.glideNow(now)), now, instant = false)) return
         } else {
             val target = worlds.getOrPut(s.worldKey) { World3d(s.worldKey) }
             target.apply(planner.plan(s, target.glideNow(now)), now, instant = true)
+            covering.switchTo(target.key)
             val veilNow = switch?.veil(now) ?: 0f
             leaving?.takeIf { it !== target }?.show(false)
             leaving = null
@@ -123,7 +125,7 @@ class Room3d(
             veil.opacity(0f)
             if (cur == null || !mode.fades) {
                 cur?.show(false)
-                target.show(true)
+                target.show(covering.shows(target.key))
                 target.place(Mat4())
             } else {
                 val (swingIn, swingOut) = Swing.of(cur.key, s.worldKey, s.tabDir)
@@ -140,6 +142,16 @@ class Room3d(
         screen.invalidate()
         screen.requestFrame()
     }
+
+    /**
+     * The room's text prints (shelf titles, labels, captions, headings) drawn off the main thread ([Quad.printAsync]):
+     * [placed] places the quad once its print is shown, and the screen draws it.
+     */
+    private fun Quad.later(key: String, draw: () -> android.graphics.Bitmap, placed: (Quad) -> Unit) =
+        printAsync(key, scale, scope, draw) { q ->
+            placed(q)
+            screen.invalidate()
+        }
 
     private fun trim() {
         val keep = setOfNotNull(current, leaving)
@@ -159,7 +171,7 @@ class Room3d(
         val sw = switch
         if (sw != null) {
             val shows = sw.incomingShows(now)
-            cur.show(shows && !cur.covered)
+            cur.show(shows && covering.shows(cur.key))
             leaving?.show(!shows)
             veil.opacity(sw.veil(now))
             leaving?.place(sw.swingOut?.matrix(sw.outK(now)) ?: Mat4())
@@ -212,12 +224,11 @@ class Room3d(
         return all.firstOrNull { it.look.state == ObjState.FOCUS } ?: all.firstOrNull()
     }
 
-    /** A game page covers the room: it stops drawing (dir-d.js `covT`), until [on] is false again. */
+    /** A game page covers the room: it stops drawing (dir-d.js `covT`), until [on] is false again ([RoomCover]). */
     fun cover(on: Boolean) {
+        if (!covering.cover(on)) return
         val w = current ?: return
-        if (w.covered == on) return
-        w.covered = on
-        if (switch == null) w.show(!on)
+        if (switch == null) w.show(covering.shows(w.key))
         screen.invalidate()
     }
 
@@ -249,7 +260,7 @@ class Room3d(
         private var empty: Quad? = null
         var shown = true
             private set
-        var covered = false
+        private var planned: StagePlan? = null
         private val m = Mat4()
 
         fun glideNow(now: Long): GlideNow = object : GlideNow {
@@ -265,7 +276,10 @@ class Room3d(
 
         fun place(at: Mat4) = kit.setTransform(root, at)
 
-        fun apply(p: StagePlan, now: Long, instant: Boolean) {
+        /** Builds and moves what [p] plans; false when it is the plan applied last (nothing changes, nothing to draw). */
+        fun apply(p: StagePlan, now: Long, instant: Boolean): Boolean {
+            if (p == planned && !instant) return false
+            planned = p
             val mode = if (instant) MotionMode.STILL else mode
             StageGlides.retarget(camGlide, p.camY, now, StageGlides.cameraMs(p.fast), StageGlides.CAMERA_LAG, mode)
             val wanted = p.rows.associateBy { it.key }
@@ -278,17 +292,18 @@ class Room3d(
                 val ts = tiles ?: p.tiles.map { Tile3d(this, cam, it) }.also { tiles = it }
                 ts.forEachIndexed { i, t -> p.tiles.getOrNull(i)?.let { t.update(it, now, mode) } }
             }
-            heading = text(heading, p.heading, cam, "head") { UiPrints.heading(it, scale) }?.also { it.place(PX - UiPrints.PAD, 54f - UiPrints.PAD) }
-            empty = text(empty, p.empty, root, "empty") { UiPrints.empty(it, scale) }?.also {
+            heading = text(heading, p.heading, cam, "head", { UiPrints.heading(it, scale) }) { it.place(PX - UiPrints.PAD, 54f - UiPrints.PAD) }
+            empty = text(empty, p.empty, root, "empty", { UiPrints.empty(it, scale) }) {
                 it.place(W / 2 - it.w / 2, 468f / 2 - it.h / 2, 0f)
             }
             if (!shown) show(false, force = true)
+            return true
         }
 
-        private fun text(q: Quad?, text: String?, parent: Int, kind: String, draw: (String) -> android.graphics.Bitmap): Quad? {
+        private fun text(q: Quad?, text: String?, parent: Int, kind: String, draw: (String) -> android.graphics.Bitmap, placed: (Quad) -> Unit): Quad? {
             if (text == null) { q?.destroy(); return null }
             val quad = q ?: Quad(kit, parent, scene)
-            quad.print("$kind|$text", scale) { draw(text) }
+            quad.later("$kind|$text", { draw(text) }, placed)
             return quad
         }
 
@@ -428,8 +443,9 @@ class Room3d(
             StageGlides.retarget(lineGlide, r.line - line0, now, ROW_MS, 0f, mode)
             StageGlides.retarget(glide, r.off, now, StageGlides.trackMs(r.fast), StageGlides.trackLag(r.focusW), mode)
             title = if (r.title == null) { title?.destroy(); null } else (title ?: Quad(kit, node, scene)).also {
-                it.print("rt|${r.title}|${r.count}|${r.active}", scale) { UiPrints.rowTitle(r.title, r.count, r.active, scale) }
-                it.place(PX - UiPrints.PAD, line0 + r.titleY - UiPrints.PAD)
+                it.later("rt|${r.title}|${r.count}|${r.active}", { UiPrints.rowTitle(r.title, r.count, r.active, scale) }) { q ->
+                    q.place(PX - UiPrints.PAD, line0 + r.titleY - UiPrints.PAD)
+                }
             }
             val wanted = r.objects.associateBy { it.buildKey }
             val gone = objs.keys.filter { it !in wanted }
@@ -443,16 +459,19 @@ class Room3d(
                 if (l != null) {
                     val focused = o.look.state == ObjState.FOCUS
                     val q = labels.getOrPut(o.buildKey) { Quad(kit, track, scene) }
-                    q.print("lab|${l.title}|${l.sub.joinToString("|")}|${l.width}|${l.titleLines}|$focused", scale) { UiPrints.label(l, focused, scale) }
-                    q.place(o.labelX - UiPrints.PAD, line0 + LIP + 7f - UiPrints.PAD)
+                    val labelX = o.labelX
+                    q.later("lab|${l.title}|${l.sub.joinToString("|")}|${l.width}|${l.titleLines}|$focused", { UiPrints.label(l, focused, scale) }) {
+                        it.place(labelX - UiPrints.PAD, line0 + LIP + 7f - UiPrints.PAD)
+                    }
                     q.show(world.shown && !r.labelsCut)
                 }
             }
             val cap = r.caption
             caption = if (cap == null) { caption?.destroy(); null } else (caption ?: Quad(kit, track, scene)).also {
-                it.print("cap|${cap.title}|${cap.sub}", scale) { UiPrints.caption(cap, scale) }
-                val x = if (cap.right) cap.x - it.w + UiPrints.PAD else cap.x - UiPrints.PAD
-                it.place(x, line0 + LIP + 7f - UiPrints.PAD)
+                it.later("cap|${cap.title}|${cap.sub}", { UiPrints.caption(cap, scale) }) { q ->
+                    val x = if (cap.right) cap.x - q.w + UiPrints.PAD else cap.x - UiPrints.PAD
+                    q.place(x, line0 + LIP + 7f - UiPrints.PAD)
+                }
             }
         }
 

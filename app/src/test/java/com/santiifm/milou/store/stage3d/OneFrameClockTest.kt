@@ -43,8 +43,11 @@ class OneFrameClockTest {
     }
 
     @Test
-    fun `the top screen's stage holds its frames while its scene is covered`() {
+    fun `the top screen's stage holds its frames while its scene is covered, and while the store is stopped`() {
         val stage = root.resolve("stage3d/stage/FilamentStage.kt").readText()
-        assertTrue(Regex("""\bscreen\?\.hold\(scene\.covered\)""").containsMatchIn(stage))
+        // The screen's hold follows StageHold (StageRulesTest), which hears the scene's cover and the lifecycle.
+        assertTrue(Regex("""\bhold\.attach\(s::hold\)""").containsMatchIn(stage))
+        assertTrue(Regex("""\bhold\.covered = scene\.covered\b""").containsMatchIn(stage))
+        assertTrue(Regex("""\bhost\.started\(lifecycle\.currentState\.isAtLeast\(Lifecycle\.State\.STARTED\)\)""").containsMatchIn(stage))
     }
 }
