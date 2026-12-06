@@ -40,12 +40,16 @@ class VitaDocIdsTest {
     }
 
     @Test
-    fun `a title's app, patch and add-ons may be removed, nothing else`() {
-        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), VitaDocIds.removable("PCSA00011"))
+    fun `a title's app, patch, add-ons and licences may be removed, nothing else`() {
+        assertEquals(
+            listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011", "ux0/license/PCSA00011"),
+            VitaDocIds.removable("PCSA00011"),
+        )
         VitaDocIds.removable("PCSA00011").forEach { assertTrue(it, VitaDocIds.isRemovable(it)) }
         for (path in listOf(
             "ux0/user/00/savedata/PCSA00011", "ux0/user", "ux0/app", "ux0/app/", "ux0/app/PCSA00011/sce_sys",
             "ux0/app/PCSA00011/../../user", "ux0/app/../user/00", "ux0", "", "retrostore-inbox", "ux0/app/pcsa00011",
+            "ux0/license", "ux0/license/PCSA00011/x.rif",
         )) assertFalse(path, VitaDocIds.isRemovable(path))
     }
 

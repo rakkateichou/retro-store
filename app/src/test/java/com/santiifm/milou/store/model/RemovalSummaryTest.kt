@@ -112,6 +112,23 @@ class RemovalSummaryTest {
     }
 
     @Test
+    fun `a Vita game's four folders, its licence's among them, are all listed with its stub`() {
+        val stub = PlannedFile("$root/psvita/Gravity Rush (USA).dpt", 24, FileKind.ROM, "g")
+        val folders = listOf("app", "patch", "addcont", "license").map { VitaFolder("ux0/$it/PCSA00011", 1_000) }
+
+        val summary = removalSummary(plan(listOf(stub)).copy(vitaFolders = folders), root, cocoon = false)
+
+        assertEquals(
+            listOf(
+                "ROMs/psvita/Gravity Rush (USA).dpt", "Vita3K: ux0/app/PCSA00011", "Vita3K: ux0/patch/PCSA00011",
+                "Vita3K: ux0/addcont/PCSA00011", "Vita3K: ux0/license/PCSA00011",
+            ),
+            summary.paths,
+        )
+        assertEquals(0, summary.more)
+    }
+
+    @Test
     fun `four paths, then how many more`() {
         val files = (1..6).map { PlannedFile("$root/psx/Game (USA)/Game (USA) (Track $it).bin", 1_000, FileKind.TRACK, "g") }
 

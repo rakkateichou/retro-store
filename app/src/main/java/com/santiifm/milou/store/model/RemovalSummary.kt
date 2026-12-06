@@ -60,8 +60,9 @@ internal fun removalSummary(plan: RemovalPlan, libraryRoot: String, cocoon: Bool
     return RemovalSummary(
         title = "Remove ${plan.title}?",
         goes = goes,
-        paths = (present.map { shown(it.path) } + plan.vitaFolders.map { "Vita3K: ${it.path}" }).take(4),
-        more = (present.size + plan.vitaFolders.size - 4).coerceAtLeast(0),
+        // A Vita game's folders in Vita3K (four at most: app, patch, addcont, license) are always listed in full.
+        paths = present.take(4).map { shown(it.path) } + plan.vitaFolders.map { "Vita3K: ${it.path}" },
+        more = (present.size - 4).coerceAtLeast(0),
         kept = kept,
         notes = notes,
         canRemove = plan.blocked == null && !plan.isEmpty,

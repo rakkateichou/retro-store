@@ -46,6 +46,8 @@ class VitaRemovalTest {
 
     private val save = "ux0/user/00/savedata/PCSA00011/sdslot.dat"
     private val other = "ux0/app/PCSE00001/eboot.bin"
+    private val licence = "ux0/license/PCSA00011/UP9000-PCSA00011_00-PDUSAP1648614961.rif"
+    private val otherLicence = "ux0/license/PCSE00001/UP0001-PCSE00001_00-0000000000000000.rif"
 
     /** Gravity Rush installed the way the installer does it: in Vita3K, with its stub recorded. */
     private fun installed(): com.santiifm.milou.data.local.entity.DownloadableFileEntity {
@@ -53,6 +55,8 @@ class VitaRemovalTest {
         storage.installed("PCSA00011")
         storage.put("ux0/patch/PCSA00011/eboot.bin", ByteArray(30))
         storage.put("ux0/addcont/PCSA00011/DLC1/x.bin", ByteArray(20))
+        storage.put(licence, ByteArray(512))
+        storage.put(otherLicence, ByteArray(512))
         storage.put(save, ByteArray(8))
         storage.put(other, ByteArray(5))
         val installer = kit.vitaInstaller(storage, FakeVitaDevice(), File(tmp.root, "vita"), CoroutineScope(Job().apply { cancel() }))
@@ -63,26 +67,30 @@ class VitaRemovalTest {
     private fun plan(file: com.santiifm.milou.data.local.entity.DownloadableFileEntity) = runBlocking { remover.plan(kit.titleOf(file)) }
 
     @Test
-    fun `the stub goes, and the game's app, patch and add-ons in Vita3K, never its saves`() {
+    fun `the stub goes, and the game's app, patch, add-ons and licences in Vita3K, never its saves`() {
         val file = installed()
 
         val plan = plan(file)
 
-        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011", "ux0/license/PCSA00011"), plan.vitaFolders.map { it.path })
         assertFalse(plan.appDataStays)
         assertEquals(listOf("psvita/Gravity Rush (USA).dpt"), kit.rels(plan.present.map { it.path }))
         val summary = removalSummary(plan, kit.roms.absolutePath, cocoon = false)
         assertTrue(summary.goes!!, summary.goes!!.startsWith("1 file and the game in Vita3K · "))
         assertEquals(
-            listOf("ROMs/psvita/Gravity Rush (USA).dpt", "Vita3K: ux0/app/PCSA00011", "Vita3K: ux0/patch/PCSA00011", "Vita3K: ux0/addcont/PCSA00011"),
+            listOf(
+                "ROMs/psvita/Gravity Rush (USA).dpt", "Vita3K: ux0/app/PCSA00011", "Vita3K: ux0/patch/PCSA00011",
+                "Vita3K: ux0/addcont/PCSA00011", "Vita3K: ux0/license/PCSA00011",
+            ),
             summary.paths,
         )
+        assertEquals(0, summary.more)
 
         val result = runBlocking { remover.remove(plan) }
 
         assertTrue(result.toString(), result is RemovalResult.Removed)
         assertFalse(File(kit.roms, "psvita/Gravity Rush (USA).dpt").exists())
-        assertEquals("the saves and the other game stay", listOf(other, save), storage.files.keys.toList())
+        assertEquals("the saves and the other game (with its licence) stay", listOf(other, otherLicence, save).sorted(), storage.files.keys.sorted())
         assertTrue("nothing under ux0/user was even asked for", storage.deleted.none { it.startsWith("ux0/user") })
         assertNull(runBlocking { kit.db.libraryDao().install(VITA_CONSOLE, file.fileName) })
     }
@@ -158,7 +166,7 @@ class VitaRemovalTest {
 
         val plan = runBlocking { remover.plan(RemovalScope.Install(VITA_CONSOLE, file.fileName)) }
 
-        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011", "ux0/license/PCSA00011"), plan.vitaFolders.map { it.path })
     }
 
     @Test
@@ -170,7 +178,7 @@ class VitaRemovalTest {
 
         val plan = plan(usa)
 
-        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011", "ux0/license/PCSA00011"), plan.vitaFolders.map { it.path })
         assertTrue(runBlocking { remover.remove(plan) } is RemovalResult.Removed)
         assertNotNull("the other region's game stays", storage.stat(VitaDocIds.eboot("PCSF00024")))
         assertTrue(storage.deleted.none { "PCSF00024" in it })
@@ -183,7 +191,7 @@ class VitaRemovalTest {
 
         val plan = plan(file)
 
-        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011"), plan.vitaFolders.map { it.path })
+        assertEquals(listOf("ux0/app/PCSA00011", "ux0/patch/PCSA00011", "ux0/addcont/PCSA00011", "ux0/license/PCSA00011"), plan.vitaFolders.map { it.path })
     }
 
     @Test

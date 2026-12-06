@@ -14,7 +14,7 @@ object VitaDocIds {
     const val INBOX = "retrostore-inbox"
 
     /** The folders of an installed title that a removal deletes. Never `ux0/user/` (the saves). */
-    private val REMOVABLE = Regex("""ux0/(app|patch|addcont)/([A-Z]{4}\d{5})""")
+    private val REMOVABLE = Regex("""ux0/(app|patch|addcont|license)/([A-Z]{4}\d{5})""")
 
     fun docId(path: String): String = "$ROOT:${path.trim('/')}"
 
@@ -44,11 +44,14 @@ object VitaDocIds {
 
     private val DLC_FOLDER = Regex("""[A-Za-z0-9_]{1,16}""")
 
-    /** The folders a removal of [titleId] deletes, if they are there: the app, its patch and its add-ons. */
+    /**
+     * The folders a removal of [titleId] deletes, if they are there: the app, its patch, its add-ons and its licences
+     * (the game's and its DLC's .rif files, which Vita3K writes from the zRIF at install).
+     */
     fun removable(titleId: String): List<String> =
-        listOf("ux0/app", "ux0/patch", "ux0/addcont").map { "$it/${checked(titleId)}" }
+        listOf("ux0/app", "ux0/patch", "ux0/addcont", "ux0/license").map { "$it/${checked(titleId)}" }
 
-    /** Whether a removal may delete [path]: exactly an app's, patch's or add-ons' folder of a title, nothing else. */
+    /** Whether a removal may delete [path]: exactly a title's app, patch, add-ons or licence folder, nothing else. */
     fun isRemovable(path: String): Boolean = REMOVABLE.matches(path)
 
     /**
