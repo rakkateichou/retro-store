@@ -414,6 +414,7 @@ class Room3d(
         private var caption: Quad? = null
         val objs = LinkedHashMap<String, Obj3d>()
         private val labels = HashMap<String, Quad>()
+        private val props = HashMap<String, Quad>()
         private var p = first
         private val m = Mat4()
 
@@ -468,6 +469,17 @@ class Room3d(
                     q.show(world.shown && !r.labelsCut)
                 }
             }
+            val wantedProps = r.props.associateBy { it.key }
+            props.keys.filter { it !in wantedProps }.forEach { props.remove(it)?.destroy() }
+            for (pp in r.props) {
+                val q = props.getOrPut(pp.key) { Quad(kit, track, scene) }
+                q.later("prop|${pp.kind}|${pp.variant}", { PropArt.draw(pp.kind, pp.variant, scale) }) {
+                    it.place(pp.x, line0 - pp.h, PROP_Z, pp.w, pp.h)
+                }
+                // Unlit, a prop takes the shelf's light by hand: the shelf in focus is the lit one; a neon sign glows.
+                q.dim(if (pp.kind == PropKind.NEON) 1f else if (r.active) PROP_LIT else PROP_DIM)
+                q.show(world.shown)
+            }
             val cap = r.caption
             caption = if (cap == null) { caption?.destroy(); null } else (caption ?: Quad(kit, track, scene)).also {
                 it.later("cap|${cap.title}|${cap.sub}", { UiPrints.caption(cap, scale) }) { q ->
@@ -489,6 +501,7 @@ class Room3d(
             title?.show(on)
             caption?.show(on)
             labels.values.forEach { it.show(on && !p.labelsCut) }
+            props.values.forEach { it.show(on) }
             objs.values.forEach { it.show(on) }
         }
 
@@ -497,6 +510,8 @@ class Room3d(
             objs.clear()
             labels.values.forEach { it.destroy() }
             labels.clear()
+            props.values.forEach { it.destroy() }
+            props.clear()
             title?.destroy()
             caption?.destroy()
             kit.destroyNode(plank, scene)
@@ -562,6 +577,13 @@ class Room3d(
         /** dir-d.js `plank: [-20, W + 40]`. */
         const val PLANK_X = -20f
         const val PLANK_W = W + 40f
+
+        /** A prop stands across the plank's middle, behind the games' fronts. */
+        const val PROP_Z = 6f
+
+        /** A prop's brightness on the shelf in focus and on the others (the room's light is on the one in focus). */
+        const val PROP_LIT = 0.8f
+        const val PROP_DIM = 0.5f
 
         /** dir-d.css `.d-mo .d-row`: shelves gliding up when one above them goes. */
         const val ROW_MS = 320L

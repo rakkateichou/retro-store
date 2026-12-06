@@ -72,7 +72,10 @@ object CartridgePrints {
                 PrintKind.LABEL, PrintKind.LABEL_GREY -> {
                     val s = geo.labelSize()
                     val t = PrintLayout.textureSize(s[0], s[1], k.tier)
-                    label(art, title, format, tones, t[0], t[1], t[0] / s[0], grey = k.kind == PrintKind.LABEL_GREY)
+                    label(art, title, format, tones, t[0], t[1], t[0] / s[0], grey = k.kind == PrintKind.LABEL_GREY).also {
+                        // A label handled for years: scuffed, sometimes its owner's name on it.
+                        if (k.kind == PrintKind.LABEL) Wear.rect(it, Wear.of(title), t[0] / s[0] * px)
+                    }
                 }
                 PrintKind.SPINE -> {
                     val s = geo.endLabelSize() ?: continue

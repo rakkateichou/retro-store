@@ -145,9 +145,13 @@ object SceneLayout {
 
     /**
      * The 3D stage's camera over a grid whose focused row is [r]: the row where the first one is, at the top, as the
-     * Store tab's shelves ([storeCamY]). The mockup kept the row above in view, so the focused row sat at the bottom.
+     * Store tab's shelves ([storeCamY]), [GRID_DROP] lower, so the tallest cases stay clear of the header's shadow.
+     * The mockup kept the row above in view, so the focused row sat at the bottom.
      */
-    fun gridCamY3d(r: Int): Float = max(0, r) * G_P
+    fun gridCamY3d(r: Int): Float = max(0, r) * G_P - GRID_DROP
+
+    /** How far below the header a grid's row stands (its tall cases reached into the header's shadow). */
+    const val GRID_DROP = 22f
 
     /** Search's console cubbies. */
     const val TILE_COLS = 4
