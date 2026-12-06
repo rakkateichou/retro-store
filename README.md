@@ -1,78 +1,125 @@
-# Milou - Game Scraper and Downloader
+# Retro Store
 
-A modern Android app for discovering, downloading, and managing retro games. Named after my dog and done with love and lack of knowledge (I'm a ruby dev don't hate me).
+A game store for an AYN Thor (a dual-screen Android handheld) running the Cocoon frontend with an ES-DE-style
+`ROMs/<platform>` library. It is driven by the controller on both screens: a 3D room of shelves on the top screen, the
+game under the cursor, its versions and the keyboard on the bottom one. It downloads games from the catalogs of public
+archives and installs them straight into the library, where Cocoon finds them.
 
-## Download
+Started from santiifm/milou (https://github.com/santiifm/milou).
 
-Check the [releases](https://github.com/santiifm/milou/releases)
+The app is `io.github.rakkateichou.retrostore` (the dev build `io.github.rakkateichou.retrostore.dev`); the code's
+package stays `com.santiifm.milou`. Obtainium installs its releases; there is no update check in the app.
 
-## How It Works
+## Features
 
-Milou scrapes game data from .torrent files or magnet links, provides search and filtering, and handles downloads with automatic archive extraction. The app comes prepackaged with some ROMs to quickly get started. To get an idea of how indexing and tagging works, for example: a torrent file called **Burnout Paradise (En,Es,Fr) (NTSC).zip** becomes **Name: Burnout Paradise, Tags: [Languages: [Es, En, Fr], Region: [NTSC], Console: XBOX 360, Manufacturer: Microsoft, Extension: .zip]**
-
-### Core Features
-- **Automatic Indexing and Tagging**: By adding a source the app will automatically index and tag each file in the torrent making for easier filtering and sorting.
-- **Search & Filter**: Find games by name, console, region, or content type
-- **Download Management**: Background downloads with progress tracking
-- **Auto-Extraction**: Automatically extracts ZIP/7z archives
-- **Source Management**: Add/remove scraping sources for different torrents
-- **Landscape Support**: Optimized UI for both portrait and landscape modes
-- **Console Specific Download Paths**: Useful for Android Frontends like ED/DE (accessible by clicking the folder icon on a console in the sources screen)
-- **Per-console Source Rescan**: Accesible by clicking the reload button on a console in the sources screen
-
-### App Flow
-1. **First Launch**: App loads default sources and scrapes game data
-2. **Search**: Use filters to find specific games
-3. **Download**: Tap games to start downloading
-4. **Manage**: Monitor progress in Downloads screen
-5. **Configure**: Adjust settings like download folder and speed limits
+- **The store** (Store, Library and Downloads on L1/R1, Search on Y, Settings on Start). One state for both screens
+  (`store/state/`, a pure reducer); the cursor is that state, never Compose's focus, so touching a screen never
+  changes what the controller drives. The top screen is a Filament 3D room (`store/stage3d/`): jewel and keep cases,
+  UMDs, game cards and cartridges built from the box art, a featured display and shelves per console. Where Filament
+  can't start, flat box-art tiles stand in.
+- **A game's page**: the meta line, Get with the size (or Installed, the progress, the place in line), the description
+  and the media strip (a YouTube trailer, screenshots, the title screen) from the media index. X selects a version.
+  The bottom screen shows the game on a turntable, its versions, languages and where it installs.
+- **Installs into the library** (`data/library/LibraryInstaller.kt`): ES-DE folder names
+  (`core/platform/PlatformCatalog.kt`), single-ROM zips kept for cartridge systems, disc games extracted, multi-disc
+  games in a folder with an `.m3u`, BIOS files in `ROMs/bios/`. Consoles without a library folder (rom packs) go to
+  `Download/Milou/<console>/`. Each install records the files it wrote, and never writes over a save or a file that
+  was there before. Needs "All files access"; without it, or with library install off, downloads go to the download
+  folder picked in Settings.
+- **Removal**: a game's Remove (and X on the Library shelf) shows what goes and what stays, then removes every version
+  and disc it has in the library. Saves, states, BIOS files, files that were there before and anything outside the
+  platform folders stay. A removal cut short is finished at the next start.
+- **Downloads**: HTTP downloads resume (`Range`) and are checked against the catalog's size and SHA-256; torrents run
+  in libtorrent's session, paused when idle. The queue is kept in the database and resumes after a restart. Settings
+  has the number of downloads at once (1 to 5) and the speed limit.
+- **Cocoon**: after an install or a removal the app notifies the ROMs folder's document URIs, which Cocoon watches,
+  once the folder is granted in Settings > Access > Frontend refresh. Cocoon then offers the new game about 15 s later.
+  Removed games stay in Cocoon's list until its "Rescan games".
+- **Music**: five tracks in `assets/music/` (credits in `assets/music/CREDITS.txt`), shuffled while the store is in
+  front, out of the way of trailers with sound.
+- **Settings** (Start): Library (install into the library, its folder, keep .zip, the disc layout, downloads at once,
+  the speed limit, the download folder, each console's folder), Access (all files access, frontend refresh, Vita3K's
+  storage), Music and screens, Catalog (refresh a console or all), System files (the BIOS files installed) and About.
 
 ## Building
 
-### Build Steps
-```bash
-# Clone repository
-git clone https://github.com/yourusername/milou-test.git
-cd milou-test
-
-# Build debug APK
-./gradlew assembleDebug
-
-# Build release APK
-./gradlew assembleRelease
-
-# Run tests
-./gradlew test
+```
+./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-### Project Structure
-```
-app/                    # Main Android application
-├── src/main/java/     # Kotlin source code
-├── src/main/assets/   # Default sources (consoles.json)
-```
+The debug build is "Retro Store dev", a separate app with its own data that installs next to the release:
+`adb install -r app/build/outputs/apk/debug/app-debug.apk`. Debug builds also have a 3D kit viewer
+(`adb shell am start -n io.github.rakkateichou.retrostore.dev/com.santiifm.milou.store.stage3d.KitViewerActivity`) and
+a media index probe (`MediaProbeReceiver`, tag `MediaProbe`).
 
-## Tech Stack
-- **UI**: Jetpack Compose, Material Design 3
-- **Database**: Room with SQLite, Full-Text Search
-- **Dependency Injection**: Hilt
-- **Networking**: Jsoup (scraping), HttpURLConnection (downloads), libtorrentj4 (torrenting)
-- **Archives**: Apache Commons Compress (ZIP/7z)
-- **Concurrency**: Kotlin Coroutines, Flow
+A local release build needs the keystore and a `keystore.properties` (`storeFile`, `storePassword`, `keyAlias`,
+`keyPassword`) in the repository root, both gitignored: `./gradlew :app:assembleRelease`. Without them the release is
+signed with the debug key.
 
-## Usage
+The native code (`app/src/main/cpp`, libstore3d, which keeps Filament 1.75.1's SwapChains from leaking their native
+windows) builds with NDK 27.3.13750724 and CMake 3.22.1. The dev build, the native build, Room's schemas and the
+dependencies with literal coordinates are in `app/app.gradle.kts`.
 
-### First Time Setup
-1. Open Settings and select download directory
-2. App automatically loads sources and scrapes game data
-3. Start searching and downloading games
+## CI and releases
 
-### Adding Sources
-1. Go to Sources screen
-2. Add manufacturers and consoles
-3. Add .torrent/magnet for scraping
-4. Use "Rescan Sources" to update database or the refresh icon on a console to only reload that one
+`.github/workflows/release.yml`:
 
-## Disclaimer
+- A push to `main` that changes more than Markdown and `docs/` runs the unit tests and the media index builder's
+  tests, builds the release APK, checks it is signed with the app's key, and publishes a release: version `1.0.N`
+  (also its tag), versionCode `N`, N being the count of releases with it, titled "Retro Store 1.0.N" with
+  `Retro-Store-1.0.N.apk`. Actions > Release > Run workflow releases by hand (a commit that already is the latest
+  release only with "force").
+- A pull request to `main` gets the tests and a signed APK as a workflow artifact, numbered like the latest release
+  (`retro-store-pr-12-1.0.14`), so `adb install -r -i dev.imranr.obtainium.fdroid <apk>` puts it over the installed
+  release and keeps its data and Obtainium as the installer. A pull request that changes the database version gets no
+  APK: try it as the dev build, which has its own database.
+- Both check the Room schemas: `app/schemas` must be what is committed after the build, and a schema the latest
+  release has must not change.
 
-This app is for educational purposes only. Users are responsible for ensuring they have the legal right to download any games.
+Secrets: `KEYSTORE` (the keystore, base64), `KEYSTORE_KEY_ALIAS`, `KEYSTORE_KEY_PASSWORD`, `KEYSTORE_STORE_PASSWORD`.
+Keep the keystore off GitHub too: without it no update installs over the app. The scripts and their tests are in
+`.github/ci/` (`bash .github/ci/test.sh`).
+
+## Media index
+
+The games' facts and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres,
+year, developer, publisher, overview, a YouTube video, screenshots, the title screen, and how many users rated it (the
+Featured shelf's order, never shown). `tools/media-index`, a standalone Gradle build that compiles the app's
+`core/media/` and `PlatformCatalog.kt`, turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library
+platform. `.github/workflows/media-index.yml` runs it every Monday (and by hand) and force-pushes the files as one
+commit to this repository's `media-data` branch, only from the default branch and only when a file changed. The app
+fetches a console's file from `https://raw.githubusercontent.com/rakkateichou/retro-store/media-data/` the first time
+the store needs it, asks again a week later with its ETag, and imports it into `game_meta`. Until a console's file is
+published its games have no facts. `tools/media-index/overrides.json` pins a title to a LaunchBox id (or to none).
+
+Trailers play in YouTube's IFrame player (android-youtube-player) from the privacy-enhanced host, with the app's id
+as the origin, only when A starts them; YouTube's oEmbed is asked first whether a video still plays embedded. Box art
+comes from [libretro-thumbnails](https://github.com/libretro-thumbnails).
+
+## PS Vita
+
+PS Vita games come from [NoPayStation](https://nopaystation.com/)'s lists: a console source ending in `.tsv`
+(`PSV_GAMES.tsv`, with `PSV_DLCS.tsv` beside it) is read by `NpsTsvScrapingService`. Each title's id, content id,
+zRIF licence and SHA-256 go into `psn_content` (DLC into `psn_dlc`); zRIFs are never logged or put in a URL.
+
+They install into Vita3K ZX (`org.vita3k.emulator.ikhoeyZX`), the only Vita3K build with a DocumentsProvider, after
+a grant on its storage once (Settings > Access > Vita3K storage). The PKG downloads from Sony's CDN (cleartext only
+for its hosts), is checked, copied into Vita3K's `retrostore-inbox/`, and
+Vita3K is started with `--pkg` and `--zrif` while the store is in front; it installs and quits. Then the app writes
+the stub `ROMs/psvita/<name>.dpt` that Cocoon starts the game from. DLC is listed on a game's page once Vita3K has
+the game and installs the same way. Removing a game deletes its stub and, with the grant, the title's `ux0/app`,
+`ux0/patch`, `ux0/addcont` and `ux0/license` folders; never `ux0/user`, the saves. The jobs live in
+`files/vita/jobs.json`.
+
+## Database
+
+Room (`MilouDatabase`, the file `milou_db`), version 9. Each version's schema is exported to `app/schemas/`, and the
+migrations are listed in `data/local/ForkSchema.kt`: 2→3 parses the catalog rows, 4→5 keys the download queue, 5→6
+adds the store's games, 6→7 the install journal (`install_files`), 7→8 the media index's tables, 8→9 the PS Vita
+licences and DLC. `MigrationHarnessTest` runs them from a real v4 database. A new version bumps
+`MilouDatabase.version`, appends its migration to `ForkMigrations.ALL` and commits the new schema; a released schema
+never changes in place (CI fails the run).
+
+Besides the database the app keeps the DataStore `user_settings` (the library and download settings), the
+SharedPreferences `milou_r_store` (music), `milou_r_companion` (the bottom screen) and `milou_r_catalog` (the catalog
+scrape's progress), and in its files dir `media-index/`, `thumbnail-index/`, `vita/` and `cover-colors.tsv`.
