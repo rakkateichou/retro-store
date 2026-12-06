@@ -165,8 +165,8 @@ abstract class KitObject3d(
     protected fun orienting(nowNanos: Long): Boolean = orientTween.running(nowNanos)
 
     /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first. */
-    protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY) {
-        m.identity().translate(p.tx, -p.ty, p.tz)
+    protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY, drop: Float = 0f) {
+        m.identity().translate(p.tx, -(p.ty + drop), p.tz)
         // Turned, it stays where it is and only turns: its shadow fades where a corner would go into it ([placeShadow]).
         if (!o.identity) o.applyTo(m)
         tm.setTransform(tm.getInstance(pose), m.rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
@@ -192,7 +192,26 @@ abstract class KitObject3d(
         if (destroyed) return
         val change = appearance.set(look)
         if (change.full) goFull()
-        rig.set(look, nowNanos, instant)
+        val wasSent = sentLook
+        sentLook = look.sent
+        val waiting = pending != null
+        pending = null
+        if (instant || rig.reduced) {
+            away.snap(if (look.sent) AWAY_DP else 0f)
+            rig.set(look, nowNanos, instant)
+        } else if (look.sent && !wasSent) {
+            // It opens (a case: its medium comes out in front), then drops off the screen.
+            rig.set(look, nowNanos)
+            away.set(AWAY_DP, nowNanos, AWAY_MS, if (format.kind == ObjectKind.CART) CART_AWAY_DELAY_MS else CASE_AWAY_DELAY_MS, Ease.FALL)
+        } else if (!look.sent && (wasSent || waiting)) {
+            // It comes back up once the bottom screen's has gone, then goes back in and closes (a look that comes
+            // meanwhile waits too).
+            if (wasSent) {
+                away.set(0f, nowNanos, AWAY_MS, BACK_DELAY_MS, Ease.CATCH)
+                pendingAt = nowNanos + (BACK_DELAY_MS + AWAY_MS) * MS_NANOS
+            }
+            pending = look
+        } else rig.set(look, nowNanos, instant)
         restyle(change.refill)
         if (change.greyOff) dropGrey()
         screen.invalidate()
@@ -208,6 +227,26 @@ abstract class KitObject3d(
             holds.release(k)
         }
     }
+
+    /** Milou r: how far the sent medium (a cartridge itself) has dropped below where the rig has it (dp, CSS y down). */
+    private val away = Tween(0f)
+    private var sentLook = false
+
+    /** A look the rig takes once the medium is back ([pendingAt]): a case closes only once it has its medium again. */
+    private var pending: ObjLook? = null
+    private var pendingAt = 0L
+
+    /**
+     * The frame's drop of the sent medium ([ObjLook.sent]); first, the look that waited for it to come back. Every
+     * subclass's frame starts with it. [moving]: it still moves.
+     */
+    protected fun awayAt(nowNanos: Long): Float {
+        pending?.let { if (nowNanos >= pendingAt) { pending = null; rig.set(it, nowNanos) } }
+        return away.value(nowNanos)
+    }
+
+    /** Whether the drop, or a look that waits for it, still needs frames. */
+    protected fun awayMoving(nowNanos: Long): Boolean = pending != null || away.running(nowNanos)
 
     /** Puts [appearance]'s current look on the object; [refill]: the fill line moved (rebuild what it splits). */
     protected abstract fun restyle(refill: Boolean)
@@ -294,6 +333,18 @@ abstract class KitObject3d(
     companion object {
         /** How long an inspected object takes to turn back to the front when the inspection ends. */
         const val ORIENT_MS = 520L
+
+        /**
+         * A sent medium's drop: far enough to leave the top screen from any shelf, starting once a case's medium is out
+         * in front of it (d-kit.js `TIMES.open`'s medium: 300 + 400 ms, the drop overlapping its end), a cartridge's
+         * at once; coming back, it waits for the bottom screen's to have flown out ([BACK_DELAY_MS]).
+         */
+        const val AWAY_DP = 700f
+        const val AWAY_MS = 380L
+        const val CASE_AWAY_DELAY_MS = 560L
+        const val CART_AWAY_DELAY_MS = 80L
+        const val BACK_DELAY_MS = 240L
+        private const val MS_NANOS = 1_000_000L
 
         /** The plain colour of a grey copy's slot until its print arrives. */
         val GREY_PLAIN = linearRgba(0xFF2A2A2E.toInt())

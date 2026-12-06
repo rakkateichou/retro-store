@@ -37,6 +37,12 @@ sealed interface StoreInput {
     /** A tap on the turntable's game [id]: inspect it ([on]), or put it back ([Turntable]). */
     data class Inspect(val id: String, val on: Boolean) : StoreInput
 
+    /**
+     * Milou r: a finger pulled the game [target] down on the top screen: the cursor goes to it (it doesn't open) and
+     * its medium comes down to the bottom screen to be inspected ([Turntable.pull]).
+     */
+    data class Pull(val target: TapTarget) : StoreInput
+
     /** New data from the catalog, the library, the downloads. Never waited for: the store shows what it has. */
     sealed interface DataChanged : StoreInput
 

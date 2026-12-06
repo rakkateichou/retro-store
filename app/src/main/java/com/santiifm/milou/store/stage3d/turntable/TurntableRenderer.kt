@@ -22,10 +22,7 @@ interface TurntableRenderer {
      */
     fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient? = null)
 
-    /**
-     * Shows the platter, or hides it: the host hides it while the view is zoomed and draws it in its place instead
-     * ([RestingPlatter]), so it stays where it is while the game comes forward.
-     */
+    /** Shows the platter, or hides it (Milou r: the bottom screen shows only an inspected medium, no platter). */
     fun platter(shown: Boolean) {}
 
     /** Gives back everything it holds (the view goes with the host). */

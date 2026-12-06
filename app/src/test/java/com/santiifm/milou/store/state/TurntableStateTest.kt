@@ -6,24 +6,71 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
+import com.santiifm.milou.store.stage.Scenes
 import org.junit.Test
 
-/** The turntable in the store's state (plan #22): Select turns it a quarter, a drag sets its turn, a new game faces front. */
+/**
+ * The turntable in the store's state (plan #22; Milou r: the bottom screen shows the game's media, and Select or a pull
+ * on the top screen sends its medium down to be inspected), a drag sets its turn, a new game faces front.
+ */
 class TurntableStateTest {
     private fun press(s: StoreState, b: Button) = StoreReducer.reduce(s, StoreInput.Press(b, atMs = 10_000)).state
     private fun turn(s: StoreState, id: String, degrees: Float, dragging: Boolean = false) =
         StoreReducer.reduce(s, StoreInput.Turn(id, degrees, dragging)).state
 
     @Test
-    fun `Select turns the game under the cursor a quarter, each press`() {
+    fun `Select sends the game's medium down to be inspected, and back up`() {
         var s = StoreFixtures.loaded()
         s = press(s, Button.SELECT)
-        assertEquals(TurnState(90f), s.turn)
+        assertEquals(TurnState(inspect = true), s.turn)
         s = press(s, Button.SELECT)
-        assertEquals(TurnState(180f), s.turn)
-        // The Library has one too.
+        assertEquals(TurnState(), s.turn)
+        // The Library's games too.
         s = press(StoreFixtures.loaded().copy(tab = Tab.LIBRARY, data = libraryData()), Button.SELECT)
-        assertEquals(TurnState(90f), s.turn)
+        assertEquals(TurnState(inspect = true), s.turn)
+    }
+
+    private fun pull(s: StoreState, t: TapTarget) = StoreReducer.reduce(s, StoreInput.Pull(t))
+
+    @Test
+    fun `a game pulled down on the top screen gets the cursor and is inspected, without opening`() {
+        val s = StoreFixtures.loaded()
+        val shelf = s.data.shelves[1]
+        val r = pull(s, TapTarget.ShelfItem(shelf.key, shelf.items[3].id))
+        assertEquals(1, r.state.store.row)
+        assertEquals(shelf.items[3].id, Turntable.item(r.state)?.id)
+        assertEquals(TurnState(inspect = true), r.state.turn)
+        assertNull("no page", r.state.top)
+        assertTrue(r.effects.any { it is Effect.Focus })
+        assertEquals("the scene marks it as sent", listOf(shelf.items[3].id), Scenes.of(r.state).rows.flatMap { it.objects }.filter { it.sent }.map { it.id })
+        // The one under the cursor already.
+        val again = pull(StoreFixtures.loaded(), TapTarget.ShelfItem(s.data.shelves[0].key, Turntable.item(s)!!.id)).state
+        assertEquals(TurnState(inspect = true), again.turn)
+    }
+
+    @Test
+    fun `nothing is pulled down under a page, or what isn't a game`() {
+        val loaded = StoreFixtures.loaded()
+        val page = press(loaded, Button.A)
+        val shelf = loaded.data.shelves[1]
+        assertEquals(page, pull(page, TapTarget.ShelfItem(shelf.key, shelf.items[3].id)).state)
+        assertEquals(loaded, pull(loaded, TapTarget.Search).state)
+        assertEquals(loaded, pull(loaded, TapTarget.ShelfItem(shelf.key, "game:nope")).state)
+    }
+
+    @Test
+    fun `a pulled-down game on a console's page and in the Library`() {
+        val games = listOf("Chrono Trigger", "EarthBound").map { StoreFixtures.game(StoreFixtures.SNES, it) }
+        var s = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES)))
+        s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.SNES, 0, games, complete = true)).state
+        val c = pull(s, TapTarget.ConsoleGame(StoreItem.OfGame(games[1]).id)).state
+        assertEquals(1, (c.top as Page.ConsolePage).cursor)
+        assertEquals(TurnState(inspect = true), c.turn)
+        val lib = StoreFixtures.loaded().copy(tab = Tab.LIBRARY, data = libraryData())
+        val row = lib.data.libraryRows.first()
+        val l = pull(lib, TapTarget.LibraryItem(row.key, row.items.first().id)).state
+        assertEquals(TurnState(inspect = true), l.turn)
+        assertNull(l.top)
     }
 
     @Test
@@ -40,17 +87,15 @@ class TurntableStateTest {
     }
 
     @Test
-    fun `on a console's page the game under the cursor is on the turntable, and Select turns it`() {
+    fun `on a console's page the game under the cursor is on the turntable, and Select inspects it`() {
         val games = listOf("Chrono Trigger", "EarthBound").map { StoreFixtures.game(StoreFixtures.SNES, it) }
         var s = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(StoreFixtures.SNES)))
         s = StoreReducer.reduce(s, StoreInput.ConsoleLoaded(StoreFixtures.SNES, 0, games, complete = true)).state
         assertEquals(StoreItem.OfGame(games[0]).id, Turntable.item(s)?.id)
         val before = s
         s = press(s, Button.SELECT)
-        assertEquals(TurnState(90f), s.turn)
+        assertEquals(TurnState(inspect = true), s.turn)
         assertEquals("Select is the turntable's only", before.stack, s.stack)
-        s = turn(s, StoreItem.OfGame(games[0]).id, 270f)
-        assertEquals(TurnState(270f), s.turn)
 
         // The next game faces front; its page has none.
         s = press(s, Button.RIGHT)
@@ -98,7 +143,7 @@ class TurntableStateTest {
     fun `data that keeps the game on the turntable keeps its turn`() {
         var s = press(StoreFixtures.loaded(), Button.SELECT)
         s = StoreReducer.reduce(s, StoreInput.DownloadsChanged(emptyList())).state
-        assertEquals(TurnState(90f), s.turn)
+        assertEquals(TurnState(inspect = true), s.turn)
     }
 
     private fun libraryData(): StoreData {
@@ -113,8 +158,7 @@ class TurntableStateTest {
 
     @Test
     fun `a tap inspects the game under the cursor, zoomed, and another tap, B or Select puts it back facing front`() {
-        var s = press(StoreFixtures.loaded(), Button.SELECT)
-        s = inspect(s, true)
+        var s = inspect(StoreFixtures.loaded(), true)
         assertEquals(TurnState(inspect = true), s.turn)
         assertEquals(TurntableZoom.SIDE, TurntableZoom.of(s.turn, 16f, 16f).scale)
         assertEquals(TurnState(), inspect(s, false).turn)

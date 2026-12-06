@@ -18,6 +18,7 @@ import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
+import com.santiifm.milou.store.state.Turntable
 
 /** The stage's scene for a state (pure). */
 object Scenes {
@@ -38,7 +39,18 @@ object Scenes {
                 Tab.DOWNLOADS -> rows(state, World.DOWNLOADS, state.data.downloadRows, state.downloads, SizeMode.DL, empty = "No downloads")
             }
         }
-        return base.copy(page = page, fast = state.fast, tabDir = state.tabDir, covered = covered(state))
+        return sent(state, base).copy(page = page, fast = state.fast, tabDir = state.tabDir, covered = covered(state))
+    }
+
+    /** [scene] with the game inspected on the bottom screen marked ([SceneObject.sent]): its medium has gone down. */
+    private fun sent(state: StoreState, scene: StageScene): StageScene {
+        if (!state.turn.inspect) return scene
+        val id = Turntable.item(state)?.id ?: return scene
+        fun mark(objects: List<SceneObject>) = if (objects.none { it.id == id }) objects else objects.map { if (it.id == id) it.copy(sent = true) else it }
+        return scene.copy(
+            rows = scene.rows.map { r -> mark(r.objects).let { if (it === r.objects) r else r.copy(objects = it) } },
+            grid = scene.grid?.let { g -> g.copy(objects = mark(g.objects)) },
+        )
     }
 
     /** The settings page and a game's media viewer each cover the whole top screen, the stage too. */

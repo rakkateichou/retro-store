@@ -30,6 +30,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
+import com.santiifm.milou.store.stage.PullGesture
 import com.santiifm.milou.store.stage.StageScene
 import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.ScreenRenderer
@@ -66,6 +67,13 @@ class FilamentStage(
 
     override val drawsPage: Boolean get() = running && !failed
 
+    /** Who hears of a game pulled down ([Stage.pulls]). */
+    private var onPull: (TapTarget) -> Unit = {}
+
+    override fun pulls(onPull: (TapTarget) -> Unit) {
+        this.onPull = onPull
+    }
+
     override fun setReducedMotion(on: Boolean) {
         reducedFlag = on
         flat.setReducedMotion(on)
@@ -94,7 +102,7 @@ class FilamentStage(
             AndroidView(
                 factory = { ctx ->
                     SurfaceView(ctx).also { sv ->
-                        if (host.attach(sv) { t -> tap(t) }) running = true else failed = true
+                        if (host.attach(sv, { t -> tap(t) }) { t -> onPull(t) }) running = true else failed = true
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -147,7 +155,7 @@ class FilamentStage(
         private val hold = StageHold()
         private var released = false
 
-        fun attach(sv: SurfaceView, onTap: (TapTarget) -> Unit): Boolean = try {
+        fun attach(sv: SurfaceView, onTap: (TapTarget) -> Unit, onPull: (TapTarget) -> Unit): Boolean = try {
             // The core's clock: one Choreographer callback draws both screens' frames (the turntable's is on it too).
             val s = ScreenRenderer(core, core.clock, sv)
             screen = s
@@ -157,11 +165,36 @@ class FilamentStage(
             room = r
             page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f))
             val taps = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-                override fun onDown(e: MotionEvent) = true
+                /** This touch has pulled a game down already. */
+                private var pulled = false
+
+                override fun onDown(e: MotionEvent): Boolean {
+                    pulled = false
+                    return true
+                }
+
                 override fun onSingleTapUp(e: MotionEvent): Boolean {
                     val t = r.pick(e.x / density, e.y / density) ?: return false
                     onTap(t)
                     return true
+                }
+
+                // Milou r: a game pulled down sends its medium to the bottom screen (the game where the finger went down).
+                override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+                    val s = e1 ?: return false
+                    if (!pulled && PullGesture.pulls((e2.x - s.x) / density, (e2.y - s.y) / density)) pull(s)
+                    return true
+                }
+
+                override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+                    val s = e1 ?: return false
+                    if (!pulled && PullGesture.flings((e2.x - s.x) / density, (e2.y - s.y) / density, velocityX / density, velocityY / density)) pull(s)
+                    return true
+                }
+
+                private fun pull(down: MotionEvent) {
+                    pulled = true
+                    r.pick(down.x / density, down.y / density)?.let(onPull)
                 }
             })
             sv.setOnTouchListener { v, e -> taps.onTouchEvent(e).also { if (e.action == MotionEvent.ACTION_UP) v.performClick() } }

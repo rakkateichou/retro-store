@@ -337,7 +337,8 @@ class GameObject3d(
     }
 
     override fun advance(frameTimeNanos: Long): Boolean {
-        val moving = rig.sample(frameTimeNanos, frame)
+        val drop = awayAt(frameTimeNanos)
+        val moving = rig.sample(frameTimeNanos, frame) || awayMoving(frameTimeNanos)
         val p = frame
         placePose(p)
         tm.setTransform(tm.getInstance(lid), m.identity().translate(-w / 2, 0f, d / 2).rotateY(p.lid).m)
@@ -348,7 +349,7 @@ class GameObject3d(
                 // case (inspected on the bottom screen) that is none, so it only turns there.
                 val rise = max(0f, (lift?.of(o) ?: 0f) * p.msc - (p.mz - seatZ))
                 tm.setTransform(tm.getInstance(medium),
-                    m.identity().translate(p.mx, -p.my, p.mz + rise).also { if (!o.identity) o.applyTo(it) }
+                    m.identity().translate(p.mx, -(p.my + drop), p.mz + rise).also { if (!o.identity) o.applyTo(it) }
                         .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
             }
             if (spin != 0) tm.setTransform(tm.getInstance(spin), m.identity().rotateZ(-p.spin).m)

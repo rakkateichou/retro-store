@@ -230,7 +230,10 @@ class StoreController(
             focusJob?.cancel()
             focusJob = scope.launch {
                 delay(FOCUS_SETTLE_MS)
-                val key = StoreReducer.current(state())?.gameKey ?: item?.gameKey ?: return@launch
+                val now = StoreReducer.current(state()) ?: item
+                val key = now?.gameKey ?: return@launch
+                // Milou r: the bottom screen shows the game's media where the turntable stood.
+                if (key !in state().data.media.games) media.run(MediaEffect.Load(key, now.coverName))
                 if (key !in state().data.versions) loadVersions(key)
             }
         }

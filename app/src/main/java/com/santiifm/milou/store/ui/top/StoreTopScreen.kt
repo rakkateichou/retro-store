@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.santiifm.milou.store.stage.Scenes
@@ -20,6 +21,7 @@ fun StoreTopScreen(state: StoreState, stage: Stage, dispatch: (StoreInput) -> Un
     val onTap = remember(dispatch) { { t: com.santiifm.milou.store.state.TapTarget -> dispatch(StoreInput.Tap(t)) } }
     Box(Modifier.fillMaxSize().background(Retro.bg)) {
         stage.Content(scene, onTap, Modifier.fillMaxSize())
+        SideEffect { stage.pulls { dispatch(StoreInput.Pull(it)) } }
         state.gamePage?.let { page ->
             GamePageView(GamePageModel.of(state, page), scene.page, onTap, dispatch, showObject = !stage.drawsPage)
         }
