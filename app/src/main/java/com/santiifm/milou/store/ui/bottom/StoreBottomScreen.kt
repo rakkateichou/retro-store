@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.santiifm.milou.store.ui.TextClip
 import com.santiifm.milou.store.model.StoreSize
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
@@ -86,13 +87,31 @@ import java.util.Locale
  * (see CompanionWindowRulesTest). Anything that starts or stops a download acts after a 600 ms hold.
  */
 
+/**
+ * What the bottom screen shows for [live]: while the cursor runs ([running], a held D-pad or quick presses) from game
+ * to game, the game it showed, until the cursor rests [BottomView.STEADY_MS]; anything else at once.
+ */
+@Composable
+private fun steady(live: BottomView, running: Boolean): BottomView {
+    var settled by remember { mutableStateOf(live) }
+    val holds = running && BottomView.passing(settled, live)
+    LaunchedEffect(live, holds) {
+        if (holds) delay(BottomView.STEADY_MS)
+        settled = live
+    }
+    return if (holds) settled else live
+}
+
 /** The bottom screen's margin at its bottom edge (dp). */
 private const val EDGE_MARGIN = 16f
+
+/** Lines of a game's description beside its media. */
+internal const val DESCRIPTION_LINES = 4
 
 /** The whole bottom screen for [state] (538 x 468 dp on the Thor). */
 @Composable
 fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
-    val view = remember(state) { BottomView.of(state) }
+    val view = steady(remember(state) { BottomView.of(state) }, state.fast)
     val strip = remember(state, view) { BottomView.miniStrip(state, view) }
     val remove = remember(state) { RemoveFlow.bottomOffer(state) }
     val tap = remember(dispatch) { { t: TapTarget -> dispatch(StoreInput.Tap(t)) } }
@@ -178,9 +197,10 @@ private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput)
         item, media,
         onTile = { i ->
             dispatch(StoreInput.Tap(TapTarget.OpenGame(item.id)))
-            dispatch(MediaInput.Tap(MediaTap.Tile(i)))
+            dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true)))
         },
         onFailed = { dispatch(MediaInput.ImageFailed(it)) },
+        onPull = { dispatch(StoreInput.Inspect(item.id, on = true)) },
     )
 }
 
@@ -220,7 +240,10 @@ private fun DetailsPanel(
             d.meta?.let { Text(it, style = Retro.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
             // The description takes the room the rest leaves (its last line that fits ends it); the action keeps its place.
             Box(Modifier.fillMaxWidth().weight(1f).testTag("bottom:description")) {
-                d.description?.let { Text(it, style = Retro.body, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp)) }
+                d.description?.let {
+                    val text = remember(it) { TextClip.words(it, DESCRIPTION_LINES * TextClip.LINE_CHARS) }
+                    Text(text, style = Retro.body, maxLines = DESCRIPTION_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                }
             }
             if (d.languages.isNotEmpty()) FactRow(RetroIcons.lang, d.languages.joinToString(", "))
             (d.installedIn?.let { "Installed in $it" } ?: d.installsTo?.let { "Installs to $it" })?.let { FactRow(RetroIcons.folder, it) }

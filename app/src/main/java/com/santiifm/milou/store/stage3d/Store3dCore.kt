@@ -43,6 +43,9 @@ class Store3dCore private constructor(val engine: Engine) {
     /** Every print on the GPU, both screens together. */
     val prints = TexturePool<PrintKey, Texture>(destroy = { engine.destroyTexture(it) })
 
+    /** The meshes objects of one shape share ([KitObject3d.shared]), both screens together. */
+    val meshes = SharedMeshes<GpuMesh>(KEEP_IDLE_MESHES) { it.destroy(engine) }
+
     /** 1 x 1 white: what a print's slot shows (times the slot's colour) until the print arrives. */
     val white: Texture = Texture.Builder().width(1).height(1).levels(1)
         .sampler(Texture.Sampler.SAMPLER_2D).format(Texture.InternalFormat.RGBA8).build(engine).also {
@@ -143,6 +146,7 @@ class Store3dCore private constructor(val engine: Engine) {
     private fun destroy() {
         clock.stop()
         prints.clear()
+        meshes.clear()
         engine.destroyTexture(white)
         shadowTexture?.let { engine.destroyTexture(it) }
         roomCube?.let { engine.destroyTexture(it) }
@@ -153,6 +157,9 @@ class Store3dCore private constructor(val engine: Engine) {
     }
 
     companion object {
+        /** Shapes nothing shows kept for a while: a few formats' worth of shelves scrolled past. */
+        const val KEEP_IDLE_MESHES = 48
+
         private const val TAG = "Store3d"
         private const val ALPHA_BLEND = 2 // glTF BLEND, FADE in the ubershader archive
         val WHITE = floatArrayOf(1f, 1f, 1f, 1f)

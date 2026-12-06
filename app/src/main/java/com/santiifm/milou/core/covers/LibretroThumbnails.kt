@@ -14,9 +14,10 @@ import java.util.Locale
  */
 object LibretroThumbnails {
     private val ILLEGAL = Regex("""[&*/:`<>?\\|"]""")
+    private const val ILLEGAL_CHARS = "&*/:`<>?\\|\""
 
     /** The name libretro gives the thumbnail of a game called [baseName] (no extension). */
-    fun thumbnailName(baseName: String): String = ILLEGAL.replace(baseName, "_")
+    fun thumbnailName(baseName: String): String = if (baseName.none { it in ILLEGAL_CHARS }) baseName else ILLEGAL.replace(baseName, "_")
 
     /** "Nintendo - Game Boy Advance" -> "Nintendo_-_Game_Boy_Advance", the GitHub repository's name. */
     fun repoName(system: String): String = system.replace(' ', '_')
@@ -94,12 +95,24 @@ object LibretroThumbnails {
      * are both "grimadventuresofbillymandy"). Empty for a title with no letters or digits in it.
      */
     fun looseTitle(title: String): String {
-        val plain = Normalizer.normalize(title, Normalizer.Form.NFD).replace(MARKS, "").lowercase(Locale.ROOT)
-        return plain.split(NOT_ALNUM).filter { it.isNotEmpty() && it !in SMALL_WORDS }.joinToString("")
+        // Milou r: without regexes for a plain ASCII title (most of a thumbnail list's thousands of names).
+        val plain = (if (title.all { it.code < 0x80 }) title else Normalizer.normalize(title, Normalizer.Form.NFD).replace(MARKS, ""))
+            .lowercase(Locale.ROOT)
+        val out = StringBuilder(plain.length)
+        var start = -1
+        for (i in 0..plain.length) {
+            val c = if (i < plain.length) plain[i] else ' '
+            if (c in 'a'..'z' || c in '0'..'9') { if (start < 0) start = i; continue }
+            if (start >= 0) {
+                val w = plain.substring(start, i)
+                if (w !in SMALL_WORDS) out.append(w)
+                start = -1
+            }
+        }
+        return out.toString()
     }
 
     private val MARKS = Regex("""\p{Mn}+""")
-    private val NOT_ALNUM = Regex("""[^a-z0-9]+""")
     private val SMALL_WORDS = setOf("the", "and", "a", "an")
 
     /** Regions whose boxes are in Japanese, Chinese or Korean. */
@@ -134,14 +147,27 @@ object LibretroThumbnails {
     }
 }
 
-/** A system's thumbnail names, indexed by their title for quick fuzzy lookups. */
+/**
+ * A system's thumbnail names, indexed by their title for quick fuzzy lookups. Both indexes are built when it is made
+ * (where the list is read, off the main thread): a lookup builds nothing. Built on the first loose lookup instead,
+ * the store's shelves parsed a console's thousands of names on the main thread, a 200-500 ms hitch per console.
+ */
 class ThumbnailIndex(names: Collection<String>) {
     private val all: Set<String> = names.toHashSet()
-    private val titles: Map<String, List<String>> = names.groupBy {
-        LibretroThumbnails.thumbnailName(RomName.parse("$it.x").title).lowercase()
-    }
-    private val looseTitles: Map<String, List<String>> by lazy {
-        names.groupBy { LibretroThumbnails.looseTitle(RomName.parse("$it.x").title) }.filterKeys { it.isNotEmpty() }
+    private val titles: Map<String, List<String>>
+    private val looseTitles: Map<String, List<String>>
+
+    init {
+        val byTitle = HashMap<String, MutableList<String>>()
+        val byLoose = HashMap<String, MutableList<String>>()
+        for (name in names) {
+            val title = RomName.title("$name.x")
+            byTitle.getOrPut(LibretroThumbnails.thumbnailName(title).lowercase()) { ArrayList(1) } += name
+            val loose = LibretroThumbnails.looseTitle(title)
+            if (loose.isNotEmpty()) byLoose.getOrPut(loose) { ArrayList(1) } += name
+        }
+        titles = byTitle
+        looseTitles = byLoose
     }
 
     val size get() = all.size

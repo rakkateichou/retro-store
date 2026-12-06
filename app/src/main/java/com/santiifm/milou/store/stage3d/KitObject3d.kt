@@ -71,7 +71,14 @@ abstract class KitObject3d(
     private val entities = ArrayList<Int>()
     private val materials = ArrayList<MaterialInstance>()
     private val meshes = ArrayList<GpuMesh>()
-    private val rebuilt = HashMap<Int, GpuMesh>()
+    private val sharedKeys = ArrayList<String>()
+    private val rebuilt = HashMap<Int, Built>()
+
+    /** A rebuilt part's mesh: its own, or one it shares ([key]). */
+    private class Built(val mesh: GpuMesh, val key: String?)
+
+    /** Every object of this kind, format and size has the same shapes: they share them ([shared]). */
+    private val shapeKey = "${javaClass.name}:${format.key}:$px:$mz"
     private val holds = PrintHolds(core.prints)
 
     // What is drawn now (layer masks), so a frame only touches what changed.
@@ -82,6 +89,19 @@ abstract class KitObject3d(
 
     protected fun mi(x: MaterialInstance) = x.also { materials += it }
     protected fun upload(x: MeshData) = GpuMesh.upload(engine, x).also { meshes += it }
+
+    /**
+     * The mesh of [part], which every object of this shape shares ([Store3dCore.meshes]): [make] builds it the first
+     * time. Only for parts that depend on nothing but the format and size.
+     */
+    protected fun shared(part: String, make: () -> MeshData): GpuMesh = takeShared(part, make).also { sharedKeys += "$shapeKey:$part" }
+
+    private fun takeShared(part: String, make: () -> MeshData): GpuMesh =
+        core.meshes.take("$shapeKey:$part") { GpuMesh.upload(engine, make()) }
+
+    private fun drop(b: Built) {
+        if (b.key != null) core.meshes.release(b.key) else b.mesh.destroy(engine)
+    }
 
     protected fun node(parent: Int?, at: Mat4 = Mat4()): Int {
         val e = em.create()
@@ -100,15 +120,22 @@ abstract class KitObject3d(
      * Replaces [e]'s renderable with [mesh] (none when it is empty): a part rebuilt as it changes (a print split at
      * the download fill). It comes back drawn.
      */
-    protected fun rebuild(e: Int, mesh: MeshData, mats: Map<Int, MaterialInstance>, blended: Boolean = false, shadows: Boolean = !blended) {
+    protected fun rebuild(e: Int, mesh: MeshData, mats: Map<Int, MaterialInstance>, blended: Boolean = false, shadows: Boolean = !blended) =
+        rebuild(e, null, { mesh }, mats, blended, shadows)
+
+    /** [rebuild] to a mesh [make] gives; with [part], one every object of this shape shares ([shared]). */
+    protected fun rebuild(e: Int, part: String?, make: () -> MeshData, mats: Map<Int, MaterialInstance>, blended: Boolean = false, shadows: Boolean = !blended) {
         scene.removeEntity(e)
         if (rm.hasComponent(e)) rm.destroy(e)
-        rebuilt.remove(e)?.destroy(engine)
+        rebuilt.remove(e)?.let(::drop)
         visible.remove(e)
-        if (mesh.vertexCount == 0) return
-        val gm = GpuMesh.upload(engine, mesh)
-        rebuilt[e] = gm
-        show(e, gm, mats, blended, shadows)
+        val built = if (part != null) Built(takeShared(part, make), "$shapeKey:$part") else {
+            val mesh = make()
+            if (mesh.vertexCount == 0) return
+            Built(GpuMesh.upload(engine, mesh), null)
+        }
+        rebuilt[e] = built
+        show(e, built.mesh, mats, blended, shadows)
     }
 
     protected fun setVisible(e: Int, on: Boolean) {
@@ -324,7 +351,9 @@ abstract class KitObject3d(
         materials.clear()
         meshes.forEach { it.destroy(engine) }
         meshes.clear()
-        rebuilt.values.forEach { it.destroy(engine) }
+        sharedKeys.forEach(core.meshes::release)
+        sharedKeys.clear()
+        rebuilt.values.forEach(::drop)
         rebuilt.clear()
         holds.releaseAll()
         screen.invalidate()

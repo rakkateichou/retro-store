@@ -53,6 +53,27 @@ sealed interface BottomView {
             }
         }
 
+        /** The game [view] is about, where the cursor's moves change it: the details' and a console page's. */
+        fun gameOf(view: BottomView): String? = when (view) {
+            is Details -> view.details.item.id
+            is Console -> view.console.game?.item?.id
+            else -> null
+        }
+
+        /**
+         * Whether going from [shown] to [live] is only the cursor passing on to another game (the same panel, another
+         * game in it): while it runs ([StoreState.fast]) the bottom screen can wait for it to rest ([STEADY_MS]).
+         */
+        fun passing(shown: BottomView, live: BottomView): Boolean =
+            shown::class == live::class && gameOf(shown) != null && gameOf(live) != null && gameOf(shown) != gameOf(live)
+
+        /**
+         * How long the cursor rests before the bottom screen shows the game it ran to. A held D-pad steps every 50 ms:
+         * laying out each passing game's details and media took 10-35 ms of the main thread the top screen's shelf
+         * glides on.
+         */
+        const val STEADY_MS = 140L
+
         /** The mini download strip under [view]: the details, install and console panels have one. */
         fun miniStrip(state: StoreState, view: BottomView): MiniStripModel? = when (view) {
             is Details -> MiniStripModel.of(state.data, view.details.item)

@@ -39,6 +39,7 @@ import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.Tab
 import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
+import com.santiifm.milou.store.ui.TextClip
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -388,11 +389,14 @@ class InstallPanelTest {
         s = StoreReducer.reduce(s, StoreInput.DownloadsChanged(listOf(loco(DownloadPhase.DOWNLOADING)))).state
         show(s)
         rule.onNodeWithText("Racing · 2005 · Studio Liverpool").assertIsDisplayed()
-        rule.onNodeWithText(long).assertIsDisplayed()
+        // Cut to the words its lines can show before it is measured (TextClip), the rest dropped.
+        val shown = TextClip.words(long, DESCRIPTION_LINES * TextClip.LINE_CHARS)
+        assertTrue(shown.length < long.length)
+        rule.onNodeWithText(shown).assertIsDisplayed()
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         val hold = rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot
         val strip = rule.onNodeWithTag("bottom:ministrip").fetchSemanticsNode().boundsInRoot
-        val text = rule.onNodeWithText(long).fetchSemanticsNode().boundsInRoot
+        val text = rule.onNodeWithText(shown).fetchSemanticsNode().boundsInRoot
         assertTrue("the description runs into the action: $text, $hold", text.bottom <= hold.top)
         assertTrue("the action runs into the strip: $hold, $strip", hold.bottom <= strip.top)
         assertTrue("the strip is past the screen: $strip in $root", strip.bottom <= root.bottom)

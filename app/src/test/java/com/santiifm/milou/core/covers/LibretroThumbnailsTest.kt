@@ -130,4 +130,15 @@ class LibretroThumbnailsTest {
         )
         assertEquals(listOf("Pokémon (USA)", "A \"B\" (Japan)"), names)
     }
+
+    @Test
+    fun `an index builds its lookups when it is made, so a lookup on the main thread builds nothing`() {
+        // Made where the list is read (off the main thread); a lazy index was built by the first loose lookup, on the
+        // store's main thread: a 200-500 ms hitch per console.
+        val lazies = ThumbnailIndex::class.java.declaredFields.filter { Lazy::class.java.isAssignableFrom(it.type) }
+        assertTrue("lazy: ${lazies.map { it.name }}", lazies.isEmpty())
+        val index = ThumbnailIndex(listOf("Grim Adventures of Billy _ Mandy, The (USA)", "Halo (USA)"))
+        assertEquals(listOf("Grim Adventures of Billy _ Mandy, The (USA)"), index.byLooseTitle(LibretroThumbnails.looseTitle("The Grim Adventures of Billy & Mandy")))
+        assertEquals(listOf("Halo (USA)"), index.byTitle("halo"))
+    }
 }

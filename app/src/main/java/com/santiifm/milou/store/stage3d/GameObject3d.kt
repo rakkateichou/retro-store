@@ -138,34 +138,34 @@ class GameObject3d(
     private var mshOn = false
 
     init {
-        show(tray, upload(geo.exterior()), mapOf(
+        show(tray, shared("exterior") { geo.exterior() }, mapOf(
             CaseGeometry.G_SHELL to shellMi, CaseGeometry.G_SPINE to spineMi, CaseGeometry.G_SIDE to spineMi, CaseGeometry.G_BACK to backMi))
-        show(plate, upload(geo.lidFront()), mapOf(
+        show(plate, shared("lidFront") { geo.lidFront() }, mapOf(
             CaseGeometry.G_PLATE to plateMi, CaseGeometry.G_HINGE to hingeMi, CaseGeometry.G_TAB to plateMi))
         buildCover(null)
 
         // Focus rings: on the front (on the lid, 1.4 dp in front of it) and around the spine (spine-focus).
-        show(ringF, upload(geo.focusRing(w, h, geo.radius)), mapOf(0 to ringFMi), blended = true)
-        show(ringS, upload(geo.focusRing(d, h, geo.radius)), mapOf(0 to ringSMi), blended = true)
+        show(ringF, shared("ringF") { geo.focusRing(w, h, geo.radius) }, mapOf(0 to ringFMi), blended = true)
+        show(ringS, shared("ringS") { geo.focusRing(d, h, geo.radius) }, mapOf(0 to ringSMi), blended = true)
         setVisible(ringF, false)
         setVisible(ringS, false)
 
         // The spine's download veil (scaled to the part still to download by set()).
-        show(veil, upload(geo.veil()), mapOf(0 to veilMi), blended = true)
+        show(veil, shared("veil") { geo.veil() }, mapOf(0 to veilMi), blended = true)
         setVisible(veil, false)
         register()
     }
 
     /** The cover split at the download fill line ([progress] null: no download, all colour), and its fill edge. */
     private fun buildCover(progress: Float?) {
-        rebuild(cover, geo.cover(progress), mapOf(CaseGeometry.G_GREY to greyMi, CaseGeometry.G_COLOUR to coverMi))
+        rebuild(cover, if (progress == null) "cover" else null, { geo.cover(progress) }, mapOf(CaseGeometry.G_GREY to greyMi, CaseGeometry.G_COLOUR to coverMi))
         rebuild(coverEdge, if (progress == null) MeshData() else geo.coverEdge(progress), mapOf(0 to edgeMi), blended = true)
     }
 
     /** The card's face split at its label's fill line, and the label's fill edge (once the card is built). */
     private fun buildCardFace(progress: Float?) {
         if (cardFace == 0) return
-        rebuild(cardFace, geo.cardFace(progress), mapOf(CaseGeometry.G_GREY to labelGreyMi, CaseGeometry.G_COLOUR to labelMi), shadows = false)
+        rebuild(cardFace, if (progress == null) "cardFace" else null, { geo.cardFace(progress) }, mapOf(CaseGeometry.G_GREY to labelGreyMi, CaseGeometry.G_COLOUR to labelMi), shadows = false)
         rebuild(cardEdge, if (progress == null) MeshData() else geo.cardEdge(progress), mapOf(0 to edgeMi), blended = true)
         // A rebuilt renderable comes back drawn: it follows the medium's visibility.
         setVisible(cardFace, mediumOn)
@@ -179,14 +179,14 @@ class GameObject3d(
     override fun buildFull() {
         if (format.kind != ObjectKind.CART) {
             interior = node(pose)
-            show(interior, upload(geo.interior()), mapOf(CaseGeometry.G_WALL to wallMi, CaseGeometry.G_FLOOR to floorMi))
+            show(interior, shared("interior") { geo.interior() }, mapOf(CaseGeometry.G_WALL to wallMi, CaseGeometry.G_FLOOR to floorMi))
             interiorParts += interior
             lidIn = node(lid, Mat4().translate(w / 2, 0f, 0f))
-            show(lidIn, upload(geo.lidInside()), mapOf(CaseGeometry.G_LID to lidMi))
+            show(lidIn, shared("lidInside") { geo.lidInside() }, mapOf(CaseGeometry.G_LID to lidMi))
             interiorParts += lidIn
             if (format.medium != MediumKind.NONE) {
                 msh = node(pose)
-                show(msh, upload(geo.mediumShadow()), mapOf(0 to mshMi), blended = true)
+                show(msh, shared("mediumShadow") { geo.mediumShadow() }, mapOf(0 to mshMi), blended = true)
                 setVisible(msh, false)
             }
             buildMedium()
@@ -207,7 +207,7 @@ class GameObject3d(
             MediumKind.DISC -> {
                 spin = node(medium)
                 val disc = node(spin)
-                val mesh = upload(geo.disc())
+                val mesh = shared("disc") { geo.disc() }
                 show(disc, mesh, mapOf(CaseGeometry.G_LABEL to labelMi, CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
                 sheen = node(medium)
                 show(sheen, mesh, mapOf(CaseGeometry.G_DATA to dataMi), shadows = false)
@@ -215,12 +215,12 @@ class GameObject3d(
             }
             MediumKind.UMD -> {
                 val body = node(medium)
-                show(body, upload(geo.umd()), mapOf(CaseGeometry.G_LABEL to labelMi, CaseGeometry.G_BACK to mediumBackMi, CaseGeometry.G_EDGE to mediumEdgeMi), shadows = false)
+                show(body, shared("umd") { geo.umd() }, mapOf(CaseGeometry.G_LABEL to labelMi, CaseGeometry.G_BACK to mediumBackMi, CaseGeometry.G_EDGE to mediumEdgeMi), shadows = false)
                 val c = geo.umdCentre()
                 val grp = node(medium, Mat4().translate(c.x, c.y, 0f))
                 spin = node(grp)
                 val disc = node(spin, Mat4().translate(0f, 0f, geo.umdDiscZ()))
-                val mesh = upload(geo.umdDisc())
+                val mesh = shared("umdDisc") { geo.umdDisc() }
                 show(disc, mesh, mapOf(CaseGeometry.G_EDGE to dataEdgeMi), shadows = false)
                 sheenZ = geo.umdDiscZ()
                 sheen = node(grp, Mat4().translate(0f, 0f, sheenZ))
@@ -228,12 +228,12 @@ class GameObject3d(
                 mediumParts += sheen
                 // The window last: blended, over the disc.
                 val glass = node(medium)
-                show(glass, upload(geo.umdWindow()), mapOf(0 to glassMi), blended = true)
+                show(glass, shared("umdWindow") { geo.umdWindow() }, mapOf(0 to glassMi), blended = true)
                 mediumParts += body; mediumParts += disc; mediumParts += glass
             }
             MediumKind.CARD -> {
                 val body = node(medium)
-                show(body, upload(geo.card()), mapOf(CaseGeometry.G_BACK to mediumBackMi, CaseGeometry.G_EDGE to mediumEdgeMi), shadows = false)
+                show(body, shared("card") { geo.card() }, mapOf(CaseGeometry.G_BACK to mediumBackMi, CaseGeometry.G_EDGE to mediumEdgeMi), shadows = false)
                 cardFace = node(medium)
                 cardEdge = node(medium, Mat4().translate(0f, 0f, geo.cardThickness() / 2 + EDGE_LIFT))
                 mediumParts += body
@@ -252,7 +252,7 @@ class GameObject3d(
      * and the rest faint, each over its own index range of the same buffers (see [ProgressRing]).
      */
     private inner class Ring(r: Float, at: V3, back: Boolean) {
-        val mesh = upload(ProgressRing.mesh(r))
+        val mesh = shared("ring:$r") { ProgressRing.mesh(r) }
         private val place = Mat4().translate(at.x, at.y, at.z).also { if (back) it.rotateY(180f) }
         val done = node(medium, Mat4().set(place))
         val rest = node(medium, Mat4().set(place))

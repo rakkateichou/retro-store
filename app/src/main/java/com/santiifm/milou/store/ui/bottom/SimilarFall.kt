@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -84,6 +85,21 @@ data class FallLayout(val places: List<Place>, val height: Float) {
             }
             return FallLayout(places, bottoms.maxOrNull() ?: 0f)
         }
+    }
+
+    /**
+     * The tiles (copy, index) on a view [view] px tall, or within [margin] px of it, with the fall [shift] px along and
+     * columns [col] px wide; [loops]: a second copy runs under the first. Composing only these: on a game page's
+     * opening, composing all of both copies (two texts and an image each) was a 40 ms frame on the Thor.
+     */
+    fun visible(shift: Float, col: Float, view: Float, loops: Boolean, margin: Float): Set<Pair<Int, Int>> {
+        val total = height * col
+        val out = HashSet<Pair<Int, Int>>()
+        for (copy in if (loops) 0..1 else 0..0) places.forEachIndexed { i, p ->
+            val top = p.top * col - shift + copy * total
+            if (top + p.h * col > -margin && top < view + margin) out += copy to i
+        }
+        return out
     }
 }
 
@@ -153,11 +169,15 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
                 }
             }
             // Every tile stays composed under its own key and only moves as the offset changes (read when placing, not
-            // when composing): a finger's drag or the flow never swaps one tile's cover for another's.
+            // when composing): a finger's drag or the flow never swaps one tile's cover for another's. Only those in
+            // view or about to be are composed; which they are changes only as one comes in or goes.
             val shift = { if (loops) ((offset % total) + total) % total else 0f }
+            val shown by remember(layout, colPx, view, loops) {
+                derivedStateOf { layout.visible(shift(), colPx, view, loops, margin = colPx) }
+            }
             for (copy in if (loops) listOf(0, 1) else listOf(0)) {
                 items.forEachIndexed { i, item ->
-                    key(copy, i) {
+                    if ((copy to i) in shown || picked == (copy to i)) key(copy, i) {
                         val p = layout.places[i]
                         val h = p.h * colPx
                         val x = p.col * (colPx + gapPx)

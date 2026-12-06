@@ -73,7 +73,7 @@ internal object MediaReducer {
         val video = items.getOrNull(page.media.tile) is MediaItem.Video
         val p = viewer.playback
         return when (b) {
-            Button.B -> Result(close(state, page))
+            Button.B -> close(state, page)
             Button.LEFT -> Result(view(state, page, items, page.media.tile - 1))
             Button.RIGHT -> Result(view(state, page, items, page.media.tile + 1))
             Button.A -> if (video) Result(play(state, page, p.copy(paused = !p.paused))) else Result(state)
@@ -97,7 +97,7 @@ internal object MediaReducer {
         val page = state.gamePage ?: return Result(state)
         val items = items(state, page)
         val button = when (t) {
-            is MediaTap.Tile -> return if (t.index in items.indices) Result(view(state, page, items, t.index)) else Result(state)
+            is MediaTap.Tile -> return if (t.index in items.indices) Result(view(state, page, items, t.index, t.leavesPage)) else Result(state)
             MediaTap.PlayPause -> Button.A
             MediaTap.SeekBack -> Button.L1
             MediaTap.SeekForward -> Button.R1
@@ -134,7 +134,7 @@ internal object MediaReducer {
         return when (event) {
             PlayerEvent.Playing -> Result(play(state, page, p.copy(started = true, paused = false)))
             PlayerEvent.Paused -> Result(play(state, page, p.copy(paused = true)))
-            PlayerEvent.Ended -> Result(close(state, page))
+            PlayerEvent.Ended -> close(state, page)
             is PlayerEvent.Error -> {
                 // On to the next item: the video leaves the strip, and the viewer shows what comes after it.
                 val media = state.data.media
@@ -175,7 +175,7 @@ internal object MediaReducer {
      * The viewer on [index] (opened on it, or moved there from another item). Leaving the video lets its player go:
      * coming back makes a new one, which goes on from where the video was.
      */
-    private fun view(state: StoreState, page: Page.GamePage, items: List<MediaItem>, index: Int): StoreState {
+    private fun view(state: StoreState, page: Page.GamePage, items: List<MediaItem>, index: Int, leavesPage: Boolean = false): StoreState {
         if (index !in items.indices) return state
         val viewer = page.media.viewer
         val playback = when {
@@ -183,14 +183,20 @@ internal object MediaReducer {
             index == page.media.tile -> viewer.playback
             else -> viewer.playback.copy(started = false, paused = false, seek = null)
         }
-        return with(state, page, PageMedia(index, items[index].id, Viewer(playback)))
+        return with(state, page, PageMedia(index, items[index].id, Viewer(playback, viewer?.leavesPage ?: leavesPage)))
     }
 
     private fun play(state: StoreState, page: Page.GamePage, playback: VideoPlayback): StoreState =
-        with(state, page, page.media.copy(viewer = Viewer(playback)))
+        with(state, page, page.media.copy(viewer = page.media.viewer?.copy(playback = playback) ?: Viewer(playback)))
 
-    /** The viewer closes; the cursor stays on the item's tile. */
-    private fun close(state: StoreState, page: Page.GamePage): StoreState = with(state, page, page.media.copy(viewer = null))
+    /**
+     * The viewer closes; the cursor stays on the item's tile. Opened from a shelf's media ([Viewer.leavesPage]), the
+     * page goes too: back to the shelf, as B on the page would.
+     */
+    private fun close(state: StoreState, page: Page.GamePage): Result {
+        val closed = with(state, page, page.media.copy(viewer = null))
+        return if (page.media.viewer?.leavesPage == true) StoreReducer.reduce(closed, StoreInput.Press(Button.B)) else Result(closed)
+    }
 
     /**
      * Every game page's strip cursor and viewer after its items changed: on its item if it is still there; else on
