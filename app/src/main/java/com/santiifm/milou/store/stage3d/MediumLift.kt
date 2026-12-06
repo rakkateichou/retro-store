@@ -34,17 +34,19 @@ data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, 
         private const val MARGIN = 0.06f
 
         /**
-         * How far a whole object ([w] x [h] x [d], turned about its centre) rises when [o] turns it on top of its pose's
-         * turn ([rx], [ry], [rz] degrees, as [KitObject3d] applies them): as much as its lowest corner goes below
-         * where it was without [o], so it stays above what it stood on.
+         * How much of a whole object's contact shadow stays (1: all, 0: none) while [o] turns it about its centre on
+         * top of its pose's turn ([rx], [ry], [rz] degrees, as [KitObject3d] applies them), its centre [above] the
+         * shadow. The object never rises for a turn (that reads as a jump); where the turn takes its lowest corner
+         * down to the shadow, the shadow has faded out instead, so no corner ever lies in it. It starts fading as the
+         * corner sets off from where it was, unturned, so a small turn fades it only a little.
          */
-        fun pose(o: Orient, rx: Float, ry: Float, rz: Float, w: Float, h: Float, d: Float): Float {
-            if (o.identity) return 0f
+        fun shadowLeft(o: Orient, rx: Float, ry: Float, rz: Float, w: Float, h: Float, d: Float, above: Float): Float {
+            if (o.identity) return 1f
             fun low(m: Mat4) = abs(m.m[1]) * w / 2f + abs(m.m[5]) * h / 2f + abs(m.m[9]) * d / 2f
-            val rest = Mat4().rotateX(-rx).rotateY(ry).rotateZ(-rz)
-            val turned = o.applyTo(Mat4()).rotateX(-rx).rotateY(ry).rotateZ(-rz)
-            val most = sqrt(w * w + h * h + d * d) / 2f - low(rest)
-            return max(low(turned) - low(rest), most * ramp(o)) * (1f + MARGIN)
+            val gap0 = above - low(Mat4().rotateX(-rx).rotateY(ry).rotateZ(-rz))
+            if (gap0 <= 0f) return 1f
+            val gap = above - low(o.applyTo(Mat4()).rotateX(-rx).rotateY(ry).rotateZ(-rz))
+            return (gap / gap0).coerceIn(0f, 1f)
         }
 
         /**
