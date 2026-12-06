@@ -47,15 +47,12 @@ class GamePageViewTest {
     }
 
     @Test
-    fun `Get shows A only while A gets it, not with the cursor on Remove beside it`() {
-        val get = GamePageModel.of(state, state.gamePage!!).copy(action = ActionState.Get(1_000L), removable = true)
-        var m by mutableStateOf(get.copy(onRemove = true))
+    fun `Get, Remove and the achievements are the bottom screen's, not the page's`() {
+        val m = GamePageModel.of(state, state.gamePage!!).copy(action = ActionState.Get(1_000L), removable = true)
         rule.setContent { RetroStoreTheme { GamePageView(m, null, {}, showObject = false) } }
-        val glyph = hasText("A") and hasAnyAncestor(hasTestTag("page:action"))
-        rule.onAllNodes(glyph, useUnmergedTree = true).assertCountEquals(0)
-
-        m = get.copy(onRemove = false)
-        rule.waitForIdle()
-        rule.onAllNodes(glyph, useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithTag("page:action", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("page:remove", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodes(hasText("Get") or hasText("Achievements"), useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("page:back", useUnmergedTree = true).assertCountEquals(1)
     }
 }

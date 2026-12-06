@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -126,6 +129,26 @@ class InstallPanelTest {
         state = StoreReducer.reduce(page(ct, ctVersions, similar = null), StoreInput.SimilarLoaded(ct.key, listOf(ff7))).state
         rule.waitForIdle()
         assertEquals(beside, rule.onNodeWithTag("bottom:hold").fetchSemanticsNode().boundsInRoot.width, 0.5f)
+    }
+
+    @Test
+    fun `the pad's cursor on the page's action shows on the bottom screen's Get, with A, and Right takes it to Remove`() {
+        show(page(ct, ctVersions))
+        val glyph = hasText("A") and hasAnyAncestor(hasTestTag("bottom:hold"))
+        rule.onAllNodes(glyph, useUnmergedTree = true).assertCountEquals(1)
+
+        // An installed game: Remove beside it, where Right takes the cursor (and A no longer gets).
+        val dante = StoreFixtures.game(StoreFixtures.PSP, "Dante's Inferno", owned = true)
+        val v = VersionGrouper.group(listOf(CatalogFixtures.file("Dante's Inferno (USA).zip", 1_000, consoleId = StoreFixtures.PSP)))
+        val owned = v.copy(versions = v.versions.map { it.copy(inLibrary = true, present = it.discs.map { d -> d.fileName }.toSet()) })
+        state = page(dante, owned)
+        rule.waitForIdle()
+        assertTrue((BottomView.of(state) as BottomView.Install).panel.actionFocused)
+        state = StoreReducer.reduce(state, StoreInput.Press(Button.RIGHT)).state
+        rule.waitForIdle()
+        val panel = (BottomView.of(state) as BottomView.Install).panel
+        assertTrue(panel.onRemove)
+        assertTrue(!panel.actionFocused)
     }
 
     @Test

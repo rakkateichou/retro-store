@@ -258,7 +258,7 @@ private fun InstallColumn(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove
             val id = dlc.dlc.contentId
             HoldAction("dlc:$id", dlc.action!!, tap, get = TapTarget.GetDlc(id), cancel = TapTarget.CancelDlc(id))
         } else {
-            ActionRow(p.item.id, p.action, tap, remove)
+            ActionRow(p.item.id, p.action, tap, remove, focused = p.actionFocused, onRemove = p.onRemove)
         }
     }
 }
@@ -447,14 +447,21 @@ private fun ConsolePanel(c: ConsolePanelModel, dim: () -> Float, tap: (TapTarget
 
 /** The panel's action, with Remove beside it where the game can be removed from here (#24): [✓ Installed] [Remove]. */
 @Composable
-private fun ActionRow(id: String, action: ActionState, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
+private fun ActionRow(
+    id: String,
+    action: ActionState,
+    tap: (TapTarget) -> Unit,
+    remove: RemoveOffer?,
+    focused: Boolean = false,
+    onRemove: Boolean = false,
+) {
     if (remove?.id != id) {
-        HoldAction(id, action, tap)
+        HoldAction(id, action, tap, focused = focused)
         return
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.weight(1f)) { HoldAction(id, action, tap) }
-        RemoveButton(ActionSize.PANEL.height, focused = false, Modifier.testTag("bottom:remove-ask"), key = remove.key) { tap(RemoveTap.Ask(id)) }
+        Box(Modifier.weight(1f)) { HoldAction(id, action, tap, focused = focused) }
+        RemoveButton(ActionSize.PANEL.height, focused = onRemove, Modifier.testTag("bottom:remove-ask"), key = remove.key) { tap(RemoveTap.Ask(id)) }
     }
 }
 
@@ -472,6 +479,8 @@ private fun HoldAction(
     cancelLabel: String? = null,
     get: TapTarget = TapTarget.Get(id),
     cancel: TapTarget = TapTarget.Cancel(id),
+    /** The pad's cursor is on it: ringed, and Get shows A. */
+    focused: Boolean = false,
 ) {
     val target = when (action) {
         is ActionState.Get -> get
@@ -480,14 +489,14 @@ private fun HoldAction(
         ActionState.Installed, ActionState.Checking -> null
     }
     if (target == null) {
-        ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth())
+        ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth(), focused = focused)
         return
     }
-    key(id, target) { HoldTarget(action, target, tap, cancelLabel) }
+    key(id, target) { HoldTarget(action, target, tap, cancelLabel, focused) }
 }
 
 @Composable
-private fun HoldTarget(action: ActionState, target: TapTarget, tap: (TapTarget) -> Unit, cancelLabel: String?) {
+private fun HoldTarget(action: ActionState, target: TapTarget, tap: (TapTarget) -> Unit, cancelLabel: String?, focused: Boolean = false) {
     var pressed by remember { mutableStateOf(false) }
     var brushes by remember { mutableIntStateOf(0) }
     var keep by remember { mutableStateOf(false) }
@@ -513,7 +522,7 @@ private fun HoldTarget(action: ActionState, target: TapTarget, tap: (TapTarget) 
                     contentAlignment = Alignment.Center,
                 ) { Text(cancelLabel, color = Retro.text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             } else {
-                ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth())
+                ActionPill(action, ActionSize.PANEL, Modifier.fillMaxWidth(), focused = focused, glyph = focused)
             }
         }
         Text(

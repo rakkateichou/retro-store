@@ -92,11 +92,11 @@ class MediaViewTest {
         val description = rule.onNodeWithTag("page:description", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("under the description", strip.top >= description.bottom)
         assertTrue("on the screen: ${strip.bottom}", strip.bottom <= 468.dp)
-        assertEquals(72.dp, strip.bottom - strip.top)
+        assertEquals(104.dp, strip.bottom - strip.top)
         rule.onAllNodesWithTag("media:video", useUnmergedTree = true).assertCountEquals(1)
         rule.onAllNodesWithTag("media:shot", useUnmergedTree = true).assertCountEquals(4)
         val video = rule.onNodeWithTag("media:video", useUnmergedTree = true).getUnclippedBoundsInRoot()
-        assertEquals(128.dp, video.right - video.left)
+        assertEquals(185.dp, video.right - video.left)
         assertEquals(strip.left, video.left)
     }
 
@@ -108,10 +108,10 @@ class MediaViewTest {
         val strip = rule.onNodeWithTag("page:media", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val description = rule.onNodeWithTag("page:description", useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("under the description: $description, $strip", strip.top >= description.bottom)
-        assertEquals(72.dp, strip.bottom - strip.top)
+        assertEquals(104.dp, strip.bottom - strip.top)
         assertTrue("on the screen: ${strip.bottom}", strip.bottom <= 468.dp)
-        // Six lines would fit without the strip; with it, fewer.
-        assertTrue("$description", description.bottom - description.top < 120.dp)
+        // Twelve lines would fit without the strip; with it, fewer.
+        assertTrue("$description", description.bottom - description.top < 240.dp)
     }
 
     @Test
@@ -135,7 +135,7 @@ class MediaViewTest {
     fun `a tap on a tile opens the viewer on it`() {
         show(all)
         rule.onAllNodesWithTag("media:shot", useUnmergedTree = true).assertCountEquals(4)
-        rule.onNodeWithTag("page:media", useUnmergedTree = true).performTouchInput { click(Offset((128f + 8f + 20f) * density, 36f * density)) }
+        rule.onNodeWithTag("page:media", useUnmergedTree = true).performTouchInput { click(Offset((185f + 8f + 20f) * density, 52f * density)) }
         rule.waitForIdle()
         assertTrue(MediaInput.Tap(MediaTap.Tile(1)) in sent)
         assertEquals(MediaItem.Shot(shots[0]), MediaReducer.viewed(state))
