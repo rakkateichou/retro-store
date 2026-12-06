@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,7 +106,7 @@ class FlatStage : Stage {
             Box(Modifier.fillMaxSize()) {
                 when (s.world) {
                     World.STORE -> StoreWorld(s, onTap, still)
-                    World.LIBRARY -> ShelvesWorld(s, onTap, still) { row, o -> TapTarget.LibraryItem(row.key, o.id) }
+                    World.LIBRARY -> LibraryWorld(s, onTap, still)
                     World.DOWNLOADS -> ShelvesWorld(s, onTap, still) { _, o -> TapTarget.DownloadItem(o.id) }
                     World.SEARCH -> if (s.tiles != null) TilesWorld(s.tiles, onTap, still)
                     else s.grid?.let { GridWorld(it, s.fast, still) { o -> onTap(TapTarget.SearchResult(o.id)) } }
@@ -163,6 +164,80 @@ private fun StoreWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean
         }
     }
 }
+
+/**
+ * Milou r: the Library's bookcase ([LibraryShelf]) drawn flat: its planks, a bookend and a tag at each console's set,
+ * the games as they rest (a face-out one as its tile, the others as their spines, leaning or lying as they do), the
+ * focused one out as its tile, its caption under the plank.
+ */
+@Composable
+private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean) {
+    val pack = remember(s.rows) { LibraryShelf.of(LibraryShelf.groupsOfScene(s.rows)) }
+    val at = s.rows.getOrNull(s.row)?.let { r -> pack.find(s.row, r.col.coerceIn(0, max(0, r.objects.size - 1))) }
+    val fp = at?.first ?: 0
+    val camTarget = SceneLayout.plankCamY(fp)
+    val cam = rememberGlide(
+        camTarget, if (s.fast) SceneLayout.CAMERA_FAST_MS else SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still,
+    )
+    Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
+        pack.planks.forEachIndexed { p, plank ->
+            val top = SceneLayout.plankTop(p)
+            if (top + SceneLayout.LIB_BAY < camTarget - SceneLayout.LIB_BAY || top > camTarget + H + SceneLayout.LIB_BAY) return@forEachIndexed
+            val line = top + SceneLayout.LIB_LINE
+            val active = p == fp
+            val focus = if (active) at?.second ?: -1 else -1
+            val pulled = LibraryShelf.pull(plank, focus)
+            val shade = if (active) 1f else 0.55f
+            Box(
+                Modifier.offset(0.dp, line.dp).size(W.dp, LIP.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF6A4A31), Color(0xFF180F0A)))),
+            )
+            plank.ends.forEachIndexed { i, e ->
+                Box(
+                    Modifier.offset((PX + e.x + pulled.endShift[i]).dp, (line - e.h).dp).size(LibraryShelf.BOOKEND_T.dp, e.h.dp)
+                        .background(Color(FLAT_BOOKENDS[Math.floorMod(e.tone, FLAT_BOOKENDS.size)])),
+                )
+            }
+            plank.tags.forEachIndexed { i, t ->
+                Text(
+                    t.text, style = Retro.small.copy(fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFFF2F1EB)), maxLines = 1,
+                    modifier = Modifier.offset((PX + t.x + pulled.tagShift[i]).dp, (line + 1.5f).dp).rotate(t.tilt)
+                        .background(Color(FLAT_TAPES[Math.floorMod(t.tone, FLAT_TAPES.size)]), RoundedCornerShape(1.5.dp))
+                        .padding(horizontal = 4.dp),
+                )
+            }
+            plank.pieces.forEachIndexed { i, q ->
+                val row = s.rows[q.group]
+                val o = row.objects[q.col]
+                val focused = i == focus
+                val tap = { onTap(TapTarget.LibraryItem(row.key, o.id)) }
+                key(o.id) {
+                    if (focused || q.pose == LibraryShelf.Pose.FACE) {
+                        val x = PX + q.cx + pulled.shift[i] - q.w / 2
+                        ObjectTile(o, Modifier.offset(x.dp, (line - q.h).dp).size(q.w.dp, q.h.dp).alpha(shade), focused, tap)
+                        if (focused) Caption(o, Modifier.offset(x.dp, (line + LIP + 6).dp), true)
+                    } else {
+                        // Its spine, rolled about its middle and lifted as it rests.
+                        val cx = PX + q.cx + pulled.shift[i]
+                        val cy = line - q.h / 2 - pulled.lift[i]
+                        Box(
+                            Modifier.offset((cx - q.d / 2).dp, (cy - q.h / 2).dp).size(q.d.dp, q.h.dp)
+                                .graphicsLayer { rotationZ = pulled.lean[i] }
+                                .alpha(shade)
+                                .background(Color(0xFF34343C))
+                                .border(0.5.dp, Color(0x40FFFFFF))
+                                .testTag("spine:${o.id}")
+                                .clickable(remember { MutableInteractionSource() }, indication = null, onClick = tap),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private val FLAT_BOOKENDS = longArrayOf(0xFF8E949C, 0xFFA8432F, 0xFF2F7385, 0xFFC4922F)
+private val FLAT_TAPES = longArrayOf(0xFF1E1E21, 0xFFB42A22, 0xFF1D4F9E, 0xFF1F6E3E)
 
 /** The Library's and Downloads' worlds: their shelves, one per row, every object labelled. */
 @Composable

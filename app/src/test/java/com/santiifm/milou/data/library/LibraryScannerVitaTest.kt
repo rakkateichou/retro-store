@@ -70,8 +70,8 @@ class LibraryScannerVitaTest {
 
         assertEquals(mapOf("psvita/P4G.dpt" to "gravity rush (usa)"), nameKeys())
         assertEquals(
-            "a console whose catalog doesn't file its games isn't scanned for it",
-            emptyList<String>(),
+            "every console is scanned again for its catalog (its games are filed by title too)",
+            listOf("later"),
             runBlocking { kit.db.libraryDao().allEntries() }.filter { it.consoleId == "nintendo_gameboy_advance" }.map { it.nameKey },
         )
     }

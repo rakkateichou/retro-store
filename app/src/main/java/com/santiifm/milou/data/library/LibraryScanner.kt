@@ -34,6 +34,9 @@ import javax.inject.Singleton
  * Milou r: a PS Vita stub (`.dpt`) counts as the catalog game whose title id it names, whatever it is called (the
  * owner's `GRAVITY RUSH.dpt` is Gravity Rush (USA), PCSA00011), and by its file name only when the catalog has no
  * file of that title id.
+ *
+ * Milou r: a game whose name the catalog doesn't know counts as the catalog file of its title it most likely is
+ * ([LibraryTitles]).
  */
 @Singleton
 class LibraryScanner internal constructor(
@@ -88,13 +91,11 @@ class LibraryScanner internal constructor(
     }
 
     /**
-     * Milou r: [consoleId]'s catalog came in or changed (a scrape, Refresh catalog). A console whose emulator installs
-     * the games (PS Vita) is scanned again: its stubs are filed by the catalog's title ids, which a scan before the
+     * Milou r: [consoleId]'s catalog came in or changed (a scrape, Refresh catalog), so its library is scanned again:
+     * games are filed by the catalog's titles ([byTitle]) and PS Vita stubs by its title ids, which a scan before the
      * catalog came didn't have.
      */
-    suspend fun catalogChanged(consoleId: String) {
-        if (locator.platformFor(consoleId)?.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) scanConsole(consoleId)
-    }
+    suspend fun catalogChanged(consoleId: String) = scanConsole(consoleId)
 
     private suspend fun scanLocked(consoleId: String, root: File) {
         val platform = locator.platformFor(consoleId)
@@ -104,7 +105,35 @@ class LibraryScanner internal constructor(
         }
         var entries = entriesIn(File(root, platform.id), platform.id, consoleId)
         if (platform.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) entries = entries.map { byTitleId(it) }
-        libraryDao.replaceConsole(consoleId, entries)
+        libraryDao.replaceConsole(consoleId, byTitle(consoleId, entries))
+    }
+
+    /**
+     * Milou r: [entries] with each one whose name the catalog doesn't know filed under the catalog file of its title
+     * that it most likely is ([LibraryTitles]): `Metal Gear Solid (Disc 1) (v1.1)` and its `.bin` and `.cue` are
+     * `Metal Gear Solid (USA) (Disc 1) (Rev 1)`. One without a catalog file of its title keeps its own name.
+     */
+    private suspend fun byTitle(consoleId: String, entries: List<LibraryEntryEntity>): List<LibraryEntryEntity> {
+        if (entries.isEmpty()) return entries
+        val known = HashSet<String>()
+        entries.mapTo(LinkedHashSet()) { it.nameKey }.chunked(MAX_KEYS).forEach { known += libraryDao.knownKeys(consoleId, it) }
+        val strays = entries.filter { it.nameKey !in known }
+        if (strays.isEmpty()) return entries
+        val infos = strays.associate { e -> File(e.path).let { e.path to LibraryTitles.info(it.name, it.isDirectory) } }
+        val titles = infos.values.flatMapTo(LinkedHashSet()) { LibraryTitles.titles(it.title) }.toList()
+        val byKey = HashMap<String, MutableList<LibraryTitles.Candidate>>()
+        titles.chunked(MAX_TITLES).forEach { some ->
+            for (f in libraryDao.filesOfTitles(consoleId, some, some.map(LibraryTitles::key).distinct())) {
+                byKey.getOrPut(LibraryTitles.key(f.title)) { ArrayList() } +=
+                    LibraryTitles.Candidate(f.nameKey, f.fileName.ifEmpty { f.name }, f.disc, f.regionRank, f.flags)
+            }
+        }
+        if (byKey.isEmpty()) return entries
+        return entries.map { e ->
+            val info = infos[e.path] ?: return@map e
+            val candidates = LibraryTitles.titleKeys(info.title).flatMap { byKey[it].orEmpty() }.distinctBy { it.nameKey }
+            LibraryTitles.best(info, candidates)?.let { e.copy(nameKey = it) } ?: e
+        }
     }
 
     /** A PS Vita stub [entry], filed under the catalog game of the title id it names (when the catalog has it). */
@@ -122,6 +151,12 @@ class LibraryScanner internal constructor(
 
     companion object {
         private const val TAG = "LibraryScanner"
+
+        /** Name keys per [LibraryDao.knownKeys] (each is bound twice; SQLite takes 999 arguments). */
+        private const val MAX_KEYS = 450
+
+        /** Titles per [LibraryDao.filesOfTitles] (bound as written and in lower case). */
+        private const val MAX_TITLES = 400
 
         /**
          * Milou r: the library entries of the platform folder [dir] ([platformId]'s) for [consoleId], three levels

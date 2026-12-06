@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.swipeDown
+import com.santiifm.milou.store.input.SendPath
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.state.MediaInput
@@ -62,6 +63,8 @@ class TurntableHostTest {
         val shown = mutableListOf<Pair<String, Float>>()
         val inspects = mutableListOf<Orient?>()
         var released = false
+        var margin = 0f
+        override fun margin(dp: Float) { margin = dp }
         override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient?) {
             shown += game.id to turn
             inspects += inspect
@@ -107,13 +110,19 @@ class TurntableHostTest {
         floatArrayOf(r.left / d, r.top / d, r.right / d, r.bottom / d)
     }
 
-    /** The inspected medium's view: in the middle, larger, all of it on the screen. */
+    /**
+     * The inspected medium's view: in the middle, larger, all of it on the screen, and as wide as the screen, so a
+     * medium turned every way isn't cut off at its sides (an NES cart's corners were): the turntable in its middle as
+     * large as before, the renderer told of the room beside it.
+     */
     private fun assertInspected() {
         val b = boundsDp()
-        assertEquals(TurntableZoom.W * TurntableZoom.SIDE, b[2] - b[0], 0.5f)
+        assertEquals("as wide as the screen", 538f, b[2] - b[0], 0.5f)
         assertEquals(538f / 2, (b[0] + b[2]) / 2, 0.5f)
         assertEquals("all of it on the screen, the medium's top too", TurntableZoom.INSPECT_TOP, b[1], 0.5f)
         assertTrue(b[3] <= 468f)
+        val room = (538f - TurntableZoom.W * TurntableZoom.SIDE) / 2
+        assertEquals(room / TurntableZoom.SIDE, made.last().margin, 0.05f)
     }
 
     /** The medium's flight down (its wait for the top screen's to leave is a delay, which idling doesn't run). */
@@ -157,6 +166,29 @@ class TurntableHostTest {
         rule.mainClock.advanceTimeBy(BottomView.STEADY_MS + 50)
         rule.waitForIdle()
         assertTrue("the game it rests on", shows(ranTo) && !shows(second))
+    }
+
+    @Test
+    fun `the medium comes in along its line from where it was on the top screen, and lands in the middle`() {
+        // Sent from the top screen's left: its line runs down and to the right.
+        val slope = SendPath.aim(0f, 200f, 960f, 540f, 0.14f)
+        try {
+            assertTrue(slope > 0.2f)
+            show(StoreFixtures.loaded())
+            rule.mainClock.autoAdvance = false
+            press(Button.SELECT)
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeBy(SendFlight.arriveMs(cart = false) + SendFlight.IN_MS / 4L)
+            val b = boundsDp()
+            val above = TurntableZoom.INSPECT_TOP - b[1]
+            assertTrue("on its way: ${b.toList()}", above > 20f)
+            assertEquals("left of the middle, on the line", 538f / 2 - above * slope, (b[0] + b[2]) / 2, 1f)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertInspected()
+        } finally {
+            SendPath.aim(480f, 0f, 960f, 540f, 0.14f)
+        }
     }
 
     @Test
@@ -268,6 +300,22 @@ class TurntableHostTest {
         rule.waitForIdle()
         assertEquals(item.id, (state.top as Page.GamePage).item.id)
         assertEquals(MediaItem.Shot("https://x/1.png"), MediaReducer.viewed(state))
+    }
+
+    @Test
+    fun `while the game's media are looked up the column waits empty, no box art first, which shows for a game with none`() {
+        val loaded = StoreFixtures.loaded()
+        val key = Turntable.item(loaded)!!.gameKey!!
+        show(loaded)
+        rule.onAllNodesWithTag("bottom:media:cover", useUnmergedTree = true).assertCountEquals(0)
+        state = StoreReducer.reduce(state, MediaInput.Loaded(key, GameMedia(shots = listOf("https://x/1.png")))).state
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("bottom:media:shot", useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithTag("bottom:media:cover", useUnmergedTree = true).assertCountEquals(0)
+        state = StoreReducer.reduce(state, MediaInput.Loaded(key, GameMedia())).state
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("bottom:media:shot", useUnmergedTree = true).assertCountEquals(0)
+        rule.onAllNodesWithTag("bottom:media:cover", useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test

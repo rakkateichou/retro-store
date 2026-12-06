@@ -14,7 +14,9 @@ enum class ObjState { SHELF, SPINE, FOCUS, SPINE_FOCUS, OPEN }
  * downloading); [dim] (shelves out of focus); [zoom] (a page shows a small medium larger once it is out; 0 = off);
  * [inspect] (with [ObjState.OPEN]: the bottom screen's inspection, the medium out in front of the case, large and
  * facing the viewer, for a finger to turn every way; a cartridge comes forward itself); [shift] dp along its track
- * (CSS x: the Library's rack makes room for the game pulled out of it), its contact shadow going with it;
+ * (CSS x: the Library's planks make room for the game pulled out of them), its contact shadow going with it;
+ * [lift] dp up and [lean] degrees clockwise on the screen (Milou r: the Library's games leaning on each other or lying
+ * in a pile; about its middle, after its own turn), gliding as it comes out and goes back;
  * [turnable] (with [ObjState.OPEN]: the page, where the stick and a finger turn the medium): the medium comes out of
  * its seat as far as any turn needs ([CaseRig.turnLift]) as the case opens, so a turn only turns it.
  * [sent] (Milou r, with [ObjState.FOCUS]: the game is inspected on the bottom screen): a case opens where it stands
@@ -34,6 +36,8 @@ data class ObjLook(
     val shift: Float = 0f,
     val turnable: Boolean = false,
     val sent: Boolean = false,
+    val lift: Float = 0f,
+    val lean: Float = 0f,
 )
 
 /**
@@ -48,6 +52,10 @@ class RigPose {
 
     /** The part of [tx] that is the look's [ObjLook.shift]: the contact shadow moves with it. */
     var shift = 0f
+
+    /** The look's [ObjLook.lift] (dp up) and [ObjLook.lean] (degrees clockwise on the screen) now. */
+    var lift = 0f
+    var lean = 0f
     var lid = 0f
     var mx = 0f; var my = 0f; var mz = 0f; var mrx = 0f; var mry = 0f; var msc = 1f
     var shadowOpacity = 0.9f; var shadowScale = 1f
@@ -103,9 +111,10 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     private val mrx = Tween(0f); private val mry = Tween(0f); private val msc = Tween(1f / mz)
     private val so = Tween(0.9f); private val ss = Tween(1f)
     private val sh = Tween(0f)
+    private val li = Tween(0f); private val le = Tween(0f)
     private val ringF = Tween(0f); private val ringS = Tween(0f)
     private val mshX = Tween(0f); private val mshY = Tween(0f); private val mshS = Tween(1f); private val mshO = Tween(0f)
-    private val pose = listOf(tx, ty, tz, rx, ry, rz, so, ss, sh)
+    private val pose = listOf(tx, ty, tz, rx, ry, rz, so, ss, sh, li, le)
     private val medium = listOf(mx, my, mzT, mrx, mry, msc)
     private val all = pose + lid + medium + ringF + ringS + mshX + mshY + mshS + mshO
 
@@ -159,7 +168,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             p(tx, t[0]); p(ty, t[1]); p(tz, t[2]); p(rx, t[3]); p(ry, t[4]); p(rz, t[5])
             l(lid, t[6])
             m(mx, t[7]); m(my, t[8]); m(mzT, t[9]); m(mrx, t[10]); m(mry, t[11]); m(msc, t[12])
-            p(so, t[13]); p(ss, t[14]); p(sh, t[19])
+            p(so, t[13]); p(ss, t[14]); p(sh, t[19]); p(li, t[20]); p(le, t[21])
             m(mshX, t[15]); m(mshY, t[16]); m(mshS, t[17]); m(mshO, t[18])
             // The medium shows once the lid has started to swing (never through the closed lid) and stays out until
             // the close has put it back; the inside shows while open and until the close has ended.
@@ -211,6 +220,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     /** The pose at [nowNanos] into [out]; true while anything still moves. */
     fun sample(nowNanos: Long, out: RigPose): Boolean {
         out.shift = sh.value(nowNanos)
+        out.lift = li.value(nowNanos); out.lean = le.value(nowNanos)
         out.tx = tx.value(nowNanos) + out.shift; out.ty = ty.value(nowNanos); out.tz = tz.value(nowNanos)
         out.rx = rx.value(nowNanos); out.ry = ry.value(nowNanos); out.rz = rz.value(nowNanos)
         out.lid = lid.value(nowNanos)
@@ -280,8 +290,10 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             m = floatArrayOf(r[0], r[1], r[2], 0f, 0f)
             if (s.state == ObjState.OPEN && s.inspect) {
                 // Out in front of the case, over the object's own centre where it stood (undo the pose's step back),
-                // lifted clear of the platter it stood on.
-                m = floatArrayOf(-ptx, -pty - h * INSPECT_LIFT, -ptz + h * INSPECT_FRONT, 0f, 0f)
+                // lifted clear of the platter it stood on. Milou r: a disc at the middle of the bottom screen whatever
+                // its case's height (a tall case had put it near the top), [INSPECT_DISC_UP] over the object's base.
+                val up = if (format.medium == MediumKind.DISC) h / 2f - INSPECT_DISC_UP else -h * INSPECT_LIFT
+                m = floatArrayOf(-ptx, -pty + up, -ptz + h * INSPECT_FRONT, 0f, 0f)
             } else if (s.state == ObjState.OPEN || s.sent) {
                 val dl = s.progress != null
                 m = when (format.medium) {
@@ -318,17 +330,20 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             )
         }
         return floatArrayOf(ptx, pty, ptz, prx, pry, prz, lidA, m[0], m[1], m[2], m[3], m[4], sc, sO, sS,
-            msh[0], msh[1], msh[2], msh[3], s.shift)
+            msh[0], msh[1], msh[2], msh[3], s.shift, s.lift, s.lean)
     }
 
-    /** How much larger the inspected medium shows: its longer side [INSPECT_DP] across, never smaller than it is. */
+    /**
+     * How much larger the inspected medium shows: its longer side [INSPECT_DP] across ([INSPECT_DISC_DP] for a CD or
+     * DVD, as large as a cartridge shows; a GameCube's smaller disc as it was), never smaller than it is.
+     */
     fun inspectScale(): Float {
         val mm = when (format.medium) {
             MediumKind.UMD -> max(KitShapes.UMD_W, KitShapes.UMD_H)
             MediumKind.CARD -> (format.card ?: CardKind.DS).let { max(it.w, it.h) }
             else -> format.mediumMm
         }
-        return if (mm <= 0f) 1f else max(1f, INSPECT_DP / (mm * px))
+        return if (mm <= 0f) 1f else max(1f, inspectDp(format.medium, mm) / (mm * px))
     }
 
     /** d-kit.js `medRest()`: where the medium sits in the closed case (dp from the case centre, CSS axes). */
@@ -355,7 +370,24 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         const val INSPECT_DP = 130f
         const val INSPECT_FRONT = 0.2f
 
-        /** How far above the object's centre the inspected medium floats (x h): clear of the platter as it turns. */
+        /** A full-size (120 mm) disc's inspected size (dp): about a cartridge's (the owner's ask). */
+        const val INSPECT_DISC_DP = 165f
+
+        /** A disc this wide (mm) or wider is full size; a GameCube's 80 mm one isn't. */
+        const val FULL_DISC_MM = 100f
+
+        /** The inspected size (dp) of a [medium] whose longer side is [mm]. */
+        fun inspectDp(medium: MediumKind, mm: Float): Float =
+            if (medium == MediumKind.DISC && mm >= FULL_DISC_MM) INSPECT_DISC_DP else INSPECT_DP
+
+        /**
+         * How far over the object's base an inspected disc's middle is (dp): half the box the turntable fits its
+         * objects in ([com.santiifm.milou.store.stage3d.turntable.Turntable3d.FIT_H]), which the inspection's zoom
+         * puts at the bottom screen's middle.
+         */
+        const val INSPECT_DISC_UP = 80f
+
+        /** How far above the object's centre an inspected UMD or card floats, or a cartridge comes (x h): clear of the platter. */
         const val INSPECT_LIFT = 0.16f
 
         /** How far back the opened case steps while its medium is inspected (x h, at least twice its width). */

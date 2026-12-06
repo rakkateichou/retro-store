@@ -1,12 +1,14 @@
 package com.santiifm.milou.store.ui.bottom
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -15,6 +17,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -105,8 +109,8 @@ private fun steady(live: BottomView, running: Boolean): BottomView {
 /** The bottom screen's margin at its bottom edge (dp). */
 private const val EDGE_MARGIN = 16f
 
-/** Lines of a game's description beside its media. */
-internal const val DESCRIPTION_LINES = 4
+/** The most lines of a game's description beside its media: it takes the room the rest leaves (the owner's ask). */
+internal const val MAX_DESCRIPTION_LINES = 14
 
 /** The whole bottom screen for [state] (538 x 468 dp on the Thor). */
 @Composable
@@ -125,30 +129,43 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
         is BottomView.Console -> view.console.game?.item
         else -> null
     }
+    val still = LocalReducedMotion.current
     Box(Modifier.fillMaxSize().background(Retro.bg)) {
         CounterMat(shown)
-        // The game's media column runs from the screen's top edge to its bottom one (the details keep their
-        // margins), unless the download strip is under it.
-        val head = if (turntable) TURNTABLE_Y.dp else 0.dp
-        val foot = if (turntable && strip == null) EDGE_MARGIN.dp else 0.dp
-        Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, top = TURNTABLE_Y.dp - head, end = 16.dp, bottom = EDGE_MARGIN.dp - foot)) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                when (view) {
-                    is BottomView.Details -> DetailsPanel(view.details, { dim }, tap, remove, head, foot, { ShopMedia(state, view.details.item, dispatch) }) {
-                        val game = remember(state.data, view.details) { TurntableGame.of(state.data, view.details.item, view.details.action) }
-                        TurntableHost(game, view.details.item, state.turn, dispatch)
+        Column(Modifier.fillMaxSize().padding(start = TURNTABLE_X.dp, end = 16.dp, bottom = if (strip != null) EDGE_MARGIN.dp else 0.dp)) {
+            // Milou r: a page opening comes up from below as what was here leaves, and going back comes down from above
+            // as the page's goes (the owner's ask); the same panel for another game, or another panel at the same depth
+            // (a removal's card, the viewer's controls), shows at once.
+            AnimatedContent(
+                Panel(view, state.stack.size), Modifier.fillMaxWidth().weight(1f), label = "bottom panel",
+                contentKey = { it.view::class },
+                transitionSpec = { panelMove(initialState.depth, targetState.depth, still) },
+            ) { panel ->
+                val v = panel.view
+                // The game's media column runs from the screen's top edge to its bottom one (the details keep their
+                // margins), unless the download strip is under it.
+                val beside = v is BottomView.Details || v is BottomView.Console
+                val head = if (beside) TURNTABLE_Y.dp else 0.dp
+                val foot = if (beside && strip == null) EDGE_MARGIN.dp else 0.dp
+                val edge = if (strip == null && !beside) EDGE_MARGIN.dp else 0.dp
+                Box(Modifier.fillMaxSize().padding(top = TURNTABLE_Y.dp - head, bottom = edge)) {
+                    when (v) {
+                        is BottomView.Details -> DetailsPanel(v.details, { dim }, tap, remove, head, foot, { ShopMedia(state, v.details.item, dispatch) }) {
+                            val game = remember(state.data, v.details) { TurntableGame.of(state.data, v.details.item, v.details.action) }
+                            TurntableHost(game, v.details.item, state.turn, dispatch)
+                        }
+                        is BottomView.Install -> InstallPanel(v.panel, panel.depth, tap, remove)
+                        is BottomView.Remove -> RemoveCard(v.card, tap)
+                        is BottomView.Keyboard -> KeyboardPanel(v.keyboard, tap)
+                        is BottomView.Downloads -> DownloadsStrip(v.strip, tap)
+                        is BottomView.Console -> ConsolePanel(v.console, { dim }, tap, head, foot, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
+                            val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
+                            TurntableHost(game, g.item, state.turn, dispatch)
+                        }
+                        is BottomView.Settings -> SettingsPanel(v.settings, tap)
+                        is BottomView.Viewer -> ViewerControls(v.controls, dispatch)
+                        BottomView.Empty -> Unit
                     }
-                    is BottomView.Install -> InstallPanel(view.panel, tap, remove)
-                    is BottomView.Remove -> RemoveCard(view.card, tap)
-                    is BottomView.Keyboard -> KeyboardPanel(view.keyboard, tap)
-                    is BottomView.Downloads -> DownloadsStrip(view.strip, tap)
-                    is BottomView.Console -> ConsolePanel(view.console, { dim }, tap, head, foot, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
-                        val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
-                        TurntableHost(game, g.item, state.turn, dispatch)
-                    }
-                    is BottomView.Settings -> SettingsPanel(view.settings, tap)
-                    is BottomView.Viewer -> ViewerControls(view.controls, dispatch)
-                    BottomView.Empty -> Unit
                 }
             }
             strip?.let {
@@ -160,6 +177,29 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
         }
     }
 }
+
+/** What the bottom screen shows, and how many pages deep the store is: a page opening, or going back, moves it. */
+private data class Panel(val view: BottomView, val depth: Int)
+
+/**
+ * Milou r: how the bottom screen's panel changes from [from] pages deep to [to]: one page deeper (a game's page opened,
+ * Search), the new one comes up from below as the old one fades up and away; back, it comes down from above as the
+ * page's sinks and fades; at the same depth, or with reduced motion, at once.
+ */
+internal fun panelMove(from: Int, to: Int, still: Boolean): ContentTransform = when {
+    still || from == to -> EnterTransition.None togetherWith ExitTransition.None
+    to > from -> (fadeIn(tween(PANEL_IN_MS, delayMillis = PANEL_DELAY_MS)) + slideInVertically(tween(PANEL_MS)) { it / PANEL_RISE }) togetherWith
+        (fadeOut(tween(PANEL_OUT_MS)) + slideOutVertically(tween(PANEL_MS)) { -it / (PANEL_RISE * 2) })
+    else -> (fadeIn(tween(PANEL_IN_MS, delayMillis = PANEL_DELAY_MS)) + slideInVertically(tween(PANEL_MS)) { -it / PANEL_RISE }) togetherWith
+        (fadeOut(tween(PANEL_OUT_MS)) + slideOutVertically(tween(PANEL_MS)) { it / PANEL_RISE })
+}
+
+/** The panel's move (ms): the new one's fade and its delay, the old one's fade, the slide; it slides a 1/[PANEL_RISE] of itself. */
+private const val PANEL_IN_MS = 260
+private const val PANEL_DELAY_MS = 60
+private const val PANEL_OUT_MS = 160
+private const val PANEL_MS = 320
+private const val PANEL_RISE = 12
 
 /** The download under way, along the bottom: its game, how far it is, how many more; a tap goes to Downloads. */
 @Composable
@@ -193,8 +233,10 @@ private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
 @Composable
 private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput) -> Unit) {
     val media = remember(state.data.media, item.gameKey) { MediaStrip.items(state.data, item.gameKey) }
+    // Its media looked up (a game without a key has none to look up).
+    val loaded = item.gameKey.let { it == null || it in state.data.media.games }
     MediaColumn(
-        item, media,
+        item, media, loaded,
         onTile = { i ->
             dispatch(StoreInput.Tap(TapTarget.OpenGame(item.id)))
             dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true)))
@@ -238,11 +280,16 @@ private fun DetailsPanel(
             Spacer(Modifier.height(10.dp))
             Text(d.facts.joinToString(" · "), style = Retro.small, maxLines = 1)
             d.meta?.let { Text(it, style = Retro.small, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp)) }
-            // The description takes the room the rest leaves (its last line that fits ends it); the action keeps its place.
-            Box(Modifier.fillMaxWidth().weight(1f).testTag("bottom:description")) {
+            // The description takes the room the rest leaves, in whole lines (its last line that fits ends it); the action
+            // keeps its place.
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f).padding(top = 8.dp).testTag("bottom:description")) {
                 d.description?.let {
-                    val text = remember(it) { TextClip.words(it, DESCRIPTION_LINES * TextClip.LINE_CHARS) }
-                    Text(text, style = Retro.body, maxLines = DESCRIPTION_LINES, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
+                    val line = with(LocalDensity.current) { Retro.body.lineHeight.toDp() }
+                    val lines = (maxHeight / line).toInt().coerceIn(0, MAX_DESCRIPTION_LINES)
+                    val text = remember(it, lines) { TextClip.words(it, lines * TextClip.LINE_CHARS) }
+                    if (lines > 0) {
+                        Text(text, style = Retro.body, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("bottom:description:text"))
+                    }
                 }
             }
             if (d.languages.isNotEmpty()) FactRow(RetroIcons.lang, d.languages.joinToString(", "))
@@ -264,18 +311,15 @@ private fun FactRow(icon: androidx.compose.ui.graphics.vector.ImageVector, text:
 // ---------- a game's page: the install panel ----------
 
 @Composable
-private fun InstallPanel(p: InstallPanelModel, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
+private fun InstallPanel(p: InstallPanelModel, depth: Int, tap: (TapTarget) -> Unit, remove: RemoveOffer?) {
     // Games like it fall down the left half, where the turntable stands on a shelf; the game's own on the right. A
-    // game opened from them comes in from below as the last one fades.
+    // game opened from them comes in from below as the last one fades; going back to that one, it comes down from above.
     val still = LocalReducedMotion.current
     AnimatedContent(
-        p, Modifier.fillMaxSize(), label = "install panel",
-        contentKey = { it.item.id },
-        transitionSpec = {
-            if (still) EnterTransition.None togetherWith ExitTransition.None
-            else (fadeIn(tween(260, delayMillis = 60)) + slideInVertically(tween(320)) { it / 14 }) togetherWith fadeOut(tween(140))
-        },
-    ) { q ->
+        p to depth, Modifier.fillMaxSize(), label = "install panel",
+        contentKey = { it.first.item.id },
+        transitionSpec = { panelMove(initialState.second, targetState.second, still) },
+    ) { (q, _) ->
         if (!q.besideSimilar) {
             Box(Modifier.fillMaxSize().testTag("bottom:install")) { InstallColumn(q, tap, remove, Modifier.fillMaxSize()) }
         } else {

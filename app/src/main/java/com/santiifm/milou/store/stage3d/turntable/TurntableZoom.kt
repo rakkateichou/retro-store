@@ -2,6 +2,7 @@ package com.santiifm.milou.store.stage3d.turntable
 
 import com.santiifm.milou.store.state.TurnState
 import kotlin.math.floor
+import kotlin.math.min
 
 /**
  * Where the turntable shows (dir-d.css `.d-tt`, `.z-side`; dir-d.js `ttZoom`): in its place in the details panel
@@ -21,6 +22,16 @@ data class TurntableZoom(val scale: Float, val tx: Float, val ty: Float) {
     /** Where the turntable's top left corner goes, relative to its place: with [scale] from there, the CSS transform. */
     val dx: Float get() = OX * (1f - scale) + tx
     val dy: Float get() = OY * (1f - scale) + ty
+
+    /**
+     * Milou r: how much wider (turntable dp, at each side) its view can be on a screen [screenW] dp wide, its place's
+     * left at [slotX]: out to the nearer of the screen's sides, the same at both, so the turntable stays in its middle.
+     */
+    fun margin(screenW: Float, slotX: Float): Float {
+        val left = slotX + dx
+        val right = screenW - (left + W * scale)
+        return (min(left, right) / scale).coerceAtLeast(0f)
+    }
 
     /** Where the point ([x], [y]) of the turntable (dp from its top left) shows, relative to its place. */
     fun map(x: Float, y: Float): FloatArray = floatArrayOf(x * scale + dx, y * scale + dy)

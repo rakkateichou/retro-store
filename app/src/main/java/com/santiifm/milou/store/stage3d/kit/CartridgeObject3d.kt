@@ -136,8 +136,8 @@ class CartridgeObject3d(
         val moving = rig.sample(frameTimeNanos, frame) || awayMoving(frameTimeNanos)
         val p = frame
         val o = orientAt(frameTimeNanos)
-        placePose(p, o, drop)
-        placeShadow(p, o)
+        placePose(p, o, drop, slide(drop))
+        placeShadow(p, o, drop)
         ringFMi.setParameter("baseColorFactor", 1f, 1f, 1f, p.ringFront)
         ringSMi.setParameter("baseColorFactor", 1f, 1f, 1f, p.ringSpine)
         setVisible(ringF, p.ringFront > 0f)

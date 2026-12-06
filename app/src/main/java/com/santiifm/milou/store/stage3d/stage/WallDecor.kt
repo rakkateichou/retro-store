@@ -62,11 +62,37 @@ object WallDecor {
     }
 
     /** An empty bay's posters under the last shelf ([k]: which one): three larger ones across it, from any shelf's games. */
-    fun padPosters(k: Int, ids: List<String>): List<WallPoster> {
+    fun padPosters(k: Int, ids: List<String>, top: Float = PAD_TOP): List<WallPoster> {
         if (ids.isEmpty()) return emptyList()
         val key = "pad:$k"
         val r = Random(seed(key))
-        return spread(key, r, min(PAD_POSTERS, ids.size), PX, W - PX, ids, PAD_W, PAD_TOP)
+        return spread(key, r, min(PAD_POSTERS, ids.size), PX, W - PX, ids, PAD_W, top)
+    }
+
+    /**
+     * Milou r: a Library plank's posters, on the wall where its games leave room ([left]..[right] on the screen),
+     * [top] over the plank: one or two that fit, of its games ([ids]), none where there is no room.
+     */
+    fun postersIn(key: String, left: Float, right: Float, ids: List<String>, top: Float): List<WallPoster> {
+        if (ids.isEmpty()) return emptyList()
+        val r = Random(seed(key))
+        val fit = ((right - left) / (POSTER_W + POSTER_W_MORE + 2 * SLACK)).toInt()
+        val n = min(min(fit, ids.size), if (r.nextInt(100) < TWO_PERCENT) 2 else 1)
+        return spread(key, r, n, left, right, ids, POSTER_W, top)
+    }
+
+    /** Milou r: a Library plank's keychains, off its lip where its games leave room ([left]..[right]): one or two, or none. */
+    fun keychainsIn(key: String, left: Float, right: Float): List<Keychain> {
+        val room = right - left
+        if (room < 2 * KEY_W) return emptyList()
+        val r = Random(seed(key) * 31 + 7)
+        val n = min(1 + r.nextInt(2), max(1, (room / (KEY_W * 3)).toInt()))
+        val kinds = CharmKind.entries.shuffled(r)
+        val part = room / n
+        return List(n) { i ->
+            val x = left + part * i + part * (0.3f + 0.4f * r.nextFloat())
+            Keychain("$key/key$i", kinds[i % kinds.size], r.nextInt(VARIANTS), x, KEY_DROP_MIN + (KEY_DROP_MAX - KEY_DROP_MIN) * r.nextFloat())
+        }
     }
 
     /**

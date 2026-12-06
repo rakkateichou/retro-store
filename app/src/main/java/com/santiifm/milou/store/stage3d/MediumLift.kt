@@ -38,6 +38,31 @@ data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, 
         private const val MARGIN = 0.06f
 
         /**
+         * Milou r: how much of a spine-out object's contact shadow stays when it is [lift] dp up and rolled [lean]
+         * degrees (the Library's piles and leaners): all while its lowest edge is on the plank, none once it lies a few
+         * dp over it (on another game, whose own shadow is under them both).
+         */
+        fun onPlank(lift: Float, lean: Float, h: Float, d: Float): Float {
+            if (lift == 0f && lean == 0f) return 1f
+            val r = Math.toRadians(lean.toDouble())
+            val half = (d / 2 * abs(kotlin.math.sin(r)) + h / 2 * abs(kotlin.math.cos(r))).toFloat()
+            val up = h / 2 + lift - half
+            return (1f - up / SHADOW_GONE).coerceIn(0f, 1f)
+        }
+
+        /** How far over the plank a contact shadow has gone. */
+        const val SHADOW_GONE = 4f
+
+        /**
+         * Milou r: how much of a medium's shadow stays as it drops [drop] dp away, sent to the bottom screen: gone
+         * within [SENT_GONE] dp, before the medium could slide under it (it stayed on the plank in front of it).
+         */
+        fun sent(drop: Float): Float = (1f - drop / SENT_GONE).coerceIn(0f, 1f)
+
+        /** How far a sent medium drops before its shadow is gone (dp). */
+        const val SENT_GONE = 14f
+
+        /**
          * How much of a whole object's contact shadow stays (1: all, 0: none) while [o] turns it about its centre on
          * top of its pose's turn ([rx], [ry], [rz] degrees, as [KitObject3d] applies them), its centre [above] the
          * shadow. The object never rises for a turn (that reads as a jump); where the turn takes its lowest corner

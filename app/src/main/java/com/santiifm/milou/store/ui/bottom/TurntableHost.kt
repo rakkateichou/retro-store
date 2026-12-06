@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.RememberObserver
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -30,11 +31,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.santiifm.milou.store.input.HandUp
 import com.santiifm.milou.store.input.RightStick
+import com.santiifm.milou.store.input.SendPath
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.ObjectKind
@@ -64,7 +68,8 @@ private val INSPECTED = TurntableZoom.of(TurnState(inspect = true), TURNTABLE_X,
 /**
  * Milou r: the game's medium inspected on the bottom screen. The bottom screen shows the game's media where the
  * turntable stood ([MediaColumn]); a game pulled down on the top screen, or Select, sends its medium down here: it
- * flies in from above (the top screen's drops off its bottom edge first, [SendFlight]), large, for a finger or the
+ * flies in from above along its line from the top screen (the top screen's drops off its bottom edge along it
+ * first, [SendFlight], [SendPath]), large, for a finger or the
  * right stick to turn every way ([TurntableDriver]); a tap, B or Select sends it back up. No platter and no case here:
  * the case stays open on the top screen. The panel dims behind it ([TurntableZoom]).
  *
@@ -87,13 +92,21 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
             driver.update(game, turn, reduced)
         }
     }
-    // 0: above the bottom screen, out of sight; 1: in its place.
+    // 0: above the bottom screen, out of sight; 1: in its place. It flies along the line from where the medium was on
+    // the top screen ([SendPath]): this much across per dp down.
     val fly = remember(host) { Animatable(if (inspecting) 1f else 0f) }
+    val slope = remember(host) { mutableFloatStateOf(0f) }
+    val metrics = LocalContext.current.resources.displayMetrics
+    SideEffect { SendPath.bottom(HandUp.mmPerDp(metrics.xdpi, metrics.density)) }
     LaunchedEffect(host, inspecting) {
         if (inspecting) {
             if (reduced) fly.snapTo(1f)
             else {
-                if (fly.value == 0f) delay(SendFlight.arriveMs(game.format.kind == ObjectKind.CART))
+                if (fly.value == 0f) {
+                    delay(SendFlight.arriveMs(game.format.kind == ObjectKind.CART))
+                    // The top screen's medium has set off along its line by now.
+                    slope.floatValue = SendPath.slope
+                }
                 fly.animateTo(1f, tween(SendFlight.IN_MS, easing = SendFlight.IN))
             }
         } else {
@@ -103,8 +116,11 @@ fun TurntableHost(game: TurntableGame, item: StoreItem, turn: TurnState, dispatc
         }
     }
     LaunchedEffect(host) { host.renderer.platter(false) }
+    // Milou r: the view as wide as the screen, so a medium turned every way isn't cut off at its sides.
+    val margin = INSPECTED.margin(LocalConfiguration.current.screenWidthDp.toFloat(), TURNTABLE_X)
+    LaunchedEffect(host, margin) { host.renderer.margin(margin) }
     // One view per renderer: AndroidView makes its view once.
-    key(host) { TurntableView(host, fly, inspecting, dispatch) }
+    key(host) { TurntableView(host, fly, { slope.floatValue }, inspecting, margin, dispatch) }
 }
 
 /**
@@ -125,23 +141,31 @@ object SendFlight {
 }
 
 @Composable
-private fun TurntableView(host: HostedTurntable, fly: Animatable<Float, *>, inspecting: Boolean, dispatch: (StoreInput) -> Unit) {
+private fun TurntableView(
+    host: HostedTurntable,
+    fly: Animatable<Float, *>,
+    slope: () -> Float,
+    inspecting: Boolean,
+    margin: Float,
+    dispatch: (StoreInput) -> Unit,
+) {
     val driver = host.driver
     val send by rememberUpdatedState(dispatch)
     AndroidView(
         factory = { host.renderer.view },
         modifier = Modifier
-            // The renderer's view is RES times the turntable's size, scaled down to it (and up by the zoom), and
-            // above the screen until the medium comes down.
+            // The renderer's view is RES times the turntable's size (and [margin] wider at each side), scaled down to
+            // it (and up by the zoom), and above the screen until the medium comes down along its line ([slope]).
             .wrapContentSize(Alignment.TopStart, unbounded = true)
-            .requiredSize((TurntableZoom.W * RES).dp, (TurntableZoom.H * RES).dp)
+            .requiredSize(((TurntableZoom.W + 2 * margin) * RES).dp, (TurntableZoom.H * RES).dp)
             .graphicsLayer {
                 val z = INSPECTED
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = z.scale / RES
                 scaleY = z.scale / RES
-                translationX = z.dx.dp.toPx()
-                translationY = (z.dy - (1f - fly.value) * SendFlight.ABOVE_DP).dp.toPx()
+                val above = (1f - fly.value) * SendFlight.ABOVE_DP
+                translationX = (z.dx - margin * z.scale - above * slope()).dp.toPx()
+                translationY = (z.dy - above).dp.toPx()
             }
             .onPlaced { host.coordinates = it }
             .pointerInput(driver, inspecting) {

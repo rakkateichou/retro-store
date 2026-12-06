@@ -38,7 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.santiifm.milou.store.ui.top.rememberShotShapes
+import com.santiifm.milou.store.media.TrailerThumbs
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.state.MediaInput
@@ -53,6 +53,7 @@ import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 import com.santiifm.milou.store.ui.theme.MediaIcons
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.top.MediaStripModel
+import com.santiifm.milou.store.ui.top.rememberShotShapes
 
 /** A video's controls on the bottom screen: its pause and mute, and how far it is. */
 data class VideoControls(val paused: Boolean, val muted: Boolean, val at: Float, val duration: Float) {
@@ -157,7 +158,7 @@ private fun Thumbnails(m: ViewerControlsModel, onTap: (Int) -> Unit, onFailed: (
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
-                    model = item.image, contentDescription = null,
+                    model = if (item is MediaItem.Video) TrailerThumbs.model(item.image) else item.image, contentDescription = null,
                     contentScale = if (item is MediaItem.Video) ContentScale.Crop else ContentScale.FillBounds,
                     filterQuality = if (m.pixel && item is MediaItem.Shot) FilterQuality.None else FilterQuality.Low,
                     onError = { onFailed(item.image) },

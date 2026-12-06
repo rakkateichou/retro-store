@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.santiifm.milou.store.media.TrailerThumbs
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ScreenShape
 import com.santiifm.milou.store.stage.SceneLayout
@@ -125,7 +126,8 @@ private fun MediaTileView(
     ) {
         val image = tile.item.image
         AsyncImage(
-            model = image, contentDescription = null,
+            // A trailer's without its black bars (TrailerThumbs).
+            model = if (video) TrailerThumbs.model(image) else image, contentDescription = null,
             // A shot's tile has the shape it shows at: stretched to it (a TV console's pixels aren't square).
             contentScale = if (video) ContentScale.Crop else ContentScale.FillBounds,
             filterQuality = if (tile.pixel) FilterQuality.None else FilterQuality.Low,

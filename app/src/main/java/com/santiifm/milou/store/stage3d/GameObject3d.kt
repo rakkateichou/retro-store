@@ -349,7 +349,7 @@ class GameObject3d(
                 // case (inspected on the bottom screen) that is none, so it only turns there.
                 val rise = max(0f, (lift?.of(o) ?: 0f) * p.msc - (p.mz - seatZ))
                 tm.setTransform(tm.getInstance(medium),
-                    m.identity().translate(p.mx, -(p.my + drop), p.mz + rise).also { if (!o.identity) o.applyTo(it) }
+                    m.identity().translate(p.mx + slide(drop), -(p.my + drop), p.mz + rise).also { if (!o.identity) o.applyTo(it) }
                         .rotateY(p.mry).rotateX(-p.mrx).scale(p.msc, p.msc, p.msc).m)
             }
             if (spin != 0) tm.setTransform(tm.getInstance(spin), m.identity().rotateZ(-p.spin).m)
@@ -371,7 +371,8 @@ class GameObject3d(
             if (msh != 0) {
                 // The lifted medium's shadow on the floor: away from the light, softer and fainter the higher it is.
                 tm.setTransform(tm.getInstance(msh), m.identity().translate(p.mshX, -p.mshY, 0f).scale(p.mshScale, p.mshScale, 1f).m)
-                mshMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.mshOpacity)
+                // Gone as the medium is sent down, before it could slide under it.
+                mshMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.mshOpacity * MediumLift.sent(drop))
                 val on = ObjAppearance.mediumShadowOn(mshTexture, p.interior, p.mshOpacity)
                 if (on != mshOn) { mshOn = on; setVisible(msh, on) }
             }

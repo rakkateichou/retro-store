@@ -91,4 +91,13 @@ class GamePageModelTest {
         assertEquals(ActionState.Installed, model(s).action)
         assertEquals(GameKey(StoreFixtures.PSX, "final fantasy vii"), ff7.key)
     }
+
+    @Test
+    fun `B goes back to the tab, or to the game whose games like it this one was opened from, by name`() {
+        val first = page()
+        assertEquals("Store", model(first).back)
+        val ct = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.SNES, "Chrono Trigger"))
+        val second = first.copy(stack = first.stack + Page.GamePage(ct))
+        assertEquals("Final Fantasy VII", model(second).back)
+    }
 }

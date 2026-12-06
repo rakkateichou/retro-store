@@ -65,7 +65,15 @@ import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 import com.santiifm.milou.store.ui.theme.Retro
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import com.santiifm.milou.store.ui.theme.CoverSource
+import com.santiifm.milou.store.ui.theme.LocalCoverSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -127,7 +135,19 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
     var rootAt by remember { mutableStateOf(Offset.Zero) }
     val screenView = LocalView.current
     val xdpi = LocalContext.current.resources.displayMetrics.xdpi
-    Box(modifier.onPlaced { rootAt = it.positionInRoot() }) {
+    // Milou r: it shows once its first games' box art is in (or after [READY_MS]), fading in: no plain boxes taking
+    // their art one by one as a page opens.
+    val context = LocalContext.current
+    val covers = LocalCoverSource.current
+    val appear = remember(items) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(items) {
+        if (still) return@LaunchedEffect
+        withTimeoutOrNull(READY_MS) {
+            coroutineScope { items.take(FIRST_COVERS).map { async { warm(context, covers, it) } }.awaitAll() }
+        }
+        appear.animateTo(1f, tween(APPEAR_MS))
+    }
+    Box(modifier.onPlaced { rootAt = it.positionInRoot() }.graphicsLayer { alpha = appear.value }) {
     Column(Modifier.fillMaxSize().testTag("bottom:similar")) {
         Text("MORE LIKE THIS", style = Retro.eyebrow, maxLines = 1)
         Spacer(Modifier.height(8.dp))
@@ -232,6 +252,12 @@ internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (Sto
     }
 }
 
+/** [item]'s box art in the image cache, so its tile shows it at once (nothing when it has none, or it fails). */
+private suspend fun warm(context: android.content.Context, covers: CoverSource, item: StoreItem) {
+    val url = runCatching { covers.url(item.consoleId, item.coverName) }.getOrNull() ?: return
+    runCatching { SingletonImageLoader.get(context).execute(ImageRequest.Builder(context).data(url).build()) }
+}
+
 /** A game as its box or cartridge seen from the front: the shell in its colour, the print where the format has it. */
 @Composable
 private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
@@ -304,3 +330,8 @@ private const val PICK_CLEAR = 24f
 private val PICK_EASE = androidx.compose.animation.core.CubicBezierEasing(0.5f, 0f, 0.85f, 0.4f)
 private const val PICK_DIM = 0.65f
 private const val PICK_MS = 300
+
+/** How long the waterfall waits for its first games' box art at most, how many, and how it fades in (ms). */
+private const val READY_MS = 450L
+private const val FIRST_COVERS = 8
+private const val APPEAR_MS = 220

@@ -34,7 +34,10 @@ data class GamePageModel(
     /** The cursor is on Remove (else on the action, or on the media strip: Up from there goes back to Remove). */
     val onRemove: Boolean,
     val description: String?,
-    /** Where B goes back to, by the page under this one: "Search", the console's short name, or the tab's name. */
+    /**
+     * Where B goes back to, by the page under this one: "Search", the console's short name, the game whose page it is
+     * (Milou r: a game opened from another's games like it goes back to that one), or the tab's name.
+     */
     val back: String,
     /** The media strip under the description (the video, gameplay shots, the title screen); null when there is none. */
     val strip: MediaStripModel? = null,
@@ -66,6 +69,7 @@ data class GamePageModel(
                 back = when (val below = state.stack.getOrNull(state.stack.size - 2)) {
                     is Page.SearchPage -> "Search"
                     is Page.ConsolePage -> data.console(below.consoleId)?.shortName ?: ObjectFormat.shortName(below.consoleId)
+                    is Page.GamePage -> below.item.parts.title
                     else -> state.tab.title
                 },
                 strip = MediaStripModel.of(state, page),

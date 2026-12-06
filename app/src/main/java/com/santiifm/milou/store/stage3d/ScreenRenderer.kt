@@ -11,6 +11,7 @@ import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.android.DisplayHelper
 import com.google.android.filament.android.UiHelper
+import com.santiifm.milou.store.input.HandUp
 
 /** Something on a screen that moves: advanced once per frame by the [FrameClock]. */
 fun interface Animated {
@@ -112,6 +113,32 @@ class ScreenRenderer(
         clock.add(this)
     }
 
+    /**
+     * Milou r: how far (world units) the camera looks left of the stage's place: a surface widened by as much at each
+     * side shows the stage where it was, with room beside it.
+     */
+    var panX: Float = 0f
+        set(v) {
+            if (field != v) {
+                field = v
+                applyCamera()
+                invalidate()
+            }
+        }
+
+    /** Milou r: where this screen's stage is on its display, the display's size (dp), and its millimetres per dp. */
+    data class OnDisplay(val left: Float, val top: Float, val widthDp: Float, val heightDp: Float, val mmPerDp: Float)
+
+    /** Where the stage is on its display ([OnDisplay]); null before it is laid out. */
+    fun onDisplay(): OnDisplay? {
+        val root = target.rootView ?: return null
+        if (root.width == 0 || root.height == 0) return null
+        val dm = target.resources.displayMetrics
+        val at = IntArray(2).also(target::getLocationInWindow)
+        return OnDisplay(at[0] / dm.density, at[1] / dm.density, root.width / dm.density, root.height / dm.density,
+            HandUp.mmPerDp(dm.xdpi, dm.density))
+    }
+
     /** Changes the CSS perspective of this screen's stage. */
     fun setPerspective(perspective: Float, originX: Float, originY: Float) {
         this.perspective = perspective; this.originX = originX; this.originY = originY
@@ -124,7 +151,7 @@ class ScreenRenderer(
         val f = stage.frustum()
         camera.setProjection(Camera.Projection.PERSPECTIVE, f[0], f[1], f[2], f[3], f[4], f[5])
         val e = stage.eye(); val c = stage.center(); val u = stage.up()
-        camera.lookAt(e.x.toDouble(), e.y.toDouble(), e.z.toDouble(), c.x.toDouble(), c.y.toDouble(), c.z.toDouble(),
+        camera.lookAt((e.x - panX).toDouble(), e.y.toDouble(), e.z.toDouble(), (c.x - panX).toDouble(), c.y.toDouble(), c.z.toDouble(),
             u.x.toDouble(), u.y.toDouble(), u.z.toDouble())
         // Sunny-16 exposure for the key light's ~100 klx.
         camera.setExposure(16f, 1f / 125f, 100f)

@@ -4,6 +4,7 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
+import com.santiifm.milou.store.input.SendPath
 import kotlin.math.max
 import kotlin.math.min
 
@@ -191,9 +192,12 @@ abstract class KitObject3d(
     /** Whether the finger's turn still moves (going back to none). */
     protected fun orienting(nowNanos: Long): Boolean = orientTween.running(nowNanos)
 
-    /** The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first. */
-    protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY, drop: Float = 0f) {
-        m.identity().translate(p.tx, -(p.ty + drop), p.tz)
+    /**
+     * The frame's pose (d-kit.js `--tx`..`--rz`) on the pose entity, turned [o] about its centre first; [drop] dp down
+     * and [slide] across as it is sent to the bottom screen ([awayAt], [slide]).
+     */
+    protected fun placePose(p: RigPose, o: Orient = Orient.IDENTITY, drop: Float = 0f, slide: Float = 0f) {
+        m.identity().translate(p.tx + slide, -(p.ty + drop) + p.lift, p.tz).rotateZ(-p.lean)
         // Turned, it stays where it is and only turns: its shadow fades where a corner would go into it ([placeShadow]).
         if (!o.identity) o.applyTo(m)
         tm.setTransform(tm.getInstance(pose), m.rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz).m)
@@ -201,14 +205,16 @@ abstract class KitObject3d(
 
     /**
      * The shadow stays on the shelf, under the object, toward the viewer as it lifts; it turns with the pose. Turned
-     * by [o], it fades where the object's lowest corner comes down to it ([MediumLift.shadowLeft]).
+     * by [o], it fades where the object's lowest corner comes down to it ([MediumLift.shadowLeft]); sent down [drop]
+     * dp (a cartridge itself), it is gone before the object could slide under it ([MediumLift.sent]).
      */
-    protected fun placeShadow(p: RigPose, o: Orient = Orient.IDENTITY) {
+    protected fun placeShadow(p: RigPose, o: Orient = Orient.IDENTITY, drop: Float = 0f) {
         tm.setTransform(tm.getInstance(shadow),
             m.identity().translate(p.shift, -(h / 2 - 0.6f), p.tz + shadowDepth * 0.16f).rotateY(p.ry).rotateX(-90f)
                 .scale(p.shadowScale, p.shadowScale, 1f).m)
         val left = MediumLift.shadowLeft(o, p.rx, p.ry, p.rz, w, h, d, above = -p.ty + h / 2 - 0.6f)
-        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity * left)
+        val sent = MediumLift.sent(drop)
+        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity * left * MediumLift.onPlank(p.lift, p.lean, h, d) * sent)
     }
 
     /**
@@ -223,6 +229,7 @@ abstract class KitObject3d(
         sentLook = look.sent
         val waiting = pending != null
         pending = null
+        if (look.sent && !wasSent) sendSlope = aimDown()
         if (instant || rig.reduced) {
             away.snap(if (look.sent) AWAY_DP else 0f)
             rig.set(look, nowNanos, instant)
@@ -258,6 +265,21 @@ abstract class KitObject3d(
     /** Milou r: how far the sent medium (a cartridge itself) has dropped below where the rig has it (dp, CSS y down). */
     private val away = Tween(0f)
     private var sentLook = false
+
+    /** Milou r: how far across the sent medium goes per dp it drops: toward the bottom screen's inspected spot ([SendPath]). */
+    private var sendSlope = 0f
+    private val world = FloatArray(16)
+
+    /** How far across the sent medium has gone when it has dropped [drop] dp: along its line to the bottom screen. */
+    protected fun slide(drop: Float): Float = drop * sendSlope
+
+    /** The line from where the object shows on its screen down to the bottom screen's inspected spot ([SendPath.aim]). */
+    private fun aimDown(): Float {
+        tm.getWorldTransform(tm.getInstance(root), world)
+        val at = screen.stage.cssProject(world[12], -world[13], world[14])
+        val on = screen.onDisplay() ?: return 0f
+        return SendPath.aim(on.left + at.x, on.top + at.y, on.widthDp, on.heightDp, on.mmPerDp)
+    }
 
     /** A look the rig takes once the medium is back ([pendingAt]): a case closes only once it has its medium again. */
     private var pending: ObjLook? = null

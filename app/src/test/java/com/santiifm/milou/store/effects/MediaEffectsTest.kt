@@ -24,18 +24,23 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /** The store controller runs the media strip's effects: a game page's media when it opens, and after an import. */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class MediaEffectsTest {
     private class FakeMedia : StoreMediaSource {
         val of = HashMap<GameKey, GameMedia>()
         val asked = ArrayList<String>()
         val gone = ArrayList<String>()
         val changeFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+        var broken = false
 
         override suspend fun media(key: GameKey, coverName: String): GameMedia? {
             asked += coverName
+            if (broken) error("the media index can't be read")
             return of[key]
         }
 
@@ -95,6 +100,16 @@ class MediaEffectsTest {
         runCurrent()
         assertEquals(listOf(MediaItem.Shot(SHOT)), strip())
         assertEquals("the open, then the burst: its first and its last", 3, media.asked.size)
+    }
+
+    @Test
+    fun `a lookup that fails counts as no media, so the game's box art shows instead of nothing`() = runTest {
+        val c = controller()
+        state = StoreFixtures.loaded()
+        media.broken = true
+        send(c, StoreInput.Tap(TapTarget.ShelfItem("FEATURED:Featured", LOCOROCO.id)))
+        assertEquals(listOf(LOCOROCO.coverName), media.asked)
+        assertEquals(GameMedia(), state.data.media.games[LOCOROCO.gameKey!!])
     }
 
     @Test

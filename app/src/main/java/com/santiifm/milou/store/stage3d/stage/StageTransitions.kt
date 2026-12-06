@@ -178,7 +178,7 @@ object PageLayout {
 
     /** An object's pose ([RigPose]) as the transform [com.santiifm.milou.store.stage3d.KitObject3d] puts on it. */
     fun poseMatrix(p: RigPose, out: Mat4 = Mat4()): Mat4 =
-        out.identity().translate(p.tx, -p.ty, p.tz).rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz)
+        out.identity().translate(p.tx, -p.ty + p.lift, p.tz).rotateZ(-p.lean).rotateX(-p.rx).rotateY(p.ry).rotateZ(-p.rz)
 }
 
 /**

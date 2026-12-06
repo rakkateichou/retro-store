@@ -48,10 +48,14 @@ class LibraryShelvesTest {
         assertEquals(s.data.libraryRows.map { it.key }, scene.rows.map { it.key })
         assertEquals("the cursor starts on the first console's shelf", 0, scene.row)
         assertEquals("LocoRoco", StoreReducer.current(s)?.parts?.title)
-        // Down goes from shelf to shelf; there is no chip row to go up to.
+        // There is no chip row to go up to; the consoles share one plank, so right goes on along it to the next one's
+        // games, and there is no plank under it to go down to.
         s = StoreReducer.reduce(s, StoreInput.Press(Button.UP)).state
         assertEquals(0, s.library.row)
         s = StoreReducer.reduce(s, StoreInput.Press(Button.DOWN)).state
+        assertEquals("LocoRoco", StoreReducer.current(s)?.parts?.title)
+        s = StoreReducer.reduce(s, StoreInput.Press(Button.RIGHT, atMs = 1_000)).state
+        s = StoreReducer.reduce(s, StoreInput.Press(Button.RIGHT, atMs = 2_000)).state
         assertEquals("Chrono Trigger", StoreReducer.current(s)?.parts?.title)
     }
 
