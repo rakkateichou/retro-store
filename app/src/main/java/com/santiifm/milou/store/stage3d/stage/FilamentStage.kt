@@ -28,8 +28,6 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.stage.StageScene
-import com.santiifm.milou.store.stage3d.ChoreographerScheduler
-import com.santiifm.milou.store.stage3d.FrameClock
 import com.santiifm.milou.store.stage3d.ScreenRenderer
 import com.santiifm.milou.store.stage3d.Store3dCore
 import com.santiifm.milou.store.state.TapTarget
@@ -44,7 +42,8 @@ import kotlinx.coroutines.cancel
 /**
  * The 3D stage (three-d §5): the room in Filament on a SurfaceView under the Compose chrome, from the kit's
  * [Store3dCore], [ScreenRenderer] and objects. Falls back to [FlatStage] when Filament can't start (the JVM tests, a
- * device without the GL it needs). Idle, it draws no frames: the [FrameClock] draws only while something moves.
+ * device without the GL it needs). Idle, it draws no frames: the core's one frame clock ([Store3dCore.clock], the
+ * bottom screen's turntable's too) draws only while something moves.
  *
  * [screenshots]: every change shows at its final state at once ([MotionMode.STILL]).
  */
@@ -121,7 +120,6 @@ class FilamentStage(
     /** The 3D stage's engine side, from the first composition to the last. */
     private class Host(private val context: Context, private val core: Store3dCore, private val covers: CoverSource, private val shots: ShotSource) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-        private val clock = FrameClock(ChoreographerScheduler())
         private var screen: ScreenRenderer? = null
         private var room: Room3d? = null
         private var page: PageStage3d? = null
@@ -129,7 +127,8 @@ class FilamentStage(
         private var released = false
 
         fun attach(sv: SurfaceView, onTap: (TapTarget) -> Unit): Boolean = try {
-            val s = ScreenRenderer(core, clock, sv)
+            // The core's clock: one Choreographer callback draws both screens' frames (the turntable's is on it too).
+            val s = ScreenRenderer(core, core.clock, sv)
             screen = s
             val loader = PrintLoader(context, core, covers, scope)
             val density = context.resources.displayMetrics.density
@@ -169,8 +168,8 @@ class FilamentStage(
             scope.cancel()
             page?.destroy()
             room?.destroy()
+            // Off the shared clock (the turntable stays on it); the clock stops with the core.
             screen?.destroy()
-            clock.stop()
             page = null; room = null; screen = null
             Store3dCore.release()
         }
