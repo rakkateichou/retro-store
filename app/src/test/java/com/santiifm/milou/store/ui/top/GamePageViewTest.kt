@@ -9,6 +9,15 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import com.santiifm.milou.store.input.PageFinger
+import com.santiifm.milou.store.state.TapTarget
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.ActionState
 import com.santiifm.milou.store.state.Page
@@ -54,5 +63,38 @@ class GamePageViewTest {
         rule.onAllNodesWithTag("page:remove", useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodes(hasText("Get") or hasText("Achievements"), useUnmergedTree = true).assertCountEquals(0)
         rule.onAllNodesWithTag("page:back", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun `a finger on the 3D game turns it, and a tap there still goes back`() {
+        val heard = mutableListOf<String>()
+        val detach = PageFinger.attach(object : PageFinger.Target {
+            override fun down(x: Float, y: Float, timeMs: Long) { heard += "down" }
+            override fun move(x: Float, y: Float, timeMs: Long) { heard += "move" }
+            override fun up(timeMs: Long?) { heard += if (timeMs == null) "cancel" else "up" }
+        })
+        val taps = mutableListOf<TapTarget>()
+        try {
+            rule.setContent { RetroStoreTheme { GamePageView(GamePageModel.of(state, state.gamePage!!), null, { taps += it }, showObject = false) } }
+            val turn = rule.onNodeWithTag("page:turn", useUnmergedTree = true)
+            turn.performTouchInput { swipeRight(startX = 40f * density, endX = 240f * density, durationMillis = 300) }
+            rule.waitForIdle()
+            assertEquals("down", heard.first())
+            assertTrue("$heard", heard.count { it == "move" } > 1)
+            assertEquals("up", heard.last())
+            assertEquals("a turn isn't a tap: $taps", emptyList<TapTarget>(), taps)
+            heard.clear()
+            turn.performTouchInput { click(Offset(120f * density, 150f * density)) }
+            rule.waitForIdle()
+            assertEquals(listOf<TapTarget>(TapTarget.Back), taps)
+        } finally {
+            detach()
+        }
+    }
+
+    @Test
+    fun `the flat game's page has nothing to turn`() {
+        rule.setContent { RetroStoreTheme { GamePageView(GamePageModel.of(state, state.gamePage!!), null, {}, showObject = true) } }
+        rule.onAllNodesWithTag("page:turn", useUnmergedTree = true).assertCountEquals(0)
     }
 }
