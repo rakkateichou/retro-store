@@ -105,14 +105,27 @@ class MusicDuckTest {
     }
 
     @Test
-    fun `the music plays on while the video loads, and fades out at its first PLAYING`() {
+    fun `the music fades out as soon as the viewer shows the video, before its first PLAYING`() {
         onPage()
         press(Button.DOWN, Button.A)
+        silentAfterFade()
+        player(PlayerEvent.Playing)
         advance(10_000)
-        assertTrue("no sound yet: the music plays on", player.playing)
-        assertEquals(full, player.volume, 1e-6f)
+        assertFalse(player.playing)
+        assertTrue(duck.holding)
+    }
+
+    @Test
+    fun `the video taking the audio focus before its PLAYING comes isn't another app - the music comes back after it`() {
+        onPage()
+        press(Button.DOWN, Button.A)
+        // The Thor's order: the WebView asks for the audio focus as its sound starts; the music's player hears it as a
+        // loss before the player's PLAYING has come through the page's script.
+        player.gaveWay()
         player(PlayerEvent.Playing)
         silentAfterFade()
+        press(Button.B)
+        backAfterPause()
     }
 
     @Test

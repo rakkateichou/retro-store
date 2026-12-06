@@ -223,9 +223,9 @@ class ViewerReducerTest {
     }
 
     @Test
-    fun `a video is audible from its first PLAYING until it is muted, ends or the viewer closes and a pause keeps it`() {
+    fun `a video is audible from when the viewer shows it until it is muted, ends or the viewer closes and a pause keeps it`() {
         var s = page().go(Button.DOWN, Button.A)
-        assertFalse("loading: the music plays on", MediaReducer.audible(s))
+        assertTrue("loading: the music already gives way, before the WebView takes the audio focus", MediaReducer.audible(s))
         s = s.player(PlayerEvent.Playing).state
         assertTrue(MediaReducer.audible(s))
         s = s.go(Button.A).player(PlayerEvent.Paused).state

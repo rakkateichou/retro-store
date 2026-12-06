@@ -44,7 +44,7 @@ class StoreMediaWiringTest {
     }
 
     @Test
-    fun `the store's music waits while a video plays with sound`() {
+    fun `the store's music waits while a video is in the viewer with sound`() {
         val controller = Robolectric.buildActivity(StoreActivity::class.java).create()
         val store = controller.get()
         try {
@@ -59,7 +59,7 @@ class StoreMediaWiringTest {
             vm.dispatch(StoreInput.Press(Button.DOWN, atMs = 1_400))
             vm.dispatch(StoreInput.Press(Button.A, atMs = 1_800))
             idle()
-            assertFalse("not before it plays", store.duck.holding)
+            assertTrue("from the viewer's opening, before the WebView takes the audio focus", store.duck.holding)
             vm.dispatch(MediaInput.Player(VIDEO, PlayerEvent.Playing))
             idle()
             assertTrue(store.duck.holding)

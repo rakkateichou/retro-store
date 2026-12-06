@@ -30,10 +30,14 @@ internal object MediaReducer {
         return items(state, page).getOrNull(page.media.tile)
     }
 
-    /** A video plays with sound: the store's music waits for it (started, and not muted; a pause keeps it waiting). */
+    /**
+     * A video is in the viewer with its sound on: the store's music waits for it (a pause keeps it waiting). From the
+     * moment the viewer shows it, not its first PLAYING: the WebView takes the audio focus as its sound starts, before
+     * the player's PLAYING gets here, and music still holding the focus then would take that for another app's.
+     */
     fun audible(state: StoreState): Boolean {
         val playback = state.gamePage?.media?.viewer?.playback ?: return false
-        return viewed(state) is MediaItem.Video && playback.started && !playback.muted
+        return viewed(state) is MediaItem.Video && !playback.muted
     }
 
     /** A game page came on top (opened, or uncovered): its media load again. */

@@ -14,9 +14,10 @@ import kotlinx.coroutines.launch
 
 /**
  * The store's music yields to a video playing with sound ([MediaReducer.audible]): one hold on it
- * ([com.santiifm.milou.store.audio.StoreMusic.trailerSound]) from the video's first PLAYING until it ends, errors,
- * is muted, or the viewer closes or moves to a picture. A pause keeps the hold, so the music doesn't pump in and out
- * around it; a mute lets the music come back (the video is silent then).
+ * ([com.santiifm.milou.store.audio.StoreMusic.trailerSound]) from when the viewer shows the video until it ends,
+ * errors, is muted, or the viewer closes or moves to a picture. The music has faded and let go of the audio focus by the
+ * time the video's sound starts, so the WebView taking the focus isn't another app's. A pause keeps the hold, so the
+ * music doesn't pump in and out around it; a mute lets the music come back (the video is silent then).
  */
 class MusicDuck(private val hold: () -> TrailerHold) {
     private var held: TrailerHold? = null
