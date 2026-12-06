@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.stage3d.kit
 
 import com.santiifm.milou.store.stage3d.CardKind
+import com.santiifm.milou.store.stage3d.Outline
 import com.santiifm.milou.store.stage3d.P2
 import kotlin.math.PI
 import kotlin.math.abs
@@ -48,7 +49,14 @@ object KitShapes {
         P2(0f, 1f), P2(1f, 0f), P2(19f, 0f), P2(22f, 3f), P2(22f, 29f), P2(21f, 30f), P2(1f, 30f), P2(0f, 29f),
     )
 
-    fun card(kind: CardKind): List<P2> = if (kind == CardKind.VITA) vitaCard() else dsCard()
+    /** The PC Engine's HuCard, 53 x 84 mm, a card with rounded corners. */
+    fun huCard(): List<P2> = Outline.roundedRect(53f, 84f, 3f, seg = 3)
+
+    fun card(kind: CardKind): List<P2> = when (kind) {
+        CardKind.VITA -> vitaCard()
+        CardKind.HUCARD -> huCard()
+        else -> dsCard()
+    }
 
     /** [pts] times [k] (mm to dp). */
     fun scaled(pts: List<P2>, k: Float): List<P2> = pts.map { P2(it.x * k, it.y * k) }

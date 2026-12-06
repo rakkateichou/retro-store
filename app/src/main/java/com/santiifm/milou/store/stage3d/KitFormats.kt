@@ -43,6 +43,13 @@ enum class CardKind(
 
     /** PS Vita: about 22 x 30 mm, an SD-card-like outline with one chamfered corner (size, corner, thickness unverified). */
     VITA(22f, 30f, 2f, floatArrayOf(1.5f, 6f, 19f, 22f), null, 9, 0xFF2E3036.toInt(), 0xFF1A1B1F.toInt()),
+
+    /**
+     * PC Engine HuCard / TurboChip: a credit-card-like 53 x 84 x 2 mm card (ConsoleMods' table), stood up with its
+     * contacts along the bottom, the label over most of its face. Its white plastic and the label's size are a first
+     * guess (unverified).
+     */
+    HUCARD(53f, 84f, 2f, floatArrayOf(3f, 3f, 47f, 66f), null, 38, 0xFFEDEBE6.toInt(), 0xFFD2CFC8.toInt()),
 }
 
 /**
@@ -104,8 +111,8 @@ data class KitFormat(
 
 /**
  * The kit's formats: d-kit.js FMT's keep and jewel cases with their media and its cartridges, plus the ones the
- * mockup doesn't have: PS Vita (research/vita.md), Sega CD (a CD jewel case, as PS1 and Dreamcast), and the Game Boy,
- * Game Boy Color and Master System cartridges.
+ * mockup doesn't have: PS Vita (research/vita.md), Sega CD (a CD jewel case, as PS1 and Dreamcast), Wii, Saturn, the
+ * PC Engine's HuCard case, and the Game Boy, Game Boy Color, Master System and Game Gear cartridges.
  */
 object KitFormats {
     /** The word a cartridge's placeholder would print (cartridges print no band: d-kit's label is title only). */
@@ -178,8 +185,37 @@ object KitFormats {
     val SMS = KitFormat("SMS", ObjectKind.CART, 108f, 69f, 16f, 0xFF19191B.toInt(), 0f, MediumKind.NONE,
         band = CART_BAND, cropZoom = 1.1f, cropX = .5f, cropY = .45f, cart = CartKind.SMS)
 
-    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, GENERIC)
-    val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS)
+    /**
+     * Wii (not in the mockup): the white DVD-size keep case, 135 x 190 x 14 mm, with a 12 cm silver disc. The libretro
+     * box scans are 0.71:1, the keep case's front.
+     */
+    val WII = KitFormat("WII", ObjectKind.KEEP, 135f, 190f, 14f, 0xFFF1F2F4.toInt(), 5f, MediumKind.DISC, 120f,
+        DiscData.SILVER, "Wii", 1.16f, .5f, .64f, light = true)
+
+    /**
+     * Saturn (not in the mockup): the North American long box, a tall black jewel-style case with a silver CD. Sized
+     * from its box scans (0.59:1, USA; Europe's are 0.65, Japan's square jewel cases about 1) at the jewel case's 142 mm
+     * width less a little: 140 x 237 x 14 mm, unverified against a real case.
+     */
+    val SAT = KitFormat("SAT", ObjectKind.JEWEL, 140f, 237f, 14f, 0xFF101113.toInt(), 0f, MediumKind.DISC, 120f,
+        DiscData.SILVER, "CD-ROM", 1.3f, .5f, .5f)
+
+    /**
+     * PC Engine / TurboGrafx-16 (not in the mockup): a HuCard ([CardKind.HUCARD]) in a CD-jewel-size clamshell, as the
+     * TurboChips and the Japanese HuCards came (their box scans are square, as a jewel case's insert). Unverified.
+     */
+    val PCE = KitFormat("PCE", ObjectKind.JEWEL, 142f, 125f, 10f, 0xFF141518.toInt(), 0f, MediumKind.CARD,
+        band = "HuCARD", cropZoom = 1.2f, cropX = .5f, cropY = .4f, card = CardKind.HUCARD)
+
+    /**
+     * Game Gear (not in the mockup): the black cartridge, about 68 x 53 x 8.5 mm, its label over the upper part of the
+     * face and grip lines below it. Size, face and crop are a first guess (unverified).
+     */
+    val GG = KitFormat("GG", ObjectKind.CART, 68f, 53f, 8.5f, 0xFF1A1A1D.toInt(), 0f, MediumKind.NONE,
+        band = CART_BAND, cropZoom = 1.1f, cropX = .5f, cropY = .35f, cart = CartKind.GG)
+
+    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, GENERIC)
+    val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS, GG)
     val ALL = CASES + CARTS
 
     fun of(key: String?): KitFormat = ALL.firstOrNull { it.key == key } ?: GENERIC

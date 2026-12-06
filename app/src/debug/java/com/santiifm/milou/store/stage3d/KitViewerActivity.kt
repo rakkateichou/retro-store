@@ -566,7 +566,26 @@ class KitViewerActivity : ComponentActivity() {
         fun itemsOf(set: KitSet): List<KitItem> = when (set) {
             KitSet.CASES -> ITEMS
             KitSet.CARTS -> CART_ITEMS
+            KitSet.MORE -> MORE_ITEMS
         }
+
+        /**
+         * The platforms added after the mockup (Wii, Saturn, PC Engine, Game Gear), two of each, with a PS2 case and a
+         * Master System cartridge beside them for scale. Thumbnail names checked against libretro's listings.
+         */
+        val MORE_ITEMS = listOf(
+            KitItem("wii-1", "Animal Crossing - City Folk", "WII", 0, WII_SYS, "Animal Crossing - City Folk (USA) (En,Fr,Es)",
+                BackFacts("Animal Crossing - City Folk", region = "USA")),
+            KitItem("sat-1", "Guardian Heroes", "SAT", 0, SAT_SYS, "Guardian Heroes (USA)", BackFacts("Guardian Heroes", region = "USA")),
+            KitItem("sat-2", "Burning Rangers", "SAT", 0, SAT_SYS, "Burning Rangers (USA)"),
+            KitItem("pce-1", "Bonk's Adventure", "PCE", 0, PCE_SYS, "Bonk's Adventure (USA)", BackFacts("Bonk's Adventure", region = "USA")),
+            KitItem("pce-2", "Blazing Lazers", "PCE", 0, PCE_SYS, "Blazing Lazers (USA)"),
+            KitItem("ps2-m", "Shadow of the Colossus", "PS2", 1, PS2, "Shadow of the Colossus (USA)"),
+            KitItem("wii-2", "Kirby's Epic Yarn", "WII", 1, WII_SYS, null),
+            KitItem("gg-1", "Columns", "GG", 1, GG_SYS, "Columns (USA, Europe, Brazil) (En)", region("Columns", "USA, Europe")),
+            KitItem("gg-2", "Defenders of Oasis", "GG", 1, GG_SYS, "Defenders of Oasis (USA, Europe)", region("Defenders of Oasis", "USA, Europe")),
+            KitItem("sms-m", "Alex Kidd in Miracle World", "SMS", 1, SMS, "Alex Kidd in Miracle World (USA, Europe)"),
+        )
 
         /**
          * dp per mm of each of [items]: the top shelf's objects fit the shelf's box (dir-d.js `con` shelves); the
@@ -575,7 +594,7 @@ class KitViewerActivity : ComponentActivity() {
          */
         fun pxOf(items: List<KitItem>, set: KitSet): FloatArray {
             fun base(f: KitFormat, row: Int) =
-                if (row == 1 && set == KitSet.CARTS) min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H)) else f.fit(OBJ_W, OBJ_H)
+                if (row == 1 && set != KitSet.CASES) min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H)) else f.fit(OBJ_W, OBJ_H)
             val second = items.filter { it.row == 1 }.map { KitFormats.of(it.format) }
             val k = rowScale(second.map { it.w * base(it, 1) }, ROW_W, GAP)
             return FloatArray(items.size) { i ->
@@ -629,6 +648,10 @@ class KitViewerActivity : ComponentActivity() {
         private const val GB = "Nintendo - Game Boy"
         private const val GBC = "Nintendo - Game Boy Color"
         private const val SMS = "Sega - Master System - Mark III"
+        private const val GG_SYS = "Sega - Game Gear"
+        private const val WII_SYS = "Nintendo - Wii"
+        private const val SAT_SYS = "Sega - Saturn"
+        private const val PCE_SYS = "NEC - PC Engine - TurboGrafx 16"
 
         private fun region(title: String, region: String) = BackFacts(title, region = region)
 

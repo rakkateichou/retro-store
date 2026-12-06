@@ -136,7 +136,8 @@ object CasePrints {
             MediumKind.CARD -> f.w * 0.2f
             MediumKind.NONE -> 0f
         }
-        val restY = if (f.medium == MediumKind.CARD) -f.h * 0.14f else 0f
+        // A card in a keep case sits high, the slot for the manual below it; in a jewel case, in the middle.
+        val restY = if (f.medium == MediumKind.CARD && !jewel) -f.h * 0.14f else 0f
         val cx = w / 2 + restX * mm
         val cy = h / 2 + restY * mm
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -173,7 +174,7 @@ object CasePrints {
                 val cw = (kind.w + 3f) * mm; val ch = (kind.h + 3f) * mm
                 val slot = if (f.light) GameObject3d.mixBlack(shell, 0.12f) else GameObject3d.mixBlack(shell, 0.3f)
                 slot(c, RectF(cx - cw / 2, cy - ch / 2, cx + cw / 2, cy + ch / 2), slot, mm, f.light)
-                if (kind != CardKind.VITA) {
+                if (kind == CardKind.DS || kind == CardKind.N3DS) {
                     val top = cy + ch / 2 + 6f * mm
                     slot(c, RectF(cx - cw / 2, top, cx + cw / 2, top + ch * 0.62f), slot, mm, f.light)
                 }
@@ -425,14 +426,17 @@ object CasePrints {
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
         val mm = w / kind.w
-        c.drawRect(0f, 0f, w, h, Paint().apply { shader = LinearGradient(0f, 0f, 0f, h, 0xFF4C4D55.toInt(), 0xFF2C2D33.toInt(), Shader.TileMode.CLAMP) })
+        val hu = kind == CardKind.HUCARD
+        val (b0, b1) = if (hu) kind.bottom to GameObject3d.mixBlack(kind.bottom, 0.1f) else 0xFF4C4D55.toInt() to 0xFF2C2D33.toInt()
+        c.drawRect(0f, 0f, w, h, Paint().apply { shader = LinearGradient(0f, 0f, 0f, h, b0, b1, Shader.TileMode.CLAMP) })
         val pin = Paint(Paint.ANTI_ALIAS_FLAG)
         val ph = 4.5f * mm; val bottom = h - 1.2f * mm
         pin.shader = LinearGradient(0f, bottom - ph, 0f, bottom, 0xFFECC96C.toInt(), 0xFFA9832D.toInt(), Shader.TileMode.CLAMP)
         // The DS card's eight at 3.4 mm; any other card's spread across it the same way.
-        val step = if (kind == CardKind.VITA) (kind.w - 4f) / kind.pins else 3.4f
-        val x0 = if (kind == CardKind.VITA) 2f + (step - 1.4f) / 2 else 5f
-        val pw = if (kind == CardKind.VITA) 1.4f else 2.2f
+        val fine = kind == CardKind.VITA || hu
+        val step = if (fine) (kind.w - 4f) / kind.pins else 3.4f
+        val pw = when { hu -> 0.75f; fine -> 1.4f; else -> 2.2f }
+        val x0 = if (fine) 2f + (step - pw) / 2 else 5f
         for (i in 0 until kind.pins) {
             val x = (x0 + i * step) * mm
             c.drawRoundRect(RectF(x, bottom - ph, x + pw * mm, bottom), 0.5f * mm * 0.5f, 0.5f * mm * 0.5f, pin)

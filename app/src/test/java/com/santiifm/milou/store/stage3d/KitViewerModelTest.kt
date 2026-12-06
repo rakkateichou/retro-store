@@ -110,12 +110,14 @@ class KitViewerModelTest {
     }
 
     @Test
-    fun `L2 and R2 switch between the cases and the cartridges, keeping the rest`() {
+    fun `L2 and R2 switch between the cases, the cartridges and the later platforms, keeping the rest`() {
         assertEquals(KitSet.CASES, s0.set)
         val carts = model.reduce(s0, KitAction.SwitchSet)
         assertEquals(KitSet.CARTS, carts.set)
         assertEquals(s0.copy(set = KitSet.CARTS), carts)
-        assertEquals(KitSet.CASES, model.reduce(carts, KitAction.SwitchSet).set)
+        val more = model.reduce(carts, KitAction.SwitchSet)
+        assertEquals(KitSet.MORE, more.set)
+        assertEquals(KitSet.CASES, model.reduce(more, KitAction.SwitchSet).set)
         assertEquals(KitSet.CARTS, model.initial(0, set = KitSet.CARTS).set)
         for (k in listOf(KeyEvent.KEYCODE_BUTTON_L2, KeyEvent.KEYCODE_BUTTON_R2, KeyEvent.KEYCODE_C)) {
             assertEquals(KitAction.SwitchSet, KitViewerModel.keyAction(k))

@@ -16,7 +16,8 @@ class KitViewerRowsTest {
     @Test
     fun `every case format once`() {
         // The PSP has the shelf above to itself; the second plank has all the others, once each.
-        val cases = KitFormats.CASES.map { it.key }.toSet()
+        // (The platforms added after the mockup have their own page: KitSet.MORE.)
+        val cases = KitFormats.CASES.map { it.key }.toSet() - LATER
         assertEquals(cases - "PSP", row.map { it.format }.toSet())
         assertEquals(row.size, row.map { it.format }.toSet().size)
         assertEquals(cases, KitViewerActivity.ITEMS.map { it.format }.toSet())
@@ -47,7 +48,7 @@ class KitViewerRowsTest {
         // The mockup's shot: Super Mario World, Super Metroid, A Link to the Past, Chrono Trigger, EarthBound.
         assertEquals(listOf("snes-44", "snes-45", "snes-46", "snes-47", "snes-48"), items.filter { it.row == 0 }.map { it.id })
         val second = items.filter { it.row == 1 }.map { it.format }
-        assertEquals(KitFormats.CARTS.map { it.key }.toSet() - "SNES", second.toSet())
+        assertEquals(KitFormats.CARTS.map { it.key }.toSet() - "SNES" - LATER, second.toSet())
         assertEquals(second.size, second.toSet().size)
         assertTrue(items.all { KitFormats.of(it.format).kind == ObjectKind.CART })
         assertEquals(KitViewerActivity.ITEMS, KitViewerActivity.itemsOf(KitSet.CASES))
@@ -74,5 +75,17 @@ class KitViewerRowsTest {
         // A GBA cartridge prints its label at a third of the case height at least (d-kit.js), so it's no smudge.
         val gba = items.indexOfFirst { it.format == "GBA" }
         assertEquals(136f * 0.33f, KitFormats.GBA.cart!!.label[3] * px[gba], 0.01f)
+    }
+
+    @Test
+    fun `the later platforms' page has each of them, with a case and a cartridge from before for scale`() {
+        val items = KitViewerActivity.itemsOf(KitSet.MORE)
+        assertEquals(LATER, items.map { it.format }.toSet() - "PS2" - "SMS")
+        assertEquals(items.size, items.map { it.id }.toSet().size)
+        assertTrue(items.filter { it.row == 1 }.isNotEmpty() && items.filter { it.row == 0 }.isNotEmpty())
+    }
+
+    private companion object {
+        val LATER = setOf("WII", "SAT", "PCE", "GG")
     }
 }

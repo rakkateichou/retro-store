@@ -247,7 +247,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
     fun cardThickness(): Float {
         val kind = format.card ?: CardKind.DS
-        return max(if (kind == CardKind.VITA) 1f else 1.6f, kind.t * mpx)
+        return max(if (kind.t < 3f) 1f else 1.6f, kind.t * mpx)
     }
 
     /**

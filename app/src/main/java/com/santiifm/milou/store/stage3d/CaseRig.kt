@@ -311,7 +311,8 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     fun medRest(): FloatArray = when (format.medium) {
         MediumKind.DISC -> floatArrayOf((if (format.kind == ObjectKind.JEWEL) 7f else 2.5f) * px, 0f, -d / 2 + 1.9f)
         MediumKind.UMD -> floatArrayOf(3f * px, 0f, -d / 2 + 0.7f + max(1.2f, 2.1f * px))
-        MediumKind.CARD -> floatArrayOf(w * 0.2f, -h * 0.14f, -d / 2 + 0.7f + max(1f, 1.9f * px))
+        // A keep case holds its card high (the manual's slot below); a jewel case in the middle (CasePrints.floor).
+        MediumKind.CARD -> floatArrayOf(w * 0.2f, if (format.kind == ObjectKind.JEWEL) 0f else -h * 0.14f, -d / 2 + 0.7f + max(1f, 1.9f * px))
         MediumKind.NONE -> floatArrayOf(0f, 0f, 0f)
     }
 
