@@ -3,6 +3,7 @@ package com.santiifm.milou.store.state
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.Version
 import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.stage.ShelfTracks
 import kotlin.math.roundToInt
 
 /**
@@ -56,6 +57,7 @@ object StoreReducer {
             is StoreInput.Turn -> Result(Turntable.turn(state, input))
             is StoreInput.Inspect -> Result(Turntable.inspect(state, input))
         }.let { it.copy(state = Turntable.follow(state, it.state)) }
+            .let { it.copy(state = ShelfTracks.follow(state, it.state)) }
             .let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
         val after = current(result.state)
         return if (after?.id != before?.id) result.copy(effects = result.effects + Effect.Focus(after)) else result
@@ -149,7 +151,11 @@ object StoreReducer {
         val row = f.row.coerceIn(0, (shelves.size - 1).coerceAtLeast(0))
         val shelf = shelves.getOrNull(row) ?: return if (b == Button.B) Result(state, listOf(Effect.Leave)) else Result(state)
         val col = Focus.col(f, shelf)
-        fun at(r: Int) = state.copy(store = f.copy(row = r, rowKey = shelves.getOrNull(r)?.key))
+        // Up and down: the game nearest over or under this one on the screen, as on a grid.
+        fun at(r: Int): StoreState {
+            val to = shelves[r]
+            return Focus.setCol(state.copy(store = f.copy(row = r, rowKey = to.key)), to, ShelfTracks.under(f, shelf, to))
+        }
         return when (b) {
             Button.LEFT -> Result(Focus.setCol(state, shelf, col - 1))
             Button.RIGHT -> Result(Focus.setCol(state, shelf, col + 1))

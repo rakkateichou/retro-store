@@ -39,6 +39,8 @@ data class SceneRow(
     val count: Int? = objects.size,
     /** Label every object (Library, Downloads), not only the focused one. */
     val labels: Boolean = false,
+    /** Where the store has the row's track scrolled ([ShelfTracks]); null: the stage scrolls it itself. */
+    val off: Float? = null,
 )
 
 /** A grid of objects (search results, a console's games), six to a row; [focus] -1 when the cursor is elsewhere. */

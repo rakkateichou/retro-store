@@ -281,7 +281,7 @@ class ShelfPlanner {
         }
         val col = r.col.coerceIn(0, max(0, sized.size - 1))
         val k = "$world/${r.key}"
-        val off = if (open || sized.isEmpty()) 0f else scrollTo(xs, sized, col, offs[k] ?: 0f).also { offs[k] = it }
+        val off = if (open || sized.isEmpty()) 0f else (r.off ?: scrollTo(xs, sized, col, offs[k] ?: 0f)).also { offs[k] = it }
         val offNow = now.track(r.key) ?: off
         val lo = min(offNow, off) - 40f - PREFETCH_X
         val hi = max(offNow, off) + VIEW + 40f + PREFETCH_X

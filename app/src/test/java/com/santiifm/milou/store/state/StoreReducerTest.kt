@@ -5,11 +5,14 @@ import com.santiifm.milou.store.model.GameDownload
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage.Scenes
+import com.santiifm.milou.store.stage.ShelfTracks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import kotlin.math.abs
 
 class StoreReducerTest {
     private var clock = 1_000L
@@ -48,23 +51,57 @@ class StoreReducerTest {
         assertEquals(Tab.LIBRARY, t.tab)
     }
 
+    /** Two shelves of the same games' size, so their tracks line up while neither has scrolled. */
+    private fun twoPspShelves(): StoreState = StoreReducer.reduce(
+        StoreState(),
+        StoreInput.CatalogLoaded(
+            emptyList(),
+            listOf(
+                StoreFixtures.shelf(ShelfKind.CONSOLE, "PSP A", StoreFixtures.PSP, *(1..14).map { "A $it" }.toTypedArray()),
+                StoreFixtures.shelf(ShelfKind.CONSOLE, "PSP B", "${StoreFixtures.PSP}", *(1..14).map { "B $it" }.toTypedArray())
+                    .copy(key = "CONSOLE:b"),
+            ),
+            emptyList(), emptyList(), emptyList(),
+        ),
+    ).state
+
+    /** The middle of shelf [row]'s focused game on the screen. */
+    private fun StoreState.focusX(row: Int): Float = ShelfTracks.focusX(store, data.shelves[row])!!
+
     @Test
-    fun `up and down between shelves keep each shelf's column`() {
-        var s = StoreFixtures.loaded() // the Featured shelf
-        assertEquals(0, s.store.row)
-        s = s.go(Button.RIGHT, Button.RIGHT)
-        assertEquals(2, s.col(0))
-        s = s.go(Button.DOWN, Button.RIGHT, Button.RIGHT, Button.RIGHT, Button.RIGHT, Button.RIGHT) // the PSP shelf
+    fun `up and down go to the game under the focused one on the screen, as on a grid`() {
+        var s = twoPspShelves().go(Button.RIGHT, Button.RIGHT)
+        s = s.go(Button.DOWN)
         assertEquals(1, s.store.row)
-        assertEquals(5, s.col(1))
-        s = s.go(Button.UP)
-        assertEquals(0, s.store.row)
-        assertEquals("back on Featured where it was left", 2, s.col(0))
-        assertEquals("Patapon", StoreReducer.current(s)?.parts?.title)
+        assertEquals("the tracks line up: right under it", 2, s.col(1))
+        s = s.go(Button.RIGHT, Button.UP)
+        assertEquals("and up again over it, not where the shelf was left", 3, s.col(0))
+    }
+
+    @Test
+    fun `a scrolled shelf's game goes to the one under it on the screen, not its place on the shelf`() {
+        var s = twoPspShelves()
+        repeat(12) { s = s.go(Button.RIGHT) } // the first shelf's track has scrolled
+        val stride = ShelfTracks.slots(s.data.shelves[0]).let { it[1].x - it[0].x }
+        val x = s.focusX(0)
         s = s.go(Button.DOWN)
-        assertEquals("back on the PSP shelf where it was left", 5, s.col(1))
+        assertTrue("the second shelf hasn't scrolled: not its 13th game, ${s.col(1)}", s.col(1) < 12)
+        assertTrue("under it: ${s.focusX(1)} vs $x", abs(s.focusX(1) - x) <= stride / 2)
+        assertEquals("on the screen as the stage scrolls it", s.store.offs["CONSOLE:b"], Scenes.of(s).rows[1].off)
+    }
+
+    @Test
+    fun `up and down go between shelves of other sizes, onto the nearest game`() {
+        var s = StoreFixtures.loaded() // the Featured shelf
+        s = s.go(Button.RIGHT, Button.RIGHT)
+        val x = s.focusX(0)
         s = s.go(Button.DOWN)
-        assertEquals("a shelf not visited yet starts at its first game", 0, s.col(2))
+        assertEquals(1, s.store.row)
+        val stride = ShelfTracks.slots(s.data.shelves[1]).let { it[1].x - it[0].x }
+        assertTrue(abs(s.focusX(1) - x) <= stride / 2)
+        s = s.go(Button.DOWN)
+        assertEquals("the last of a short shelf when it is all to the left", 2, s.store.row)
+        assertTrue(s.col(2) in 0..2)
     }
 
     @Test
