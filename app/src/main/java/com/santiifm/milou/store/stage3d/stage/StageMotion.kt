@@ -1,6 +1,8 @@
 package com.santiifm.milou.store.stage3d.stage
 
 import com.santiifm.milou.store.stage.SceneLayout
+import com.santiifm.milou.store.stage3d.CubicBezier
+import com.santiifm.milou.store.stage3d.Ease
 import com.santiifm.milou.store.stage3d.Glide
 
 /**
@@ -35,10 +37,6 @@ object StageTimes {
     const val VEIL_OUT_MS = 140L
     const val VEIL_IN_MS = 220L
 
-    /** `.d-htrack`: the featured display's track; `.d-hdim`: a card going dim or lit. */
-    const val HERO_MS = 330L
-    const val HERO_DIM_MS = 300L
-
     /** `.d-pobj`: the game flying to its page; `.closing .d-pobj`: back to its shelf, after the lid has started. */
     const val PAGE_FLY_MS = 470L
     const val PAGE_BACK_MS = 400L
@@ -63,9 +61,10 @@ object StageTimes {
 }
 
 /**
- * The glides of the shelves (dir-d.js `glide()` on `.d-track` and `.d-cam`): 240 ms for a track and 270 ms for the
- * camera, 150 and 190 ms while the D-pad is held ([fast]); a track trails its target by at most about one object, the
- * camera by at most 0.62 of a bay. Without [MotionMode.motion] they jump.
+ * The glides of the shelves (dir-d.js `glide()` on `.d-track` and `.d-cam`): 240 ms for a track and 420 ms for the
+ * camera, 150 and 260 ms while the D-pad is held ([fast]); a track trails its target by at most about one object, the
+ * camera by at most [CAMERA_LAG]. The camera eases in and out ([CAMERA_EASE]): the tracks' curve starts at full
+ * speed, which moved the whole room with a jolt. Without [MotionMode.motion] they jump.
  */
 object StageGlides {
     fun trackMs(fast: Boolean): Long = if (fast) Glide.TRACK_FAST_MS else Glide.TRACK_MS
@@ -77,8 +76,11 @@ object StageGlides {
 
     const val CAMERA_LAG = SceneLayout.CAMERA_LAG
 
+    /** CSS `ease`: a gentle start and a long settle. */
+    val CAMERA_EASE = Ease.CSS_EASE
+
     /** Sends [g] to [target] at [nowNanos]: a glide of [durMs] trailing by at most [lag], or a jump. */
-    fun retarget(g: Glide, target: Float, nowNanos: Long, durMs: Long, lag: Float, mode: MotionMode) {
-        if (mode.motion) g.set(target, nowNanos, durMs, lag) else g.snap(target)
+    fun retarget(g: Glide, target: Float, nowNanos: Long, durMs: Long, lag: Float, mode: MotionMode, easing: CubicBezier = Ease.GLIDE) {
+        if (mode.motion) g.set(target, nowNanos, durMs, lag, easing) else g.snap(target)
     }
 }

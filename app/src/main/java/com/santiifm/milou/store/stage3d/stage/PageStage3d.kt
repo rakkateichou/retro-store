@@ -6,6 +6,7 @@ import com.google.android.filament.Camera
 import com.google.android.filament.EntityManager
 import com.google.android.filament.View
 import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.ScreenShape
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.ObjMark
 import com.santiifm.milou.store.stage.SceneLayout
@@ -82,6 +83,8 @@ class PageStage3d(
         var finishing = false
         /** The look the page set last. */
         var look: ObjLook? = null
+        /** On the way home: the copy's pose once it has landed, to lay it over the shelf object each frame. */
+        var landPose: Mat4? = null
         val placeM = PageLayout.placeMatrix(place)
         val placeInv = placeM.inverted() ?: Mat4()
     }
@@ -164,6 +167,7 @@ class PageStage3d(
 
     private fun reopen(o: Open, page: SceneObject, now: Long) {
         o.closing = false
+        o.landPose = null
         o.finishAt = Long.MAX_VALUE
         o.finishing = false
         o.look = openLook(page)
@@ -186,7 +190,9 @@ class PageStage3d(
         if (PageMotion.stepBack(mode)) back.set(0f, now, StageTimes.SWING_MS, easing = Ease.SWING) else back.set(0f, now, 0)
         bgFade.set(0f, now, PageMotion.backdropOutMs(mode), if (mode.fades) StageTimes.PAGE_BG_CLOSE_DELAY_MS else 0)
         val from = src?.obj
-        val target = if (mode.motion && src != null && from != null) fit(o, from, poseOf(o.obj, land, now), now) else null
+        val landPose = poseOf(o.obj, land, now)
+        val target = if (mode.motion && src != null && from != null) fit(o, from, landPose, now) else null
+        o.landPose = if (target != null) landPose else null
         if (target != null) {
             o.flight.set(target, now, PageMotion.closeMs(mode), StageTimes.PAGE_BACK_DELAY_MS, PageFlight.CLOSE)
             o.finishAt = now + PageMotion.finishMs(mode, landing = true) * MS
@@ -209,6 +215,18 @@ class PageStage3d(
         from.rig.sample(now, pose)
         val shelf = room.worldOf(from.root) * PageLayout.poseMatrix(pose)
         return PageLayout.fit(screen.stage, o.stage, o.place, shelf, from.w / o.obj.w, copyPose)
+    }
+
+    /**
+     * On the way home the landing spot is where the shelf object is in this frame, not where it was when B was
+     * pressed: the room steps forward again ([Swing.BACK]) during the flight, and the shelf may still glide. A target
+     * taken once at the start landed the copy where the stepped-back room had the shelf object, and the object then
+     * showed a little off from where the copy had landed.
+     */
+    private fun land(o: Open, now: Long) {
+        val pose = o.landPose ?: return
+        val from = o.source?.obj ?: return
+        fit(o, from, pose, now)?.let { o.flight.retarget(it) }
     }
 
     private fun finish(o: Open) {
@@ -244,7 +262,8 @@ class PageStage3d(
             val url = try { shots.shots(o.item).firstOrNull() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { null }
             val shot = url?.let { loader.image(it, SHOT_PX) }
             val art = if (shot == null) loader.art(o.item).await() else null
-            val bmp = withContext(Dispatchers.Default) { UiPrints.backdrop(shot, art, loader.tonesOf(o.item), w, h, k) }
+            val shape = shot?.let { ScreenShape.shot(o.item.consoleId, it.width, it.height) } ?: 0f
+            val bmp = withContext(Dispatchers.Default) { UiPrints.backdrop(shot, art, loader.tonesOf(o.item), w, h, k, shape) }
             if (open !== o || backdrop.has(key)) { bmp.recycle(); return@launch }
             backdrop.print(key, k) { bmp }
             backdrop.place(0f, 0f, -0.01f, w, h)
@@ -265,6 +284,7 @@ class PageStage3d(
             applyCamera(o.stage)
             backdrop.place(0f, 0f, -0.01f, st.widthDp, st.heightDp)
         }
+        if (o.closing) land(o, now)
         kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
         if (o.flight.running(now)) moving = true
         if (!o.closing) {

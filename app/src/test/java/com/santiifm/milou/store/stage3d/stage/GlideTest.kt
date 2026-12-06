@@ -40,7 +40,7 @@ class GlideTest {
         val row = fast.rows.first { it.active }
         assertTrue(row.fast)
         assertEquals(150L, StageGlides.trackMs(row.fast))
-        assertEquals(190L, StageGlides.cameraMs(fast.fast))
+        assertEquals(260L, StageGlides.cameraMs(fast.fast))
         assertTrue("other shelves keep their pace", fast.rows.filter { !it.active }.none { it.fast })
     }
 
@@ -78,13 +78,23 @@ class GlideTest {
     }
 
     @Test
-    fun `the camera trails a held D-pad by at most 0_62 of a bay`() {
+    fun `the camera trails a held D-pad by at most 1_6 bays`() {
         val g = Glide(0f)
         var now = 0L
         for (row in 1..6) {
             now += 80 * ms
-            StageGlides.retarget(g, SceneLayout.storeCamY(row), now, StageGlides.cameraMs(true), StageGlides.CAMERA_LAG, MotionMode.FULL)
-            assertTrue(abs(g.value(now) - SceneLayout.storeCamY(row)) <= SceneLayout.BAY * 0.62f + 0.01f)
+            StageGlides.retarget(g, SceneLayout.storeCamY(row), now, StageGlides.cameraMs(true), StageGlides.CAMERA_LAG, MotionMode.FULL, StageGlides.CAMERA_EASE)
+            assertTrue(abs(g.value(now) - SceneLayout.storeCamY(row)) <= SceneLayout.BAY * 1.6f + 0.01f)
         }
+    }
+
+    @Test
+    fun `one step between shelves glides all the way from where the camera was, with no jump`() {
+        val g = Glide(SceneLayout.storeCamY(1))
+        StageGlides.retarget(g, SceneLayout.storeCamY(2), 0L, StageGlides.cameraMs(false), StageGlides.CAMERA_LAG, MotionMode.FULL, StageGlides.CAMERA_EASE)
+        assertEquals("starts where it was", SceneLayout.storeCamY(1), g.value(0L), 0.01f)
+        // A gentle start: after one frame it has gone a small part of the bay, not most of it.
+        assertTrue(g.value(16 * ms) - SceneLayout.storeCamY(1) < SceneLayout.BAY * 0.05f)
+        assertEquals(SceneLayout.storeCamY(2), g.value(StageGlides.cameraMs(false) * ms), 0.01f)
     }
 }

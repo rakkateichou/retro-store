@@ -4,10 +4,14 @@ import com.santiifm.milou.store.state.TurnState
 import kotlin.math.floor
 
 /**
- * Where the turntable shows (dir-d.css `.d-tt`, `.z-back`, `.z-side`; dir-d.js `ttZoom`): in its place in the details
- * panel while it faces front or a finger turns it; resting on its back, at the middle of the bottom screen x1.5;
- * resting on a side, there x1.9, so the back's and the spine's print can be read. The details under it dim meanwhile
- * ([DIM]).
+ * Where the turntable shows (dir-d.css `.d-tt`, `.z-side`; dir-d.js `ttZoom`): in its place in the details panel
+ * while it faces front; turned to a side or the back, at the middle of the bottom screen x1.9, so the spine's and
+ * the back's print can be read. The details under it dim meanwhile ([DIM]).
+ *
+ * The mockup put it back in its place while a finger turned it and zoomed the back less (x1.5) than a side: every
+ * drag zoomed out and in again, and every quarter turn with Select zoomed, so turning it looked like selecting and
+ * unselecting it. Now a drag keeps the zoom the turntable had when the finger went down (the store's turn, which
+ * changes only when the drag settles), and every face but the front has the same zoom.
  *
  * As CSS has it: `translate(tx, ty) scale(scale)` about the turntable's point ([OX], [OY]), in dp. Pure.
  */
@@ -34,9 +38,11 @@ data class TurntableZoom(val scale: Float, val tx: Float, val ty: Float) {
         const val MOCKUP_X = 12f
         const val MOCKUP_Y = 8f
 
-        /** `.z-back` and `.z-side`. */
-        const val BACK = 1.5f
+        /** `.z-side`: a side's and the back's zoom. */
         const val SIDE = 1.9f
+
+        /** Where an inspected game's zoomed turntable has its top: the whole of it on the bottom screen. */
+        const val INSPECT_TOP = 6f
 
         /** `.d-bot.tt-z .d-bhost { opacity: .18 }`: the details while it is zoomed. */
         const val DIM = 0.18f
@@ -52,17 +58,15 @@ data class TurntableZoom(val scale: Float, val tx: Float, val ty: Float) {
 
         /**
          * The zoom for [turn], for a turntable whose place has its top left at ([slotX], [slotY]) dp on the bottom
-         * screen: the zoomed turntable lands where the mockup's does, at the middle of the screen.
+         * screen: the zoomed turntable lands where the mockup's side zoom does, at the middle of the screen. While a
+         * finger turns it ([TurnState.dragging]) [turn] is still the turn it had when the finger went down, so the
+         * zoom stays as it was. An inspected game ([TurnState.inspect]) zooms as much, its top [INSPECT_TOP] dp below
+         * the screen's: the medium floats high over the platter, where the side zoom's place would cut it off.
          */
-        fun of(turn: TurnState, slotX: Float, slotY: Float): TurntableZoom {
-            if (turn.dragging) return NONE
-            val ax = MOCKUP_X - slotX
-            val ay = MOCKUP_Y - slotY
-            return when (quarter(turn.degrees)) {
-                2 -> TurntableZoom(BACK, 151f + ax, 2f + ay)
-                1, 3 -> TurntableZoom(SIDE, 151f + ax, 38f + ay)
-                else -> NONE
-            }
+        fun of(turn: TurnState, slotX: Float, slotY: Float): TurntableZoom = when {
+            turn.inspect -> TurntableZoom(SIDE, 151f + MOCKUP_X - slotX, INSPECT_TOP - slotY - OY * (1f - SIDE))
+            quarter(turn.degrees) == 0 -> NONE
+            else -> TurntableZoom(SIDE, 151f + MOCKUP_X - slotX, 38f + MOCKUP_Y - slotY)
         }
     }
 }

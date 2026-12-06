@@ -54,8 +54,8 @@ class CartridgeObject3d(
     private val greyMi = mi(core.material(Store3dCore.Finish.MATTE_PRINT, core.white, GREY_PLAIN))
     private val edgeMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
     private val veilMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null, VEIL))
-    private val ringFMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
-    private val ringSMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
+    private val ringFMi = mi(core.focusRingMaterial())
+    private val ringSMi = mi(core.focusRingMaterial())
 
     // ---- entities ----
 
@@ -134,13 +134,13 @@ class CartridgeObject3d(
     override fun advance(frameTimeNanos: Long): Boolean {
         val moving = rig.sample(frameTimeNanos, frame)
         val p = frame
-        placePose(p)
+        placePose(p, orientAt(frameTimeNanos))
         placeShadow(p)
         ringFMi.setParameter("baseColorFactor", 1f, 1f, 1f, p.ringFront)
         ringSMi.setParameter("baseColorFactor", 1f, 1f, 1f, p.ringSpine)
         setVisible(ringF, p.ringFront > 0f)
         setVisible(ringS, p.ringSpine > 0f)
-        return moving
+        return moving || orienting(frameTimeNanos)
     }
 
     private companion object {

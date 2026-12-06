@@ -47,8 +47,6 @@ object Scenes {
     private fun store(state: StoreState): StageScene {
         val data = state.data
         val f = state.store
-        val hero = if (data.featured.isEmpty()) null
-        else HeroRow(data.featured.map { heroCard(data, StoreItem.OfGame(it)) }, f.hero, f.heroPos)
         val rows = data.shelves.map { s ->
             SceneRow(
                 key = s.key,
@@ -60,9 +58,9 @@ object Scenes {
             )
         }
         return StageScene(
-            World.STORE, "store", hero = hero, rows = rows,
-            row = if (hero == null) f.row.coerceAtLeast(0) else f.row,
-            empty = if (data.loaded && rows.isEmpty() && hero == null) "No games yet" else null,
+            World.STORE, "store", rows = rows,
+            row = f.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0)),
+            empty = if (data.loaded && rows.isEmpty()) "No games yet" else null,
         )
     }
 
@@ -119,19 +117,6 @@ object Scenes {
         return StageScene(
             World.CONSOLE, "console:${page.consoleId}",
             grid = SceneGrid("console:${page.consoleId}", name, games.map { obj(data, it) }, page.cursor, SizeMode.CCELL),
-        )
-    }
-
-    private fun heroCard(data: StoreData, item: StoreItem.OfGame): HeroCard {
-        val meta = data.metaOf(item.gameKey)
-        return HeroCard(
-            obj = obj(data, item),
-            eyebrow = ObjectFormat.displayName(item.consoleId),
-            title = item.parts.title,
-            subtitle = item.parts.subtitle,
-            meta = listOfNotNull(meta.genre, meta.year).joinToString(" · "),
-            action = Actions.of(data, item),
-            versions = item.game.versionCount,
         )
     }
 

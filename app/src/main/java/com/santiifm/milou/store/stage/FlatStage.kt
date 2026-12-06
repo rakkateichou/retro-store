@@ -56,10 +56,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.stage.SceneLayout.BAY
 import com.santiifm.milou.store.stage.SceneLayout.H
-import com.santiifm.milou.store.stage.SceneLayout.HERO_H
-import com.santiifm.milou.store.stage.SceneLayout.HERO_P
-import com.santiifm.milou.store.stage.SceneLayout.HERO_TOP
-import com.santiifm.milou.store.stage.SceneLayout.HERO_W
 import com.santiifm.milou.store.stage.SceneLayout.LINE
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
@@ -158,7 +154,6 @@ private fun StoreWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean
     )
     val offs = remember { HashMap<String, Float>() }
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
-        s.hero?.let { if (SceneLayout.sees(HERO_TOP, HERO_TOP + HERO_H, camTarget - BAY)) Hero(it, s.row < 0, s.fast, still, onTap) }
         s.rows.forEachIndexed { i, row ->
             val top = SceneLayout.storeRowTop(i)
             // The rows in view, and those the camera passes while it catches up.
@@ -357,81 +352,3 @@ private fun Badge(modifier: Modifier, color: Color = Retro.ok, content: @Composa
     ) { content() }
 }
 
-// ---------- the featured display ----------
-
-@Composable
-private fun Hero(h: HeroRow, focused: Boolean, fast: Boolean, still: Boolean, onTap: (TapTarget) -> Unit) {
-    val n = h.cards.size
-    if (n == 0) return
-    val track = rememberGlide(
-        h.pos * HERO_P, if (fast) SceneLayout.TRACK_FAST_MS else SceneLayout.TRACK_MS + 60, HERO_P, still,
-    )
-    Box(Modifier.graphicsLayer { translationX = -track.value * density }) {
-        for (slot in h.pos - 2..h.pos + 2) {
-            val i = ((slot % n) + n) % n
-            val card = h.cards[i]
-            val current = slot == h.pos
-            key(slot) {
-                HeroCardView(
-                    card, i, n,
-                    Modifier.offset((PX + slot * HERO_P).dp, HERO_TOP.dp).size(HERO_W.dp, HERO_H.dp),
-                    focused = current && focused,
-                    dimmed = !current || !focused,
-                ) { onTap(TapTarget.Hero(i)) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroCardView(card: HeroCard, index: Int, count: Int, modifier: Modifier, focused: Boolean, dimmed: Boolean, onClick: () -> Unit) {
-    val tones = remember(card.obj.id) { Tones.of(card.obj.id, card.title) }
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier
-            .clip(shape)
-            .background(Brush.horizontalGradient(listOf(Retro.s1, Color(tones.ph2), Color(tones.ph))))
-            .then(if (focused) Modifier.border(2.dp, Retro.focus, shape) else Modifier.border(1.dp, Retro.line, shape))
-            .testTag("hero:$index")
-            .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick),
-    ) {
-        Column(Modifier.padding(start = 28.dp, top = 22.dp, bottom = 20.dp).width(430.dp).fillMaxHeight().alpha(if (dimmed) 0.7f else 1f)) {
-            Text(card.eyebrow.uppercase(), style = Retro.eyebrow, maxLines = 1)
-            Spacer(Modifier.height(6.dp))
-            Text(card.title, color = Retro.text, fontSize = 26.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            card.subtitle?.let {
-                Text(it, color = Retro.text2, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            if (card.meta.isNotEmpty()) {
-                Spacer(Modifier.height(4.dp))
-                Text(card.meta, style = Retro.small, maxLines = 1)
-            }
-            Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionPill(card.action, ActionSize.HERO)
-                if (card.action is ActionState.Get && card.versions > 1) {
-                    Text("${card.versions} versions", style = Retro.small.copy(color = Retro.text3))
-                }
-            }
-        }
-        // The game on a ledge at the right.
-        val (w, hgt) = remember(card.obj.id) { SceneLayout.size(card.obj.item.consoleId, SizeMode.HERO) }
-        Box(
-            Modifier.align(Alignment.BottomEnd).padding(end = 56.dp, bottom = 12.dp).size(w.dp + 40.dp, 6.dp)
-                .background(Color(0x55000000), RoundedCornerShape(3.dp)),
-        )
-        ObjectTile(card.obj, Modifier.align(Alignment.BottomEnd).padding(end = 76.dp, bottom = 18.dp).size(w.dp, hgt.dp), false, onClick)
-        // Where it is among the featured games.
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 28.dp, bottom = 8.dp).alpha(if (count > 1) 1f else 0f),
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            for (k in 0 until count) {
-                Box(
-                    Modifier.size(if (k == index) 14.dp else 5.dp, 5.dp).clip(CircleShape)
-                        .background(if (k == index) Retro.text else Color(0x55FFFFFF)),
-                )
-            }
-        }
-    }
-}

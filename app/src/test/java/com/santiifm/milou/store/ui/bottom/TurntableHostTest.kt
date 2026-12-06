@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.turntable.TurntableGame
 import com.santiifm.milou.store.stage3d.turntable.TurntableRenderer
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
@@ -23,11 +24,12 @@ import com.santiifm.milou.store.state.StoreFixtures
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreReducer
 import com.santiifm.milou.store.state.StoreState
-import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.state.TurnState
 import com.santiifm.milou.store.state.Turntable
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -48,9 +50,11 @@ class TurntableHostTest {
     private class Fake(context: Context) : TurntableRenderer {
         override val view = View(context)
         val shown = mutableListOf<Pair<String, Float>>()
+        val inspects = mutableListOf<Orient?>()
         var released = false
-        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean) {
+        override fun show(game: TurntableGame, turn: Float, instant: Boolean, reduced: Boolean, inspect: Orient?) {
             shown += game.id to turn
+            inspects += inspect
         }
         override fun release() { released = true }
     }
@@ -114,7 +118,7 @@ class TurntableHostTest {
         press(Button.SELECT)
         assertEquals(id to 180f, made.single().shown.last())
         b = boundsDp()
-        assertEquals(TurntableZoom.W * TurntableZoom.BACK, b[2] - b[0], 0.5f)
+        assertEquals("the back as large as a side: no zoom between quarters", TurntableZoom.W * TurntableZoom.SIDE, b[2] - b[0], 0.5f)
         assertEquals(538f / 2, (b[0] + b[2]) / 2, 0.5f)
         press(Button.SELECT); press(Button.SELECT)
         b = boundsDp()
@@ -144,13 +148,49 @@ class TurntableHostTest {
     }
 
     @Test
-    fun `a tap on it opens the game`() {
+    fun `a tap inspects the game larger in the middle, a drag then turns its medium, and a tap puts it back`() {
         show(StoreFixtures.loaded())
         val item = Turntable.item(state)!!
+        val node = rule.onNodeWithTag("bottom:turntable-3d")
+        node.performTouchInput { down(Offset(100f, 150f)); up() }
+        rule.waitForIdle()
+        assertEquals(listOf<StoreInput>(StoreInput.Inspect(item.id, on = true)), sent.toList())
+        assertEquals(TurnState(inspect = true), state.turn)
+        assertNull("no game page", state.top)
+        val fake = made.single()
+        assertEquals(Orient.IDENTITY, fake.inspects.last())
+        var b = boundsDp()
+        assertEquals(TurntableZoom.W * TurntableZoom.SIDE, b[2] - b[0], 0.5f)
+        assertEquals(538f / 2, (b[0] + b[2]) / 2, 0.5f)
+        assertEquals("all of it on the screen, the medium's top too", TurntableZoom.INSPECT_TOP, b[1], 0.5f)
+        assertTrue(b[3] <= 468f)
+
+        node.performTouchInput {
+            down(Offset(300f, 300f))
+            for (i in 1..6) moveBy(Offset(10f, 8f), delayMillis = 30)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals("the store hears nothing of the medium's turn", 1, sent.size)
+        assertFalse("turned by the finger", fake.inspects.last()!!.identity)
+
+        node.performTouchInput { down(Offset(300f, 300f)); up() }
+        rule.waitForIdle()
+        assertEquals(StoreInput.Inspect(item.id, on = false), sent.last())
+        assertEquals(TurnState(), state.turn)
+        assertNull(fake.inspects.last())
+        b = boundsDp()
+        assertEquals("back in its place", TURNTABLE_X, b[0], 0.5f)
+    }
+
+    @Test
+    fun `B puts an inspected game back instead of leaving the store`() {
+        show(StoreFixtures.loaded())
         rule.onNodeWithTag("bottom:turntable-3d").performTouchInput { down(Offset(100f, 150f)); up() }
         rule.waitForIdle()
-        assertEquals(listOf<StoreInput>(StoreInput.Tap(TapTarget.OpenGame(item.id))), sent.filter { it !is StoreInput.Turn })
-        assertEquals(item.id, (state.top as Page.GamePage).item.id)
+        val r = StoreReducer.reduce(state, StoreInput.Press(Button.B, atMs = 10_000))
+        assertEquals(TurnState(), r.state.turn)
+        assertTrue(r.effects.isEmpty())
     }
 
     @Test

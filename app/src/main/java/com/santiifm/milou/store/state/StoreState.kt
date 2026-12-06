@@ -24,16 +24,12 @@ data class Cursor(val index: Int = 0, val id: String? = null)
 
 /** The Store tab's cursor. */
 data class StoreFocus(
-    /** -1: the featured display; 0 and up: a shelf of [StoreData.shelves]. */
-    val row: Int = -1,
+    /** A shelf of [StoreData.shelves]. */
+    val row: Int = 0,
     /** The shelf [row] is on, so the cursor stays on it when shelves come or go above it. */
     val rowKey: String? = null,
     /** Each shelf's cursor, by [ShelfRow.key], kept while the cursor is on another shelf. */
     val cols: Map<String, Cursor> = emptyMap(),
-    /** The featured game on show. */
-    val hero: Int = 0,
-    /** Every step of the featured display counted, so it glides across the wrap from the last game to the first. */
-    val heroPos: Int = 0,
 )
 
 /** A tab of rows (Library's consoles, Downloads' sections): the row, by its key too, and each row's own cursor. */
@@ -89,7 +85,7 @@ data class SearchResults(val query: String, val items: List<StoreItem>)
 data class StoreData(
     /** The first catalog load has come (until then the shelves are empty because nothing was read yet). */
     val loaded: Boolean = false,
-    /** The featured display's games, in order. */
+    /** The featured games, in order (the Featured shelf holds them). */
     val featured: List<Game> = emptyList(),
     val shelves: List<ShelfRow> = emptyList(),
     val consoles: List<StoreConsole> = emptyList(),

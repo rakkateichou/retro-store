@@ -41,6 +41,7 @@ import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.listeners.Abs
 import com.pierfrancescosoffritti.androidyoutubeplayer.core.player.views.YouTubePlayerView
 import com.santiifm.milou.store.media.VideoPlayerSetup
 import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.ScreenShape
 import com.santiifm.milou.store.state.MediaInput
 import com.santiifm.milou.store.state.MediaItem
 import com.santiifm.milou.store.state.MediaReducer
@@ -54,16 +55,18 @@ import kotlin.math.min
 /** How big a screenshot is on the viewer's screen (pure, in pixels). */
 object ViewerFit {
     /**
-     * A [w] x [h] picture on a [boxW] x [boxH] screen: as big as fits (contain-fit), and for pixel art a whole
-     * multiple of its own size when twice fits, so every pixel is the same square (SNES 256 x 224 is 1024 x 896 on
-     * the Thor's 1920 x 1080 top screen).
+     * A [w] x [h] picture shown at [shape] (width over height, [com.santiifm.milou.store.model.ScreenShape.shot]: a
+     * TV console's 4:3 whatever its pixel count) on a [boxW] x [boxH] screen: as big as fits (contain-fit), and for
+     * pixel art a whole multiple of its height when twice fits, so every row of pixels is as tall as the next (SNES
+     * 256 x 224 is 1195 x 896 on the Thor's 1920 x 1080 top screen).
      */
-    fun fit(w: Int, h: Int, boxW: Float, boxH: Float, pixel: Boolean): Pair<Float, Float> {
-        if (w <= 0 || h <= 0) return 0f to 0f
-        val scale = min(boxW / w, boxH / h)
+    fun fit(w: Int, h: Int, boxW: Float, boxH: Float, pixel: Boolean, shape: Float = if (h > 0) w.toFloat() / h else 0f): Pair<Float, Float> {
+        if (w <= 0 || h <= 0 || shape <= 0f) return 0f to 0f
+        val dw = h * shape
+        val scale = min(boxW / dw, boxH / h)
         val whole = floor(scale)
         val s = if (pixel && whole >= 2f) whole else scale
-        return w * s to h * s
+        return dw * s to h * s
     }
 }
 
@@ -80,14 +83,15 @@ fun MediaViewer(state: StoreState, onMedia: (MediaInput) -> Unit) {
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("viewer"), contentAlignment = Alignment.Center) {
         when (item) {
             is MediaItem.Video -> key(item.videoId) { VideoPlayerHost(item.videoId, viewer.playback, onMedia) }
-            is MediaItem.Shot -> key(item.url) { ViewerPicture(item.url, ObjectFormat.isPixelArt(page.item.consoleId), onMedia) }
+            is MediaItem.Shot -> key(item.url) { ViewerPicture(item.url, page.item.consoleId, onMedia) }
         }
     }
 }
 
 /** A screenshot, contain-fit on black; taps on it go nowhere (not to the page under the viewer). */
 @Composable
-private fun ViewerPicture(url: String, pixel: Boolean, onMedia: (MediaInput) -> Unit) {
+private fun ViewerPicture(url: String, consoleId: String, onMedia: (MediaInput) -> Unit) {
+    val pixel = ObjectFormat.isPixelArt(consoleId)
     val context = LocalPlatformContext.current
     // Its own pixels, not resized to the screen: the fit (and whole multiples for pixel art) is done here.
     val request = remember(url) { ImageRequest.Builder(context).data(url).size(Size.ORIGINAL).build() }
@@ -103,7 +107,8 @@ private fun ViewerPicture(url: String, pixel: Boolean, onMedia: (MediaInput) -> 
         when (val s = loaded) {
             is AsyncImagePainter.State.Success -> {
                 val img = s.painter.intrinsicSize
-                val (w, h) = ViewerFit.fit(img.width.toInt(), img.height.toInt(), constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), pixel)
+                val iw = img.width.toInt(); val ih = img.height.toInt()
+                val (w, h) = ViewerFit.fit(iw, ih, constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat(), pixel, ScreenShape.shot(consoleId, iw, ih))
                 with(density) {
                     Image(painter, null, Modifier.size(w.toDp(), h.toDp()), contentScale = ContentScale.FillBounds)
                 }

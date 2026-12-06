@@ -190,6 +190,14 @@ class PageFlight(initial: Mat4 = Mat4()) {
         ease = easing
     }
 
+    /**
+     * Moves the end of the running flight to [target] without restarting it: where the flight is at each moment
+     * follows the moving target, and it ends exactly on it (the room under a landing copy moves meanwhile).
+     */
+    fun retarget(target: Mat4) {
+        to = Mat4().set(target)
+    }
+
     fun snap(target: Mat4) {
         from = Mat4().set(target)
         to = Mat4().set(target)

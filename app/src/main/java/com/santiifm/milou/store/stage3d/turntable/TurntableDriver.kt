@@ -1,16 +1,21 @@
 package com.santiifm.milou.store.stage3d.turntable
 
+import com.santiifm.milou.store.stage3d.Orient
 import com.santiifm.milou.store.stage3d.TurnDrag
 import com.santiifm.milou.store.state.StoreInput
-import com.santiifm.milou.store.state.TapTarget
 import com.santiifm.milou.store.state.TurnState
+import kotlin.math.abs
 
 /**
  * The turntable between the store and its [renderer] (d-kit.js `drag()` on dir-d.js's `.d-tt`): the store's state goes
  * to the renderer ([update]); a finger turns the object at once, 0.75° for each dp it moves sideways ([TurnDrag]),
  * and on release it settles on the nearest quarter turn, carried at most 120° further by the release speed. The store
- * hears only of the drag's start (it puts the zoomed turntable back in its place meanwhile) and of the turn it settles
- * on; a touch that never moved is a tap, which opens the game. Positions are in dp on the screen, times in ms. Main
+ * hears only of the drag's start and of the turn it settles on (the zoom stays as it was meanwhile).
+ *
+ * A touch that never moved is a tap, which inspects the game ([StoreInput.Inspect]): its case opens and the medium
+ * comes out, large. While it is inspected a finger turns the medium every way, [INSPECT_K] degrees per dp it moves
+ * (sideways about the screen's vertical, up and down about its horizontal), and it stays as the finger leaves it; the
+ * store doesn't hear of that turn. Another tap puts the game back. Positions are in dp on the screen, times in ms. Main
  * thread only; pure apart from the renderer.
  */
 class TurntableDriver(private val renderer: TurntableRenderer) {
@@ -21,6 +26,21 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     private var live: Float? = null
     private var settling: Settling? = null
 
+    /** The inspected medium's turn under the finger (none while the game isn't inspected). */
+    private var orient = Orient.IDENTITY
+
+    /** An inspection's touch: where the finger last was, and whether it has moved past a tap. */
+    private var free: FreeDrag? = null
+
+    private class FreeDrag(val x0: Float, val y0: Float) {
+        var lx = x0
+        var ly = y0
+        var moved = false
+    }
+
+    /** Whether the game is inspected (the store's state). */
+    val inspecting: Boolean get() = state.inspect
+
     /** A released turn the store has not taken yet: [to], over the store's turn [seen] when the finger lifted. */
     private class Settling(val to: Float, val seen: TurnState)
 
@@ -28,7 +48,7 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
     val turn: Float get() = live ?: settling?.to ?: state.degrees
 
     /** Whether a finger turns it now (the touch is not a tap). */
-    val turning: Boolean get() = live != null
+    val turning: Boolean get() = live != null || free?.moved == true
 
     /**
      * The store's state: [game] is on the turntable, turned [turn]. Shown as it is, except while a finger turns it,
@@ -36,50 +56,83 @@ class TurntableDriver(private val renderer: TurntableRenderer) {
      */
     fun update(game: TurntableGame, turn: TurnState, reduced: Boolean) {
         if (game.id != this.game?.id) {
+            drag = null; live = null; settling = null; free = null
+        }
+        if (!turn.inspect) {
+            orient = Orient.IDENTITY
+            free = null
+        } else if (!this.state.inspect) {
             drag = null; live = null; settling = null
         }
         this.game = game
         this.state = turn
         this.reduced = reduced
         settling?.let { if (!turn.dragging && (turn.degrees == it.to || turn != it.seen)) settling = null }
-        renderer.show(game, this.turn, instant = live != null, reduced = reduced)
+        show(game, instant = live != null)
     }
+
+    private fun show(game: TurntableGame, instant: Boolean) =
+        renderer.show(game, turn, instant = instant, reduced = reduced, inspect = if (state.inspect) orient else null)
 
     /** A finger went down on the turntable at ([x], [y]). */
     fun down(x: Float, y: Float, timeMs: Long) {
         if (game == null) return
+        if (state.inspect) {
+            free = FreeDrag(x, y)
+            return
+        }
         live = null
         drag = TurnDrag().also { it.down(x, y, timeMs, turn) }
     }
 
     /** The finger moved: the object turns with it; the store hears of the first move. */
     fun move(x: Float, y: Float, timeMs: Long): StoreInput? {
+        free?.let { f ->
+            val g = game ?: return null
+            if (!f.moved && abs(x - f.x0) < TurnDrag.SLOP && abs(y - f.y0) < TurnDrag.SLOP) return null
+            f.moved = true
+            orient = orient.turned((x - f.lx) * INSPECT_K, (y - f.ly) * INSPECT_K)
+            f.lx = x; f.ly = y
+            renderer.show(g, turn, instant = true, reduced = reduced, inspect = orient)
+            return null
+        }
         val d = drag ?: return null
         val g = game ?: return null
         val t = d.move(x, y, timeMs) ?: return null
         val first = live == null
         live = t
-        renderer.show(g, t, instant = true, reduced = reduced)
+        show(g, instant = true)
         return if (first) StoreInput.Turn(g.id, state.degrees, dragging = true) else null
     }
 
     /** The finger lifted: the turn it settles on (the store keeps it), a tap on the game, or nothing (a slide). */
     fun up(): StoreInput? {
+        free?.let { f ->
+            free = null
+            val g = game ?: return null
+            return if (f.moved) null else StoreInput.Inspect(g.id, on = false)
+        }
         val d = drag ?: return null
         val g = game ?: return null
         drag = null
         val settled = d.up(live ?: turn)
         live = null
-        if (settled == null) return if (d.slid) null else StoreInput.Tap(TapTarget.OpenGame(g.id))
+        if (settled == null) return if (d.slid) null else StoreInput.Inspect(g.id, on = true)
         settling = Settling(settled, state)
-        renderer.show(g, settled, instant = false, reduced = reduced)
+        show(g, instant = false)
         return StoreInput.Turn(g.id, settled)
     }
 
     /** The touch was taken away: a turn under way settles as on a release; it is never a tap. */
     fun cancel(): StoreInput? {
+        free = null
         if (live != null) return up()
         drag = null
         return null
+    }
+
+    companion object {
+        /** Degrees an inspected medium turns per dp the finger moves. */
+        const val INSPECT_K = 0.6f
     }
 }

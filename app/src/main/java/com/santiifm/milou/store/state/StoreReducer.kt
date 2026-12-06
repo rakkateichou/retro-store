@@ -54,6 +54,7 @@ object StoreReducer {
             is RemoveInput -> RemoveFlow.reduce(state, input)
             is MediaInput -> MediaReducer.reduce(state, input)
             is StoreInput.Turn -> Result(Turntable.turn(state, input))
+            is StoreInput.Inspect -> Result(Turntable.inspect(state, input))
         }.let { it.copy(state = Turntable.follow(state, it.state)) }
             .let { it.copy(effects = it.effects + MediaReducer.opened(state, it.state)) }
         val after = current(result.state)
@@ -109,6 +110,7 @@ object StoreReducer {
             }
             Button.Y -> if (top !is Page.SearchPage) return Result(state.copy(stack = state.stack + Page.SearchPage()))
             Button.SELECT -> Turntable.select(state)?.let { return Result(it) }
+            Button.B -> Turntable.back(state)?.let { return Result(it) }
             else -> Unit
         }
         return when (top) {
@@ -139,17 +141,7 @@ object StoreReducer {
         val data = state.data
         val f = state.store
         val shelves = data.shelves
-        val heroes = data.featured.size
         if (b == Button.A || b == Button.X) return open(state, Focus.storeItem(state))
-        if (f.row < 0 && heroes > 0) {
-            return when (b) {
-                Button.LEFT -> Result(state.copy(store = f.copy(hero = (f.hero - 1 + heroes) % heroes, heroPos = f.heroPos - 1)))
-                Button.RIGHT -> Result(state.copy(store = f.copy(hero = (f.hero + 1) % heroes, heroPos = f.heroPos + 1)))
-                Button.DOWN -> if (shelves.isNotEmpty()) Result(state.copy(store = f.copy(row = 0, rowKey = shelves[0].key))) else Result(state)
-                Button.B -> Result(state, listOf(Effect.Leave))
-                else -> Result(state)
-            }
-        }
         val row = f.row.coerceIn(0, (shelves.size - 1).coerceAtLeast(0))
         val shelf = shelves.getOrNull(row) ?: return if (b == Button.B) Result(state, listOf(Effect.Leave)) else Result(state)
         val col = Focus.col(f, shelf)
@@ -157,9 +149,9 @@ object StoreReducer {
         return when (b) {
             Button.LEFT -> Result(Focus.setCol(state, shelf, col - 1))
             Button.RIGHT -> Result(Focus.setCol(state, shelf, col + 1))
-            Button.UP -> Result(if (row > 0) at(row - 1) else if (heroes > 0) at(-1) else state)
+            Button.UP -> Result(if (row > 0) at(row - 1) else state)
             Button.DOWN -> Result(if (row < shelves.size - 1) at(row + 1) else state)
-            Button.B -> if (heroes > 0) Result(at(-1)) else Result(state, listOf(Effect.Leave))
+            Button.B -> Result(state, listOf(Effect.Leave))
             else -> Result(state)
         }
     }
@@ -342,20 +334,6 @@ object StoreReducer {
         )
         TapTarget.Search -> if (state.top !is Page.SearchPage) Result(state.copy(stack = state.stack + Page.SearchPage())) else Result(state)
         TapTarget.Back -> if (state.stack.isNotEmpty()) Result(pop(state)) else Result(state)
-        is TapTarget.Hero -> {
-            val n = state.data.featured.size
-            val f = state.store
-            when {
-                t.index !in 0 until n -> Result(state)
-                f.row < 0 && f.hero == t.index && state.top == null -> open(state, Focus.storeItem(state))
-                else -> {
-                    var step = t.index - f.hero
-                    if (step > n / 2) step -= n
-                    if (step < -n / 2) step += n
-                    Result(state.copy(stack = emptyList(), store = f.copy(hero = t.index, heroPos = f.heroPos + step, row = -1, rowKey = null)))
-                }
-            }
-        }
         // A touch picks a game and opens it at once (the mockup's pick()); the controller moves first, then A.
         is TapTarget.ShelfItem -> {
             val shelves = state.data.shelves

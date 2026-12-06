@@ -53,7 +53,7 @@ class MediaViewTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val sent = mutableListOf<StoreInput>()
+    private val sent: MutableList<StoreInput> = java.util.Collections.synchronizedList(mutableListOf())
     private var state by mutableStateOf(StoreState())
 
     @Before
@@ -183,6 +183,12 @@ class MediaViewTest {
         // Bigger than the screen: smaller, never cropped.
         assertEquals(1920f to 1080f, ViewerFit.fit(3840, 2160, 1920f, 1080f, pixel = true))
         assertEquals(0f to 0f, ViewerFit.fit(0, 0, 1920f, 1080f, pixel = true))
+        // At the shape the console showed it: SNES 256 x 224 at 4:3, every row x4.
+        val (sw, sh) = ViewerFit.fit(256, 224, 1920f, 1080f, pixel = true, shape = 4f / 3)
+        assertEquals(896f, sh, 0.01f)
+        assertEquals(896f * 4 / 3, sw, 0.01f)
+        // A PS2 capture at 640 x 512 fills the height at 4:3.
+        assertEquals(1440f to 1080f, ViewerFit.fit(640, 512, 1920f, 1080f, pixel = false, shape = 4f / 3))
     }
 
     private companion object {

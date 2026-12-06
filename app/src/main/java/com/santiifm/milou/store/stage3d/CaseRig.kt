@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.kit.KitShapes
 import kotlin.math.max
 import kotlin.math.min
 
@@ -10,7 +11,9 @@ enum class ObjState { SHELF, SPINE, FOCUS, SPINE_FOCUS, OPEN }
  * What the store asks of an object (d-kit.js `Obj.s`): its [state]; [turn] in degrees on top of the state's own
  * angle (the turntable); [aim] -1..1 (where a focused object stands on screen, it turns toward the middle); the
  * download ([progress] 0..1 or null, [queued]); [spin] forcing the medium's spin on or off (null: it spins while
- * downloading); [dim] (shelves out of focus); [zoom] (a page shows a small medium larger once it is out; 0 = off).
+ * downloading); [dim] (shelves out of focus); [zoom] (a page shows a small medium larger once it is out; 0 = off);
+ * [inspect] (with [ObjState.OPEN]: the bottom screen's inspection, the medium out in front of the case, large and
+ * facing the viewer, for a finger to turn every way; a cartridge comes forward itself).
  */
 data class ObjLook(
     val state: ObjState = ObjState.SHELF,
@@ -21,6 +24,7 @@ data class ObjLook(
     val spin: Boolean? = null,
     val dim: Boolean = false,
     val zoom: Float = 0f,
+    val inspect: Boolean = false,
 )
 
 /**
@@ -228,19 +232,28 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 ptz = min(h * 0.26f, 30f); pty = -min(h * 0.05f, 4f); prx = -4f
                 pry = 14f - s.aim.coerceIn(-1f, 1f) * 16f; sO = 0.6f; sS = 1.14f
             }
-            ObjState.OPEN -> {
+            ObjState.OPEN -> if (s.inspect) {
+                // The case opens and steps back, low and out of the way; a cartridge comes forward, facing the viewer.
+                if (cart) { ptz = h * INSPECT_CART_Z; pty = -h * INSPECT_LIFT }
+                else { ptx = w * 0.42f; ptz = -max(h * INSPECT_BACK, w * 2f); pty = h * 0.3f; lidA = -150f }
+                sO = 0.3f; sS = 1.4f
+            } else {
                 if (cart) { ptz = h * 0.3f; pty = -h * 0.1f; prx = -7f; pry = 360f - 16f }
                 else { ptx = w * 0.42f; ptz = h * 0.16f; pty = -h * 0.02f; prx = -3f; pry = -16f; lidA = -150f }
                 sO = 0.35f; sS = 1.3f
             }
             ObjState.SHELF -> Unit
         }
-        pry += s.turn
+        if (!(s.inspect && s.state == ObjState.OPEN)) pry += s.turn
         var m = floatArrayOf(0f, 0f, 0f, 0f, 0f)
         if (!cart) {
             val r = medRest()
             m = floatArrayOf(r[0], r[1], r[2], 0f, 0f)
-            if (s.state == ObjState.OPEN) {
+            if (s.state == ObjState.OPEN && s.inspect) {
+                // Out in front of the case, over the object's own centre where it stood (undo the pose's step back),
+                // lifted clear of the platter it stood on.
+                m = floatArrayOf(-ptx, -pty - h * INSPECT_LIFT, -ptz + h * INSPECT_FRONT, 0f, 0f)
+            } else if (s.state == ObjState.OPEN) {
                 val dl = s.progress != null
                 m = when (format.medium) {
                     // A CD in a jewel case nearly fills its width: it rises rather than out to the side.
@@ -254,14 +267,16 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             }
         }
         var sc = 1f / mz
-        if (!cart && s.state == ObjState.OPEN && s.zoom > 0f) {
+        if (!cart && s.state == ObjState.OPEN && s.inspect && format.medium != MediumKind.NONE) {
+            sc = inspectScale() / mz
+        } else if (!cart && s.state == ObjState.OPEN && s.zoom > 0f) {
             val k = when (format.medium) { MediumKind.CARD -> 2f; MediumKind.UMD -> 1.3f; else -> 1f }
             sc = k * s.zoom / mz
         }
         // The lifted medium's shadow on the tray floor: away from the light, softer and fainter the higher it is.
         val msh = if (cart || format.medium == MediumKind.NONE) floatArrayOf(0f, 0f, 1f, 0f) else {
             val hgt = max(0f, m[2] + d / 2 - 0.7f)
-            val up = s.state == ObjState.OPEN && hgt > d * 0.9f
+            val up = s.state == ObjState.OPEN && !s.inspect && hgt > d * 0.9f
             floatArrayOf(
                 m[0] + hgt * LIGHT_X * MSH_K,
                 m[1] + hgt * LIGHT_Y * MSH_K,
@@ -271,6 +286,16 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         }
         return floatArrayOf(ptx, pty, ptz, prx, pry, prz, lidA, m[0], m[1], m[2], m[3], m[4], sc, sO, sS,
             msh[0], msh[1], msh[2], msh[3])
+    }
+
+    /** How much larger the inspected medium shows: its longer side [INSPECT_DP] across, never smaller than it is. */
+    fun inspectScale(): Float {
+        val mm = when (format.medium) {
+            MediumKind.UMD -> max(KitShapes.UMD_W, KitShapes.UMD_H)
+            MediumKind.CARD -> (format.card ?: CardKind.DS).let { max(it.w, it.h) }
+            else -> format.mediumMm
+        }
+        return if (mm <= 0f) 1f else max(1f, INSPECT_DP / (mm * px))
     }
 
     /** d-kit.js `medRest()`: where the medium sits in the closed case (dp from the case centre, CSS axes). */
@@ -291,5 +316,18 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         const val LIGHT_X = 0.3f / 0.55f
         const val LIGHT_Y = 0.78f / 0.55f
         const val MSH_K = 0.45f
+
+        /** The inspected medium's size (dp, its longer side), and how far in front of the object's place it shows (x h). */
+        const val INSPECT_DP = 130f
+        const val INSPECT_FRONT = 0.2f
+
+        /** How far above the object's centre the inspected medium floats (x h): clear of the platter as it turns. */
+        const val INSPECT_LIFT = 0.16f
+
+        /** How far back the opened case steps while its medium is inspected (x h, at least twice its width). */
+        const val INSPECT_BACK = 1.4f
+
+        /** How far forward an inspected cartridge comes (x h). */
+        const val INSPECT_CART_Z = 0.35f
     }
 }

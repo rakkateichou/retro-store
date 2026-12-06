@@ -25,8 +25,13 @@ data class TurntableGame(
     val progress: Float? = null,
     val queued: Boolean = false,
 ) {
-    /** The object's look turned [turn] degrees: it stands on the platter as on a shelf (dir-d.js `objState`). */
-    fun look(turn: Float): ObjLook = ObjLook(state = ObjState.SHELF, turn = turn, progress = progress, queued = queued)
+    /**
+     * The object's look turned [turn] degrees: it stands on the platter as on a shelf (dir-d.js `objState`); or
+     * [inspect]ed: open, its medium out in front, large and still (no download spin under the finger).
+     */
+    fun look(turn: Float, inspect: Boolean = false): ObjLook =
+        if (inspect) ObjLook(state = ObjState.OPEN, inspect = true, progress = progress, queued = queued, spin = false)
+        else ObjLook(state = ObjState.SHELF, turn = turn, progress = progress, queued = queued)
 
     companion object {
         /**

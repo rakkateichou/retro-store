@@ -62,9 +62,9 @@ private val ZOOM_EASE = CubicBezierEasing(0.2f, 0.8f, 0.25f, 1f)
 
 /**
  * The details panel's turntable (dir-d.css `.d-tt`, in its 212 x 234 dp place): [game] standing on the platter,
- * turned [turn]. A drag turns it and a tap opens the game ([TurntableDriver]); Select turns it too (the store's
- * state). Resting on a side or the back it comes to the middle of the screen, larger ([TurntableZoom]); the panel
- * dims behind it. Nothing tells how to turn it: no button hint, no turn indicator (the owner's change 2).
+ * turned [turn]. A drag turns it and a tap inspects the game, its medium out and large for the finger to turn every
+ * way ([TurntableDriver]); Select turns it too (the store's state). Resting on a side or the back, or inspected, it
+ * comes to the middle of the screen, larger ([TurntableZoom]); the panel dims behind it. Nothing tells how to turn it: no button hint, no turn indicator (the owner's change 2).
  *
  * Without a renderer ([LocalTurntable]: tests and previews, or 3D that didn't start) the box art stands in its place.
  */

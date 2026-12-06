@@ -38,7 +38,10 @@ data class GamePageModel(
     val back: String,
     /** The media strip under the description (the video, gameplay shots, the title screen); null when there is none. */
     val strip: MediaStripModel? = null,
-    /** A PS Vita game's DLC under the action ([DlcFlow]); null when it has none. */
+    /**
+     * A PS Vita game's DLC ([DlcFlow]); null when it has none. Not drawn on the top screen (the owner took the rows
+     * off it): the bottom screen lists them, and the D-pad still goes down from the action onto them.
+     */
     val dlc: DlcListModel? = null,
 ) {
     /** The cursor is on the action (not on the DLC or the media strip). */

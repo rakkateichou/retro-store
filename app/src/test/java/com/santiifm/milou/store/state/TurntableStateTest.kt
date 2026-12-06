@@ -4,6 +4,8 @@ import com.santiifm.milou.store.model.StoreItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
 import org.junit.Test
 
 /** The turntable in the store's state (plan #22): Select turns it a quarter, a drag sets its turn, a new game faces front. */
@@ -104,5 +106,34 @@ class TurntableStateTest {
         return StoreFixtures.loaded().data.copy(libraryGames = games).also { d ->
             check(d.libraryRows.firstOrNull()?.items?.firstOrNull() is StoreItem.OfGame)
         }
+    }
+
+    private fun inspect(s: StoreState, on: Boolean) =
+        StoreReducer.reduce(s, StoreInput.Inspect(Turntable.item(s)!!.id, on)).state
+
+    @Test
+    fun `a tap inspects the game under the cursor, zoomed, and another tap, B or Select puts it back facing front`() {
+        var s = press(StoreFixtures.loaded(), Button.SELECT)
+        s = inspect(s, true)
+        assertEquals(TurnState(inspect = true), s.turn)
+        assertEquals(TurntableZoom.SIDE, TurntableZoom.of(s.turn, 16f, 16f).scale)
+        assertEquals(TurnState(), inspect(s, false).turn)
+        assertEquals(TurnState(), press(s, Button.SELECT).turn)
+        val b = StoreReducer.reduce(s, StoreInput.Press(Button.B, atMs = 10_000))
+        assertEquals(TurnState(), b.state.turn)
+        assertTrue("B doesn't leave the store meanwhile", b.effects.isEmpty())
+        assertEquals(s.stack, b.state.stack)
+    }
+
+    @Test
+    fun `a turn under the inspection's finger doesn't end it, and the next game isn't inspected`() {
+        var s = inspect(StoreFixtures.loaded(), true)
+        val id = Turntable.item(s)!!.id
+        s = turn(s, id, 90f)
+        assertEquals(TurnState(inspect = true), s.turn)
+        assertEquals("another game's tap is left alone", s, StoreReducer.reduce(s, StoreInput.Inspect("game:other", false)).state)
+        s = press(s, Button.RIGHT)
+        assertNotEquals(id, Turntable.item(s)!!.id)
+        assertEquals(TurnState(), s.turn)
     }
 }

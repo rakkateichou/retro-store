@@ -50,7 +50,7 @@ class StoreReducerTest {
 
     @Test
     fun `up and down between shelves keep each shelf's column`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN) // the Featured shelf
+        var s = StoreFixtures.loaded() // the Featured shelf
         assertEquals(0, s.store.row)
         s = s.go(Button.RIGHT, Button.RIGHT)
         assertEquals(2, s.col(0))
@@ -68,31 +68,17 @@ class StoreReducerTest {
     }
 
     @Test
-    fun `up from the first shelf goes to the featured display, and down comes back`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN, Button.RIGHT)
-        s = s.go(Button.UP)
-        assertEquals(-1, s.store.row)
-        s = s.go(Button.RIGHT)
-        assertEquals(1, s.store.hero)
-        assertEquals("Chrono Trigger", StoreReducer.current(s)?.parts?.title)
-        s = s.go(Button.DOWN)
+    fun `the cursor starts on the first shelf, and up from there stays`() {
+        var s = StoreFixtures.loaded()
+        assertEquals(0, s.store.row)
+        s = s.go(Button.RIGHT, Button.UP)
+        assertEquals(0, s.store.row)
         assertEquals(1, s.col(0))
     }
 
     @Test
-    fun `the featured display wraps and counts every step`() {
-        var s = StoreFixtures.loaded()
-        s = s.go(Button.LEFT)
-        assertEquals(2, s.store.hero)
-        assertEquals(-1, s.store.heroPos)
-        s = s.go(Button.RIGHT, Button.RIGHT, Button.RIGHT, Button.RIGHT)
-        assertEquals(0, s.store.hero)
-        assertEquals(3, s.store.heroPos)
-    }
-
-    @Test
     fun `B pops one page`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN, Button.Y)
+        var s = StoreFixtures.loaded().go(Button.Y)
         assertTrue(s.top is Page.SearchPage)
         val r = s.press(Button.B)
         s = r.state
@@ -102,13 +88,8 @@ class StoreReducerTest {
     }
 
     @Test
-    fun `B goes from a shelf to the featured display, then out of the store`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN, Button.DOWN)
-        var r = s.press(Button.B)
-        s = r.state
-        assertEquals(-1, s.store.row)
-        assertFalse(Effect.Leave in r.effects)
-        r = s.press(Button.B)
+    fun `B on a Store shelf leaves the store`() {
+        val r = StoreFixtures.loaded().go(Button.DOWN).press(Button.B)
         assertTrue(Effect.Leave in r.effects)
     }
 
@@ -123,7 +104,7 @@ class StoreReducerTest {
 
     @Test
     fun `a held D-pad moves on every repeat at once and marks the views fast`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN, Button.DOWN) // the PSP shelf, 12 games
+        var s = StoreFixtures.loaded().go(Button.DOWN) // the PSP shelf, 12 games
         assertFalse(s.fast)
         for (i in 1..8) {
             val r = s.press(Button.RIGHT, repeat = true, gapMs = 33)
@@ -142,7 +123,7 @@ class StoreReducerTest {
 
     @Test
     fun `a move asks for the new item's details, once`() {
-        val s = StoreFixtures.loaded().go(Button.DOWN)
+        val s = StoreFixtures.loaded()
         val r = s.press(Button.RIGHT)
         val focus = r.effects.filterIsInstance<Effect.Focus>()
         assertEquals(1, focus.size)
@@ -154,7 +135,7 @@ class StoreReducerTest {
 
     @Test
     fun `the cursor stays on its game when the shelves change under it`() {
-        var s = StoreFixtures.loaded().go(Button.DOWN, Button.DOWN, Button.RIGHT, Button.RIGHT) // PSP Game 3
+        var s = StoreFixtures.loaded().go(Button.DOWN, Button.RIGHT, Button.RIGHT) // PSP Game 3
         assertEquals("PSP Game 3", StoreReducer.current(s)?.parts?.title)
         // A new shelf arrives above, and a game before the cursor's leaves its shelf.
         val shelves = StoreFixtures.shelves.toMutableList()
@@ -338,7 +319,7 @@ class StoreReducerTest {
 
     @Test
     fun `A opens the game under the cursor and asks for its versions`() {
-        val s = StoreFixtures.loaded().go(Button.DOWN, Button.RIGHT)
+        val s = StoreFixtures.loaded().go(Button.RIGHT)
         val r = s.press(Button.A)
         assertEquals("LocoRoco", (r.state.top as Page.GamePage).item.parts.title)
         assertTrue(r.effects.any { it is Effect.LoadVersions })
@@ -360,7 +341,7 @@ class StoreReducerTest {
 
     @Test
     fun `a tap on the object under the cursor opens it`() {
-        val s = StoreFixtures.loaded().go(Button.DOWN)
+        val s = StoreFixtures.loaded()
         val shelf = s.data.shelves[0]
         val r = StoreReducer.reduce(s, StoreInput.Tap(TapTarget.ShelfItem(shelf.key, shelf.items[0].id)))
         assertTrue(r.state.top is Page.GamePage)

@@ -51,6 +51,15 @@ class MusicPolicy {
         started = false
     }
 
+    /**
+     * What was playing when the store came to the front went quiet soon after ([StoreMusicHost.START_GRACE_MS]):
+     * a launcher's own menu music pausing as the store opens (Cocoon pauses its music a moment before the store
+     * starts, and Android still reports it as playing for a while), not an app the owner is listening to.
+     */
+    fun otherAppStopped() {
+        if (started) yielded = false
+    }
+
     fun trailerStarted() {
         trailers++
     }

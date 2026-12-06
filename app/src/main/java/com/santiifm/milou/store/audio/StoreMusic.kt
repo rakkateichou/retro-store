@@ -53,6 +53,15 @@ class StoreMusic(
         apply()
     }
 
+    /** Silent because another app was playing when the store came to the front ([MusicPolicy.yielded]). */
+    val yielded: Boolean get() = policy.yielded
+
+    /** The other app's music went quiet right after the store came to the front: the store's music plays after all. */
+    fun onOtherAppStopped() {
+        policy.otherAppStopped()
+        apply()
+    }
+
     fun onStop(changingConfigurations: Boolean) {
         policy.onStop(changingConfigurations)
         apply(fadeOutMs = LEAVE_FADE_MS)

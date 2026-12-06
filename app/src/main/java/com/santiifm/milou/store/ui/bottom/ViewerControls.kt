@@ -38,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.santiifm.milou.store.ui.top.rememberShotShapes
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.state.MediaInput
@@ -80,6 +81,7 @@ data class ViewerControlsModel(
     val shotWidth: Float,
     val pixel: Boolean,
     val video: VideoControls?,
+    val consoleId: String = "",
 ) {
     companion object {
         fun of(state: StoreState, page: Page.GamePage): ViewerControlsModel {
@@ -89,7 +91,7 @@ data class ViewerControlsModel(
                 VideoControls(p.paused, p.muted, p.at, p.duration)
             } else null
             val consoleId = page.item.consoleId
-            return ViewerControlsModel(items, page.media.tile, MediaStripModel.shotWidth(consoleId), ObjectFormat.isPixelArt(consoleId), video)
+            return ViewerControlsModel(items, page.media.tile, MediaStripModel.shotWidth(consoleId), ObjectFormat.isPixelArt(consoleId), video, consoleId)
         }
     }
 }
@@ -136,8 +138,9 @@ fun ViewerControls(m: ViewerControlsModel, onMedia: (MediaInput) -> Unit) {
 private fun Thumbnails(m: ViewerControlsModel, onTap: (Int) -> Unit, onFailed: (String) -> Unit) {
     val h = THUMB_H
     val k = h / MediaStripModel.H
-    val slots = remember(m.items, m.shotWidth) {
-        SceneLayout.track(m.items.map { (if (it is MediaItem.Video) MediaStripModel.VIDEO_W else m.shotWidth) * k to h }, 10f)
+    val shapes = rememberShotShapes(m.consoleId)
+    val slots = remember(m.items, m.shotWidth, shapes.toMap()) {
+        SceneLayout.track(m.items.map { shapes.width(it, (if (it is MediaItem.Video) MediaStripModel.VIDEO_W else m.shotWidth) * k, h) to h }, 10f)
     }
     val last = remember(m.items) { floatArrayOf(0f) }
     val target = SceneLayout.scrollTo(slots, m.current, last[0], VIEW_W).also { last[0] = it }
@@ -154,9 +157,11 @@ private fun Thumbnails(m: ViewerControlsModel, onTap: (Int) -> Unit, onFailed: (
                 contentAlignment = Alignment.Center,
             ) {
                 AsyncImage(
-                    model = item.image, contentDescription = null, contentScale = ContentScale.Crop,
+                    model = item.image, contentDescription = null,
+                    contentScale = if (item is MediaItem.Video) ContentScale.Crop else ContentScale.FillBounds,
                     filterQuality = if (m.pixel && item is MediaItem.Shot) FilterQuality.None else FilterQuality.Low,
                     onError = { onFailed(item.image) },
+                    onSuccess = { st -> if (item is MediaItem.Shot) st.result.image.let { shapes.loaded(item.image, it.width, it.height) } },
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (item is MediaItem.Video) {

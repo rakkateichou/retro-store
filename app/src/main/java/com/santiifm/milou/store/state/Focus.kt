@@ -18,15 +18,10 @@ internal object Focus {
         return state.copy(store = f.copy(cols = f.cols + (shelf.key to Cursor(i, shelf.items[i].id))))
     }
 
-    /** The Store tab's item under the cursor: the featured game, or the shelf's. */
+    /** The Store tab's item under the cursor: the focused shelf's. */
     fun storeItem(state: StoreState): StoreItem? {
         val f = state.store
-        val data = state.data
-        if (f.row < 0) {
-            val game = data.featured.getOrNull(f.hero) ?: return data.shelves.firstOrNull()?.let { it.items.getOrNull(col(f, it)) }
-            return StoreItem.OfGame(game)
-        }
-        val shelf = data.shelves.getOrNull(f.row) ?: return null
+        val shelf = state.data.shelves.getOrNull(f.row.coerceAtLeast(0)) ?: return null
         return shelf.items.getOrNull(col(f, shelf))
     }
 
@@ -70,16 +65,14 @@ internal object Focus {
         // The Store tab: the shelf by its key, each shelf's cursor on its item.
         val shelves = data.shelves
         var row = f.rowKey?.let { k -> shelves.indexOfFirst { it.key == k } }?.takeIf { it >= 0 } ?: f.row
-        val minRow = if (data.featured.isEmpty()) 0 else -1
-        row = row.coerceIn(minRow, (shelves.size - 1).coerceAtLeast(minRow))
+        row = row.coerceIn(0, (shelves.size - 1).coerceAtLeast(0))
         val cols = HashMap<String, Cursor>()
         for (shelf in shelves) {
             val c = f.cols[shelf.key] ?: continue
             cols[shelf.key] = follow(c, shelf.items)
         }
-        val hero = if (data.featured.isEmpty()) 0 else f.hero.coerceIn(0, data.featured.size - 1)
         return state.copy(
-            store = f.copy(row = row, rowKey = shelves.getOrNull(row)?.key, cols = cols, hero = hero),
+            store = f.copy(row = row, rowKey = shelves.getOrNull(row)?.key, cols = cols),
             library = settle(state.library, data.libraryRows),
             downloads = settle(state.downloads, data.downloadRows),
         )
