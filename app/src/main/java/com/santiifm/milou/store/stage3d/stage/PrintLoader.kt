@@ -54,7 +54,9 @@ class PrintLoader(
 
     /** The box art of [item], at most [maxPx] long (null: none to be had). */
     fun art(item: StoreItem, maxPx: Int = PrintLayout.artPx(0)): Deferred<Bitmap?> = arts.getOrPut("${item.id}@$maxPx") {
-        scope.async {
+        // Off the main thread from the start: the scope's dispatcher runs a coroutine at once, and matching the cover's
+        // name and scaling a memory-cached art down to [maxPx] then took 5-25 ms of the frame a shelf was built in.
+        scope.async(Dispatchers.Default) {
             try {
                 val url = covers.url(item.consoleId, item.coverName) ?: return@async null
                 PrintShop.loadArt(context, url, maxPx)?.also { bmp ->

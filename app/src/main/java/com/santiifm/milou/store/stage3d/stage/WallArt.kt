@@ -223,7 +223,7 @@ object WallArt {
         p.style = Paint.Style.STROKE
         // The screw eye.
         p.strokeWidth = 0.9f
-        p.color = 0xFF9EA2AA.toInt()
+        p.color = 0xFF8C9098.toInt()
         c.drawCircle(cx, 2.4f, 1.6f, p)
         // The chain: links one way and the other.
         val chainTop = 4.2f
@@ -232,7 +232,7 @@ object WallArt {
         var y = chainTop
         var flat = true
         while (y < chainEnd - 0.4f) {
-            p.color = if (flat) 0xFFC9CCD2.toInt() else 0xFF8C9098.toInt()
+            p.color = if (flat) 0xFFA9ADB5.toInt() else 0xFF787C84.toInt()
             if (flat) c.drawOval(cx - 0.75f, y, cx + 0.75f, y + 1.9f, p) else c.drawLine(cx, y, cx, y + 1.9f, p)
             y += 1.45f
             flat = !flat
@@ -241,7 +241,7 @@ object WallArt {
         val ringR = 2.5f
         val ringY = chainEnd + ringR
         p.strokeWidth = 0.85f
-        p.color = 0xFFD5D8DE.toInt()
+        p.color = 0xFFB3B7BF.toInt()
         c.drawCircle(cx, ringY, ringR, p)
         p.color = 0xFF7D818A.toInt()
         p.strokeWidth = 0.4f
@@ -278,16 +278,17 @@ object WallArt {
     /** A sprite cut out of clear acrylic: its pixels grown by a border, then printed, a little shine across it. */
     private fun charm(c: Canvas, rows: List<String>, ink: Map<Char, Int>, ox: Float, oy: Float, cell: Float) {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val b = 1.4f
+        // The clear acrylic round the pixels: a thin, faintly grey edge (an opaque white one outshone the charm).
+        val b = 1.05f
         p.color = 0x50000000
         p.maskFilter = BlurMaskFilter(1f, BlurMaskFilter.Blur.NORMAL)
         pixels(rows) { x, y, _ -> c.drawRect(ox + x * cell - b + 0.5f, oy + y * cell - b + 0.9f, ox + (x + 1) * cell + b + 0.5f, oy + (y + 1) * cell + b + 0.9f, p) }
         p.maskFilter = null
-        p.color = 0xD8F4F6FA.toInt()
+        p.color = ACRYLIC
         pixels(rows) { x, y, _ -> c.drawRoundRect(ox + x * cell - b, oy + y * cell - b, ox + (x + 1) * cell + b, oy + (y + 1) * cell + b, b, b, p) }
         // The hole it hangs by.
         val cols = rows.maxOf { it.length }
-        p.color = 0xD8F4F6FA.toInt()
+        p.color = ACRYLIC
         c.drawCircle(ox + cols * cell / 2, oy - b - 0.6f, 1.3f, p)
         p.color = 0xFF3A3A40.toInt()
         c.drawCircle(ox + cols * cell / 2, oy - b - 0.6f, 0.5f, p)
@@ -386,6 +387,9 @@ object WallArt {
         mapOf('a' to 0xFF5BD06A.toInt(), 'g' to 0xFFE7DCC6.toInt(), 'w' to 0xFFFFFFFF.toInt(), 'k' to 0xFF2A1F14.toInt(), 'm' to 0xFF5B4A38.toInt(), 'd' to 0xFF7A6A55.toInt(), 'b' to 0xFFE0763A.toInt(), 'y' to 0xFF5BD06A.toInt(), 'r' to 0xFFFFF1A8.toInt()),
         mapOf('a' to 0xFFFF7AC8.toInt(), 'g' to 0xFF8FD3D0.toInt(), 'w' to 0xFFFFFFFF.toInt(), 'k' to 0xFF173235.toInt(), 'm' to 0xFF2A5A5C.toInt(), 'd' to 0xFF3B6E70.toInt(), 'b' to 0xFF7C5CD6.toInt(), 'y' to 0xFFFF7AC8.toInt(), 'r' to 0xFFFFD04A.toInt()),
     )
+
+    /** The charm's acrylic: clear, faintly grey, so the pixels show through rather than a white sticker. */
+    private const val ACRYLIC = 0x8CD3D8E0.toInt()
 
     private val SLIME = listOf(
         "......gg......",

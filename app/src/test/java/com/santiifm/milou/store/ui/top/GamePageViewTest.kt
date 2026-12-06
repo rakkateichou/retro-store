@@ -66,6 +66,15 @@ class GamePageViewTest {
     }
 
     @Test
+    fun `the B pill is clear of the header's bar and its shadow`() {
+        val m = GamePageModel.of(state, state.gamePage!!)
+        rule.setContent { RetroStoreTheme { GamePageView(m, null, {}, showObject = false) } }
+        val top = rule.onNodeWithTag("page:back").fetchSemanticsNode().let { it.boundsInRoot.top / it.layoutInfo.density.density }
+        // The header: a 44 dp bar and 8 dp of shadow under it.
+        assertTrue("the pill's top at $top dp", top >= 44f + 8f + 6f)
+    }
+
+    @Test
     fun `a finger on the 3D game turns it, and a tap there still goes back`() {
         val heard = mutableListOf<String>()
         val detach = PageFinger.attach(object : PageFinger.Target {

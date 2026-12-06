@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.santiifm.milou.store.ui.TextClip
 import com.santiifm.milou.store.input.PageFinger
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneObject
@@ -119,9 +120,9 @@ fun GamePageView(
             Box(Modifier.offset(0.dp, TURN_TOP.dp).size((COL_X - 20f).dp, (COL_BOTTOM - TURN_TOP).dp).testTag("page:turn").turnsTheGame())
         }
         // Where B goes back to (the mockup's "B Store"): a solid pill, so it stands out from the game's screenshot
-        // behind it.
+        // behind it; level with the text column's top, clear of the header's bar and its shadow.
         Row(
-            Modifier.offset(36.dp, 46.dp).height(30.dp).testTag("page:back")
+            Modifier.offset(36.dp, COL_TOP.dp).height(30.dp).testTag("page:back")
                 .clip(RoundedCornerShape(15.dp)).background(Retro.s3).border(1.dp, Retro.line, RoundedCornerShape(15.dp))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) }
                 .padding(start = 5.dp, end = 12.dp),
@@ -153,7 +154,8 @@ fun GamePageView(
                 m.description?.let {
                     val line = with(LocalDensity.current) { Retro.body.lineHeight.toDp() }
                     val lines = (maxHeight / line).toInt().coerceIn(0, MAX_DESCRIPTION_LINES)
-                    if (lines > 0) Text(it, style = Retro.body, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("page:description"))
+                    val text = remember(it, lines) { TextClip.words(it, lines * TextClip.LINE_CHARS) }
+                    if (lines > 0) Text(text, style = Retro.body, maxLines = lines, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("page:description"))
                 }
             }
             m.strip?.let {

@@ -11,6 +11,7 @@ import com.santiifm.milou.store.stage.SceneLayout.RACK_PAD
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
 import com.santiifm.milou.store.stage.SceneLayout.TILE_W
 import com.santiifm.milou.store.stage.SceneLayout.W
+import kotlin.math.min
 import com.santiifm.milou.store.stage.StageScene
 import com.santiifm.milou.store.stage3d.Animated
 import com.santiifm.milou.store.stage3d.Glide
@@ -78,17 +79,18 @@ class Room3d(
     var stepBack: (Long) -> Float = { 0f }
 
     private val queue = ArrayDeque<Obj3d>()
+
+    // Objects gone from view, hidden, waiting to be destroyed ([retire]).
+    private val retired = ArrayDeque<KitObject3d>()
     private var draining = false
     private val drain = object : Runnable {
         override fun run() {
             draining = false
-            val t0 = System.nanoTime()
             val now = System.nanoTime()
-            while (queue.isNotEmpty() && System.nanoTime() - t0 < BUILD_BUDGET_NS) {
-                val o = queue.removeFirst()
-                if (!o.dead && o.obj == null) o.build(now)
-            }
-            if (queue.isNotEmpty()) post()
+            val left = Chores.run(queue, retired, BUILD_BUDGET_NS, System::nanoTime,
+                build = { o -> if (!o.dead && o.obj == null) o.build(now) },
+                destroy = { it.destroy() })
+            if (left) post()
             screen.invalidate()
         }
     }
@@ -104,6 +106,14 @@ class Room3d(
         if (draining || destroyed) return
         draining = true
         handler.post(drain)
+    }
+
+    /** [o] went out of view: hidden now, destroyed by the [Chores] when no build is waiting. */
+    private fun retire(o: KitObject3d) {
+        o.moveTo(parking)
+        screen.remove(o)
+        retired.addLast(o)
+        post()
     }
 
     // ---------- scenes ----------
@@ -234,6 +244,8 @@ class Room3d(
         destroyed = true
         handler.removeCallbacks(drain)
         queue.clear()
+        retired.forEach { it.destroy() }
+        retired.clear()
         screen.remove(this)
         worlds.values.forEach { it.destroy() }
         worlds.clear()
@@ -395,7 +407,7 @@ class Room3d(
 
         fun destroy() {
             dead = true
-            obj?.destroy()
+            obj?.let(::retire)
             obj = null
         }
     }
@@ -563,8 +575,10 @@ class Room3d(
                     if (img == null) key = "wall|box:${game.id}|$shape"
                     val art = if (img == null && !poster.quad.has(key)) loader.art(game).await() else null
                     if (img != null || art != null) {
+                        // A poster or flyer is printed on paper of its own shape (a box art poster keeps the planned one).
+                        val (pw, ph) = if (img != null) WallDecor.paper(wp.w, wp.h, img.width.toFloat() / img.height) else wp.w to wp.h
                         val bmp = withContext(Dispatchers.Default) {
-                            WallArt.poster(img, art, game.parts.full, loader.tonesOf(game), wp.w, wp.h, wp.tilt, wp.variant, scale)
+                            WallArt.poster(img, art, game.parts.full, loader.tonesOf(game), pw, ph, wp.tilt, wp.variant, scale)
                         }
                         if (dead || poster.of != wp || poster.quad.has(key)) bmp.recycle()
                         else poster.quad.print(key, scale) { bmp }
@@ -573,7 +587,9 @@ class Room3d(
                 if (dead || poster.of != wp || !poster.quad.has(key)) return@launch
                 poster.quad.print(key, scale) { error("pooled") }
                 val q = poster.quad
-                q.place(wp.cx - q.w / 2, line0 + wp.cy - q.h / 2, POSTER_Z)
+                // Its top where it was planned (a taller sheet goes on down behind the games), on the screen.
+                val x = min(wp.cx - q.w / 2, W - WallDecor.EDGE - q.w + WallArt.MARGIN)
+                q.place(x, line0 + wp.top - WallArt.MARGIN, POSTER_Z)
                 screen.invalidate()
             }
         }
@@ -684,8 +700,8 @@ class Room3d(
         /** Their brightness on the shelf in focus and on the others (the room's light is on the one in focus). */
         const val POSTER_LIT = 0.62f
         const val POSTER_DIM = 0.4f
-        const val KEY_LIT = 0.85f
-        const val KEY_DIM = 0.55f
+        const val KEY_LIT = 0.8f
+        const val KEY_DIM = 0.52f
 
         /** How long a keychain takes to fade out of the caption's way, or back. */
         const val KEY_FADE_MS = 160f

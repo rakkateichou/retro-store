@@ -1,5 +1,8 @@
 package com.santiifm.milou.store.ui.bottom
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +21,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,17 +60,62 @@ import com.santiifm.milou.store.ui.theme.Retro
  * Milou r: the game under the cursor's media on the bottom screen, where the turntable stood (the owner's change):
  * the trailer (YouTube's thumbnail with a play glyph), then the gameplay shots and the title screen at the console's
  * screen shape, top to bottom, scrolled with a finger. A tap opens the game's page with the viewer on that tile. Until
- * the media come (or when the game has none), its box art.
+ * the media come (or when the game has none), its box art. Pulled down from its top far enough ([ColumnPull]), its
+ * medium comes down to be looked at ([onPull]), its little picture turning in the gap as the finger pulls.
  */
 @Composable
-fun MediaColumn(item: StoreItem, media: List<MediaItem>, onTile: (Int) -> Unit, onFailed: (String) -> Unit, modifier: Modifier = Modifier) {
+fun MediaColumn(
+    item: StoreItem,
+    media: List<MediaItem>,
+    onTile: (Int) -> Unit,
+    onFailed: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    onPull: () -> Unit = {},
+) {
     // A new game's column starts at its top.
     key(item.id) {
         val scroll = rememberScrollState()
+        val density = LocalDensity.current
+        // How far it is pulled down (dp), and the latest onPull.
+        val pull = remember { mutableFloatStateOf(0f) }
+        val send by rememberUpdatedState(onPull)
+        val connection = remember {
+            object : NestedScrollConnection {
+                private fun dp(px: Float) = with(density) { px.toDp().value }
+                private fun px(dp: Float) = with(density) { dp.dp.toPx() }
+
+                // Pulled down, the finger going back up takes the pull back first.
+                override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                    if (pull.floatValue <= 0f || available.y >= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                    val before = pull.floatValue
+                    val after = ColumnPull.drag(before, dp(available.y))
+                    pull.floatValue = after
+                    return Offset(0f, px((after - before) / ColumnPull.RESIST))
+                }
+
+                // At its top, the rest of a downward drag pulls it.
+                override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                    if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
+                    pull.floatValue = ColumnPull.drag(pull.floatValue, dp(available.y))
+                    return Offset(0f, available.y)
+                }
+
+                override suspend fun onPreFling(available: Velocity): Velocity {
+                    val was = pull.floatValue
+                    if (was <= 0f) return Velocity.Zero
+                    if (ColumnPull.armed(was)) send()
+                    animate(was, 0f, animationSpec = tween(SETTLE_MS)) { v, _ -> pull.floatValue = v }
+                    return available
+                }
+            }
+        }
+        val medium = remember(item.consoleId) { ColumnPull.medium(item.consoleId) }
+        Box(modifier.fillMaxSize().nestedScroll(connection)) {
         Column(
             // It runs from the screen's top edge to its bottom one: at rest its first tile lines up with the details'
             // title, and its last scrolls up clear of the bottom edge.
-            modifier.fillMaxSize().testTag("bottom:media").verticalScroll(scroll).padding(top = TURNTABLE_Y.dp, bottom = END_ROOM.dp),
+            Modifier.fillMaxSize().graphicsLayer { translationY = pull.floatValue.dp.toPx() }.testTag("bottom:media")
+                .verticalScroll(scroll).padding(top = TURNTABLE_Y.dp, bottom = END_ROOM.dp),
             verticalArrangement = Arrangement.spacedBy(GAP.dp),
         ) {
             if (media.isEmpty()) {
@@ -63,6 +126,57 @@ fun MediaColumn(item: StoreItem, media: List<MediaItem>, onTile: (Int) -> Unit, 
             val shape = remember(item.consoleId) { ScreenShape.of(item.consoleId) }
             val pixel = remember(item.consoleId) { ObjectFormat.isPixelArt(item.consoleId) }
             media.forEachIndexed { i, m -> ColumnTile(m, if (m is MediaItem.Video) VIDEO_SHAPE else shape, pixel && m !is MediaItem.Video, { onTile(i) }, onFailed) }
+        }
+        PullPicture(medium, { pull.floatValue }, Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+/**
+ * The pull's picture in the gap it opens over the first tile: the game's [medium] growing as the column is pulled
+ * ([pull], dp) and turning with it, ringed in the accent once letting go will send it down. Read as it draws: a pull
+ * redraws it, nothing recomposes.
+ */
+@Composable
+private fun PullPicture(medium: PullMedium, pull: () -> Float, modifier: Modifier) {
+    Canvas(modifier.size(PULL_BOX.dp).testTag("bottom:media:pull")) {
+        val p = pull()
+        if (p <= 0f) return@Canvas
+        val k = ColumnPull.fraction(p)
+        // In the middle of the gap the column leaves above its first tile.
+        val cy = ((TURNTABLE_Y + p) / 2f).dp.toPx()
+        val c = Offset(size.width / 2f, cy)
+        val r = (PULL_BOX / 2f - 3f).dp.toPx() * (0.35f + 0.65f * k)
+        val alpha = (k * 1.6f).coerceIn(0f, 1f)
+        if (ColumnPull.armed(p)) drawCircle(Retro.accent.copy(alpha = 0.9f), r + 3.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+        rotate(ColumnPull.turn(p), c) {
+            when (medium) {
+                PullMedium.DISC -> {
+                    drawCircle(Brush.sweepGradient(DISC_SHEEN, c), r, c, alpha = alpha)
+                    drawCircle(Color(0x33000000), r, c, alpha = alpha, style = Stroke(0.8.dp.toPx()))
+                    drawCircle(Color(0xFFB8BCC4), r * 0.34f, c, alpha = alpha)
+                    drawCircle(Retro.bg, r * 0.15f, c, alpha = alpha)
+                }
+                PullMedium.CART -> {
+                    val w = r * 1.6f
+                    val h = r * 1.8f
+                    val tl = Offset(c.x - w / 2, c.y - h / 2)
+                    drawRoundRect(Color(0xFF8E9098), tl, Size(w, h), CornerRadius(r * 0.18f), alpha = alpha)
+                    for (i in 0 until 3) {
+                        val y = tl.y + h * (0.06f + 0.06f * i)
+                        drawRect(Color(0xFF6E7078), Offset(tl.x + w * 0.18f, y), Size(w * 0.64f, h * 0.025f), alpha = alpha)
+                    }
+                    drawRoundRect(Retro.accent, Offset(tl.x + w * 0.14f, tl.y + h * 0.3f), Size(w * 0.72f, h * 0.52f), CornerRadius(r * 0.08f), alpha = alpha)
+                }
+                PullMedium.CARD -> {
+                    val w = r * 1.3f
+                    val h = r * 1.7f
+                    val tl = Offset(c.x - w / 2, c.y - h / 2)
+                    drawRoundRect(Color(0xFF3A3A42), tl, Size(w, h), CornerRadius(r * 0.14f), alpha = alpha)
+                    drawRoundRect(Retro.accent, Offset(tl.x + w * 0.12f, tl.y + h * 0.1f), Size(w * 0.76f, h * 0.62f), CornerRadius(r * 0.06f), alpha = alpha)
+                    for (i in 0 until 5) drawRect(Color(0xFFC9A54A), Offset(tl.x + w * (0.14f + 0.15f * i), tl.y + h * 0.82f), Size(w * 0.09f, h * 0.12f), alpha = alpha)
+                }
+            }
         }
     }
 }
@@ -94,6 +208,17 @@ private fun ColumnTile(m: MediaItem, shape: Float, pixel: Boolean, onTap: () -> 
 }
 
 private const val GAP = 10f
+
+/** The pull picture's box (dp): as wide as it grows, as tall as the pull goes. */
+private const val PULL_BOX = 48f
+
+/** How long the column takes to settle back up once let go (ms). */
+private const val SETTLE_MS = 220
+
+/** A disc's sheen round it: silver with a little rainbow, so its turn shows. */
+private val DISC_SHEEN = listOf(
+    Color(0xFFD9DCE2), Color(0xFFB9D8F0), Color(0xFFE8E2F4), Color(0xFFC4C8CF), Color(0xFFF0E2C8), Color(0xFFD9DCE2),
+)
 
 /** Room under the last tile, over the screen's bottom edge (dp). */
 private const val END_ROOM = 16f

@@ -23,18 +23,16 @@ class PageTurnTest {
     }
 
     @Test
-    fun `an opened game turns by itself once its case has opened, about its vertical`() {
+    fun `an opened game turns by itself at once and at its full speed, about its vertical`() {
         val p = PageTurn()
         p.open(0L, spin = true)
-        var t = p.run(0L, PageTurn.SPIN_DELAY_MS - 50)
-        assertTrue("still while the case opens", p.orient.identity)
-        assertTrue("but it wants frames", p.frame(t, 0f, 0f, true))
-        t = p.run(t, 60 + PageTurn.SPIN_RAMP_MS + 2_000)
-        assertTrue(deg(p.orient) > 30f)
+        assertTrue("it wants frames", p.frame(0L, 0f, 0f, true))
+        val t = p.run(0L, 1_000)
+        assertEquals("its first second at full speed, no wait or ease-in", PageTurn.SPIN_DEG_S, deg(p.orient), 1.5f)
         assertEquals("about the vertical only", 0f, p.orient.x, 1e-4f)
         val before = deg(p.orient)
         p.run(t, 1_000)
-        assertEquals("at full speed", PageTurn.SPIN_DEG_S, deg(p.orient) - before, 1.5f)
+        assertEquals(PageTurn.SPIN_DEG_S, deg(p.orient) - before, 1.5f)
     }
 
     @Test

@@ -127,6 +127,41 @@ class WallDecorTest {
     }
 
     @Test
+    fun `a poster's paper takes its picture's shape, about as large, within bounds`() {
+        val w = 80f
+        val h = 112f
+        assertEquals(w to h, WallDecor.paper(w, h, w / h).let { (a, b) -> Math.round(a).toFloat() to Math.round(b).toFloat() })
+        val (nw, nh) = WallDecor.paper(w, h, 0.4f)
+        assertTrue("a narrow ad: a narrower, taller sheet ($nw x $nh)", nw < w && nh > h)
+        assertTrue("much nearer its shape than the planned sheet", kotlin.math.abs(nw / nh - 0.4f) < kotlin.math.abs(w / h - 0.4f) / 3)
+        val (sw, sh) = WallDecor.paper(w, h, 1.5f)
+        assertTrue("a spread: wider and shorter ($sw x $sh)", sw > w && sh < h)
+        val (xw, xh) = WallDecor.paper(w, h, 6f)
+        assertEquals(w * WallDecor.PAPER_W.endInclusive, xw, 0.01f)
+        assertEquals(h * WallDecor.PAPER_H.start, xh, 0.01f)
+        assertEquals(w to h, WallDecor.paper(w, h, 0f))
+        assertEquals(w to h, WallDecor.paper(w, h, Float.NaN))
+    }
+
+    @Test
+    fun `a narrow flyer fills its paper instead of standing in blank paper`() {
+        val scale = 2f
+        val pic = Bitmap.createBitmap(160, 420, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF2040C0.toInt()) }
+        val tones = Tones.of("ps2/1", "Shadow of the Colossus")
+        fun blank(pw: Float, ph: Float): Float {
+            val b = WallArt.poster(pic, null, "Shadow of the Colossus", tones, pw, ph, 0f, 1, scale)
+            val y = ((WallArt.MARGIN + ph / 2) * scale).toInt()
+            val xs = ((WallArt.MARGIN + 3f) * scale).toInt() until ((WallArt.MARGIN + pw - 3f) * scale).toInt()
+            return xs.count { x -> b.getPixel(x, y).let { Color.blue(it) < Color.red(it) + 30 } }.toFloat() / xs.count()
+        }
+        val planned = blank(80f, 112f)
+        val (pw, ph) = WallDecor.paper(80f, 112f, 160f / 420f)
+        val fitted = blank(pw, ph)
+        assertTrue("the planned sheet was mostly blank across: $planned", planned > 0.3f)
+        assertTrue("its own sheet is the flyer across: $fitted", fitted < 0.05f)
+    }
+
+    @Test
     fun `posters and keychains draw at their size, and a sheet of them is written for a look`() {
         val scale = 2.3f
         val tones = Tones.of("psp/1", "Dante's Inferno")

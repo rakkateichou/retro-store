@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import com.google.gson.JsonParser
 import com.santiifm.milou.core.covers.CoverPick
+import com.santiifm.milou.core.covers.CoverUrlCache
 import com.santiifm.milou.core.covers.LibretroThumbnails
 import com.santiifm.milou.core.covers.ThumbnailIndex
 import com.santiifm.milou.core.naming.RomName
@@ -41,6 +42,9 @@ class CoverRepository @Inject constructor(
     private val failedAt = ConcurrentHashMap<String, Long>()
     private val urls = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
+
+    // Milou r: the URLs worked out in earlier runs (CoverUrlCache), so a cold start needn't read every console's list.
+    private val saved = CoverUrlCache(File(context.filesDir, CoverUrlCache.FILE), MAX_AGE_MS)
     private val dir get() = File(context.filesDir, "thumbnail-index").apply { mkdirs() }
 
     /**
@@ -50,15 +54,25 @@ class CoverRepository @Inject constructor(
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
         val key = "$consoleId/$baseName"
         urls[key]?.let { return it.ifEmpty { null } }
+        if (!saved.loaded) withContext(Dispatchers.IO) { saved.load() }
+        saved[key]?.let { urls[key] = it; return it }
         if (!LibretroThumbnails.wantsCover(baseName)) return null
         val libretro = libretro(consoleId, baseName)
-        if (libretro?.url != null && libretro.fits) return libretro.url.also { urls[key] = it }
+        if (libretro?.url != null && libretro.fits) {
+            urls[key] = libretro.url
+            // A name only guessed (no list to check it against) is asked again next run.
+            if (libretro.indexed) withContext(Dispatchers.IO) { saved.put(key, libretro.url) }
+            return libretro.url
+        }
         // Asked again until the console's media index is imported: the store imports it as its shelves show up.
         val imported = meta.importOf(consoleId) != null
         val box = if (imported) boxOf(consoleId, baseName) else null
         val url = CoverPick.pick(libretro?.url, libretro?.fits == true, box)
         // Remember misses only when the lists were there to say so.
-        if (imported && (libretro == null || libretro.indexed)) urls[key] = url ?: ""
+        if (imported && (libretro == null || libretro.indexed)) {
+            urls[key] = url ?: ""
+            if (url != null) withContext(Dispatchers.IO) { saved.put(key, url) }
+        }
         return url
     }
 

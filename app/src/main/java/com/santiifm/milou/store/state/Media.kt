@@ -76,8 +76,11 @@ data class PageMedia(
     val onStrip: Boolean get() = tile >= 0
 }
 
-/** The open viewer: the video's playback, kept while the viewer shows the pictures next to it. */
-data class Viewer(val playback: VideoPlayback = VideoPlayback())
+/**
+ * The open viewer: the video's playback, kept while the viewer shows the pictures next to it. [leavesPage]: it was
+ * opened from a shelf's media, so closing it closes the page under it too (back where the tap was, not the page).
+ */
+data class Viewer(val playback: VideoPlayback = VideoPlayback(), val leavesPage: Boolean = false)
 
 /**
  * A video's playback as the store wants it and as the player last said. The player view follows [paused], [muted]
@@ -122,8 +125,11 @@ sealed interface PlayerEvent {
 
 /** A tap on the media strip (top screen) or the viewer's controls (bottom screen). */
 sealed interface MediaTap {
-    /** A tile of the strip: shows it in the viewer. */
-    data class Tile(val index: Int) : MediaTap
+    /**
+     * A tile of the strip: shows it in the viewer. [leavesPage]: a tile of the media beside a shelf, whose page opened
+     * only to show it: closing the viewer goes back to the shelf ([Viewer.leavesPage]).
+     */
+    data class Tile(val index: Int, val leavesPage: Boolean = false) : MediaTap
 
     data object PlayPause : MediaTap
 

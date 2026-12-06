@@ -70,21 +70,21 @@ class CartridgeObject3d(
     private val frame = RigPose()
 
     init {
-        show(body, upload(geo.body()), mapOf(
+        show(body, shared("body") { geo.body() }, mapOf(
             CartridgeGeometry.G_FACE to faceMi, CartridgeGeometry.G_WALL to wallMi, CartridgeGeometry.G_BACK to backMi,
             CartridgeGeometry.G_SPINE to spineMi, CartridgeGeometry.G_STICKER to stickerMi))
         buildLabel(null)
-        show(ringF, upload(geo.frontRing()), mapOf(0 to ringFMi), blended = true)
+        show(ringF, shared("ringF") { geo.frontRing() }, mapOf(0 to ringFMi), blended = true)
         setVisible(ringF, false)
-        geo.spineRing()?.let { show(ringS, upload(it), mapOf(0 to ringSMi), blended = true); setVisible(ringS, false) }
-        show(veil, upload(geo.veil()), mapOf(0 to veilMi), blended = true)
+        geo.spineRing()?.let { show(ringS, shared("ringS") { it }, mapOf(0 to ringSMi), blended = true); setVisible(ringS, false) }
+        show(veil, shared("veil") { geo.veil() }, mapOf(0 to veilMi), blended = true)
         setVisible(veil, false)
         register()
     }
 
     /** The label split at the download fill ([progress] null: no download, all colour), and its fill edge. */
     private fun buildLabel(progress: Float?) {
-        rebuild(label, geo.label(progress), mapOf(CaseGeometry.G_GREY to greyMi, CaseGeometry.G_COLOUR to labelMi))
+        rebuild(label, if (progress == null) "label" else null, { geo.label(progress) }, mapOf(CaseGeometry.G_GREY to greyMi, CaseGeometry.G_COLOUR to labelMi))
         rebuild(labelEdge, if (progress == null) MeshData() else geo.labelEdge(progress), mapOf(0 to edgeMi), blended = true)
     }
 

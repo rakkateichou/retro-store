@@ -9,8 +9,8 @@ import kotlin.math.abs
  * Milou r: the open game's turn on the top screen's page (a case turns its medium). The right stick turns it
  * [STICK_DEG_S] at its rim; a finger on the game turns it every way, [FINGER_K] degrees per dp it moves (sideways about
  * the screen's vertical, up and down about its horizontal), past [TurnDrag.SLOP]; let go while moving, either coasts on
- * a little ([Coast]). Until one of them takes it, the game turns by itself about its vertical ([SPIN_DEG_S], from
- * [SPIN_DELAY_MS] after it opens, when the case has opened, easing in over [SPIN_RAMP_MS]); it never starts again on that
+ * a little ([Coast]). Until one of them takes it, the game turns by itself about its vertical, from the moment it opens
+ * and at its full speed ([SPIN_DEG_S]: the owner found the wait and the ease-in slow); it never starts again on that
  * page. Without motion (reduced motion, screenshots) it doesn't turn by itself and stops where it is let go.
  * Times are nanoseconds for frames, ms for touches; positions in dp. Pure.
  */
@@ -41,7 +41,7 @@ class PageTurn {
         coast.stop()
         at = 0L
         finger = null
-        spinFrom = if (spin) now + SPIN_DELAY_MS * MS else NEVER
+        spinFrom = if (spin) now else NEVER
     }
 
     /** The page is closing: nothing turns it any more (the game turns back on its own). */
@@ -110,10 +110,7 @@ class PageTurn {
     private fun spin(now: Long, dt: Float): Boolean {
         if (spinFrom == NEVER) { at = 0L; return false }
         if (now < spinFrom) return true
-        val ramp = ((now - spinFrom) / (SPIN_RAMP_MS * MS.toFloat())).coerceIn(0f, 1f)
-        // Eases in: its speed rises as a smoothstep.
-        val v = SPIN_DEG_S * ramp * ramp * (3 - 2 * ramp)
-        if (v * dt != 0f) orient = orient.turned(v * dt, 0f)
+        if (dt != 0f) orient = orient.turned(SPIN_DEG_S * dt, 0f)
         return true
     }
 
@@ -131,8 +128,5 @@ class PageTurn {
         /** Its own turn: a full turn in 12 s. */
         const val SPIN_DEG_S = 30f
 
-        /** It starts once the case has opened and its medium has come up (d-kit.js `TIMES.open`: 300 + 400 ms). */
-        const val SPIN_DELAY_MS = 900L
-        const val SPIN_RAMP_MS = 1_200L
     }
 }

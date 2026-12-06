@@ -37,6 +37,10 @@ class MilouApplication : Application(), SingletonImageLoader.Factory {
 
         createNotificationChannel()
 
+        // Milou r: Coil's disk cache reads its journal on first use, holding its lock: every cover asked for at a cold
+        // start waited behind it (150 ms on the Thor, as the store's shelves came up). Read it now, beside the activity.
+        applicationScope.launch { SingletonImageLoader.get(this@MilouApplication).diskCache?.openSnapshot(WARM_KEY)?.close() }
+
         applicationScope.launch {
             clearStaleCache()
             CoverCache.removeLegacy(cacheDir)
@@ -96,5 +100,8 @@ class MilouApplication : Application(), SingletonImageLoader.Factory {
 
     companion object {
         const val DOWNLOAD_CHANNEL_ID = "download_channel"
+
+        /** A key no cover has: opening it only reads the disk cache's journal. */
+        private const val WARM_KEY = "warm"
     }
 }

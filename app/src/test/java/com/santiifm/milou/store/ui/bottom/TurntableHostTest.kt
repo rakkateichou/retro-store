@@ -10,10 +10,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.swipeDown
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.state.MediaInput
@@ -90,8 +93,12 @@ class TurntableHostTest {
         rule.waitForIdle()
     }
 
-    private fun press(b: Button) {
-        state = StoreReducer.reduce(state, StoreInput.Press(b, atMs = 10_000)).state
+    // Each press a second after the last: a single press, not the cursor running.
+    private var pressedAt = 10_000L
+
+    private fun press(b: Button, repeat: Boolean = false) {
+        pressedAt += if (repeat) 50 else 1_000
+        state = StoreReducer.reduce(state, StoreInput.Press(b, repeat, atMs = pressedAt)).state
         rule.waitForIdle()
     }
 
@@ -130,6 +137,39 @@ class TurntableHostTest {
         press(Button.RIGHT)
         assertTrue(made.single().shown.isEmpty())
         assertAbove()
+    }
+
+    @Test
+    fun `while the cursor runs along a shelf the bottom keeps its game until the cursor rests, a single press shows at once`() {
+        show(StoreFixtures.loaded())
+        fun title() = StoreReducer.current(state)!!.parts.title
+        fun shows(title: String) = rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty()
+        press(Button.RIGHT)
+        val second = title()
+        assertTrue(shows(second))
+        // A held D-pad: its repeats pass games the bottom doesn't lay out.
+        press(Button.RIGHT, repeat = true)
+        press(Button.LEFT, repeat = true)
+        press(Button.RIGHT, repeat = true)
+        val ranTo = title()
+        assertTrue(ranTo != second)
+        assertTrue("held on the game the cursor ran from", shows(second) && !shows(ranTo))
+        rule.mainClock.advanceTimeBy(BottomView.STEADY_MS + 50)
+        rule.waitForIdle()
+        assertTrue("the game it rests on", shows(ranTo) && !shows(second))
+    }
+
+    @Test
+    fun `pulling the media column down from its top sends the game's medium down, a short pull doesn't`() {
+        show(StoreFixtures.loaded())
+        val id = StoreReducer.current(state)!!.id
+        rule.onNodeWithTag("bottom:media").performTouchInput { swipeDown(startY = top + 10f, endY = top + 90f, durationMillis = 400) }
+        rule.waitForIdle()
+        assertFalse("a short pull springs back", state.turn.inspect)
+        rule.onNodeWithTag("bottom:media").performTouchInput { swipeDown(startY = top + 10f, endY = top + 420f, durationMillis = 400) }
+        rule.waitForIdle()
+        assertTrue(StoreInput.Inspect(id, on = true) in sent)
+        assertTrue(state.turn.inspect)
     }
 
     @Test

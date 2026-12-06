@@ -7,6 +7,7 @@ import com.santiifm.milou.store.stage.SceneLayout.PX
 import com.santiifm.milou.store.stage.SceneLayout.W
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** The charm on a keychain: little original pixel drawings ([WallArt]). */
@@ -113,6 +114,23 @@ object WallDecor {
             Keychain("$rowKey/key$i", kinds[i % kinds.size], r.nextInt(VARIANTS), x, KEY_DROP_MIN + (KEY_DROP_MAX - KEY_DROP_MIN) * r.nextFloat())
         }
     }
+
+    /**
+     * The paper a poster or flyer of [shape] (its width / height) is printed on, from the [w] x [h] dp planned for it:
+     * about as large, in the picture's own shape as far as [PAPER_W] and [PAPER_H] of the planned size let it (a narrow
+     * ad a tall strip, a spread a landscape sheet), so it isn't a picture in a field of blank paper; what is still off
+     * is cropped. [w] x [h] for a shape that isn't one.
+     */
+    fun paper(w: Float, h: Float, shape: Float): Pair<Float, Float> {
+        if (!(shape > 0f) || shape.isInfinite()) return w to h
+        val pw = sqrt(w * h * shape).coerceIn(w * PAPER_W.start, w * PAPER_W.endInclusive)
+        val ph = (pw / shape).coerceIn(h * PAPER_H.start, h * PAPER_H.endInclusive)
+        return pw to ph
+    }
+
+    /** How much narrower or wider, shorter or taller than planned a poster's paper may be. */
+    val PAPER_W = 0.75f..1.25f
+    val PAPER_H = 0.62f..1.35f
 
     /** Where a shelf's title ends on the screen (its print, 18 dp bold, and its count), estimated so the plan stays pure. */
     fun titleEnd(title: String?, count: Int?): Float {

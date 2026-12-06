@@ -56,6 +56,7 @@ object RomFlags {
 object RomName {
     private val EXTENSION = Regex("""\.([A-Za-z0-9]{1,4})$""")
     private val GROUP = Regex("""\(([^()]*)\)|\[([^\[\]]*)]""")
+    private val ALT_TAG = Regex("""alt \d+""")
     private val LANGUAGE = Regex("""^[A-Z][a-z](-[A-Za-z]{2,4})?$""")
     private val DISC = Regex("""^(?:Disc|Disk|CD)\s*([0-9]+|[A-Z])(?:\s+of\s+\d+)?$""", RegexOption.IGNORE_CASE)
     private val REVISION = Regex("""^(?:Rev\s*[0-9A-Z.]+|v\s?\d+(?:\.\d+)*[a-z]?|Version\s+\d+(?:\.\d+)*)$""", RegexOption.IGNORE_CASE)
@@ -92,15 +93,29 @@ object RomName {
     )
     private val NOT_A_GAME_EXTENSIONS = setOf("exe", "msi", "mcr", "mcd", "txt", "nfo", "dat", "pdf", "jpg", "png")
 
+    /**
+     * Milou r: [parse]'s title alone, without the tags it reads: a console's thumbnail list is thousands of names
+     * indexed by title, and the rest of [parse] made that a second of a cold start on the Thor.
+     */
+    fun title(fileName: String): String {
+        val name = fileName.substringAfterLast('/').trim()
+        val ext = EXTENSION.find(name)?.groupValues?.get(1).orEmpty()
+        return titleOf(if (ext.isEmpty()) name else name.dropLast(ext.length + 1).trimEnd())
+    }
+
+    /** The title of a name without its extension: its groups dropped, "[BIOS]" too. */
+    private fun titleOf(base: String): String {
+        val t = GROUP.replace(base, " ").replace(WHITESPACE, " ").trim().trimEnd('-', ' ').trim()
+        return if (t.isEmpty()) base else if (base.startsWith("[BIOS]", ignoreCase = true)) t.removePrefix("[BIOS]").trim() else t
+    }
+
     fun parse(fileName: String): RomInfo {
         val name = fileName.substringAfterLast('/').trim()
         val ext = EXTENSION.find(name)?.groupValues?.get(1)?.lowercase().orEmpty()
         val base = if (ext.isEmpty()) name else name.dropLast(ext.length + 1).trimEnd()
 
         val tags = GROUP.findAll(base).map { (it.groups[1] ?: it.groups[2])!!.value.trim() }.toList()
-        var title = GROUP.replace(base, " ").replace(Regex("""\s+"""), " ").trim()
-            .trimEnd('-', ' ').trim()
-        if (title.isEmpty()) title = base
+        val title = titleOf(base)
 
         var regions = emptyList<String>()
         var languages = emptyList<String>()
@@ -138,7 +153,7 @@ object RomName {
                 lower == "hack" || lower.endsWith(" hack") || lower.startsWith("hack ") || lower.startsWith("t+") ||
                     lower.startsWith("t-") || lower.contains("translation") || lower.contains("patched") ->
                     flags = flags or RomFlags.HACK
-                lower == "alt" || lower.matches(Regex("""alt \d+""")) ->
+                lower == "alt" || ALT_TAG.matches(lower) ->
                     flags = flags or RomFlags.ALT
                 RERELEASE_WORDS.any { lower == it || lower.endsWith(" $it") || lower.startsWith("$it ") } ->
                     flags = flags or RomFlags.RERELEASE
@@ -154,10 +169,6 @@ object RomName {
 
         if (languages.isEmpty()) {
             languages = regions.mapNotNull { REGION_LANGUAGE[it] }.distinct()
-        }
-
-        if (base.startsWith("[BIOS]", ignoreCase = true)) {
-            title = title.removePrefix("[BIOS]").trim()
         }
 
         return RomInfo(

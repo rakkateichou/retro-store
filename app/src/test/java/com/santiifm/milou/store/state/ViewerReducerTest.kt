@@ -70,6 +70,41 @@ class ViewerReducerTest {
     }
 
     @Test
+    fun `a shelf's screenshot opens its page's viewer, and B from it goes back to the shelf, not the page`() {
+        var s = StoreFixtures.loaded()
+        val item = StoreReducer.current(s)!!
+        s = s.input(MediaInput.Loaded(item.gameKey!!, GameMedia(VIDEO, shots, title)))
+        // The media column beside the shelf: its page opens with the viewer on the tile.
+        s = s.input(StoreInput.Tap(TapTarget.OpenGame(item.id))).input(MediaInput.Tap(MediaTap.Tile(2, leavesPage = true)))
+        assertEquals(2, s.media.tile)
+        assertTrue(s.media.viewer!!.leavesPage)
+        s = s.go(Button.RIGHT)
+        assertTrue("moving along keeps it", s.media.viewer!!.leavesPage)
+        s = s.go(Button.B)
+        assertNull("back on the shelf", s.top)
+        assertEquals(item.id, StoreReducer.current(s)!!.id)
+
+        // Its close button the same; and a video that ends.
+        s = s.input(StoreInput.Tap(TapTarget.OpenGame(item.id))).input(MediaInput.Tap(MediaTap.Tile(1, leavesPage = true)))
+        s = s.input(MediaInput.Tap(MediaTap.Close))
+        assertNull(s.top)
+        s = s.input(StoreInput.Tap(TapTarget.OpenGame(item.id))).input(MediaInput.Tap(MediaTap.Tile(0, leavesPage = true)))
+        s = s.player(PlayerEvent.Ended).state
+        assertNull(s.top)
+    }
+
+    @Test
+    fun `the page's own strip's viewer closes back to the page`() {
+        var s = page().go(Button.DOWN, Button.RIGHT, Button.A)
+        assertFalse(s.media.viewer!!.leavesPage)
+        s = s.go(Button.B)
+        assertTrue(s.top is Page.GamePage)
+        assertNull(s.media.viewer)
+        s = page().input(MediaInput.Tap(MediaTap.Tile(1)))
+        assertTrue(s.go(Button.B).top is Page.GamePage)
+    }
+
+    @Test
     fun `without media, Down from Get does nothing`() {
         val s = page(GameMedia())
         assertEquals(PageMedia(), s.go(Button.DOWN).media)
