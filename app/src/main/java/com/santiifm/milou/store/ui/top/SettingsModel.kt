@@ -7,6 +7,7 @@ import com.santiifm.milou.store.state.SettingsSection
 import com.santiifm.milou.store.state.SettingsValues
 import com.santiifm.milou.store.state.StoreState
 import java.io.File
+import java.net.URLDecoder
 
 /** What a row's right side is. */
 enum class SettingKind { TOGGLE, SLIDER, CHOICE, ACTION, INFO }
@@ -71,11 +72,39 @@ data class SettingsModel(
             )
         }
 
+        /** "No limit", "512 KB/s", "2 MB/s". */
+        fun speedText(kbs: Float): String = when {
+            !kbs.isFinite() || kbs <= 0f -> "No limit"
+            kbs < 1024f -> "${kbs.toInt()} KB/s"
+            else -> "${(kbs / 1024f).let { if (it % 1f == 0f) it.toInt().toString() else "%.1f".format(it) }} MB/s"
+        }
+
+        /** A picked tree's folder as the owner knows it: "Download/Games" for primary:Download/Games. */
+        fun folderName(uri: String): String {
+            val id = URLDecoder.decode(uri.substringAfterLast("/tree/", "").substringBefore('/'), "UTF-8")
+            return id.substringAfter(':').ifEmpty { id }.ifEmpty { uri }
+        }
+
         fun row(row: SettingsRow, v: SettingsValues): SettingRowModel = when (row) {
             SettingsRow.LibraryMode -> SettingRowModel(
                 row.key, "Install into the ROM library", null, SettingKind.TOGGLE, on = v.libraryMode,
                 help = "Games go straight into the library folder, in the folders Cocoon, ES-DE and Daijishō read " +
                     "(ROMs/<platform>). Off: they go to the download folder.",
+            )
+            SettingsRow.DownloadFolder -> SettingRowModel(
+                row.key, "Download folder", v.downloadFolder?.let(::folderName) ?: "No folder picked", SettingKind.ACTION,
+                mark = if (v.downloadFolder == null) SettingMark.ATTENTION else null,
+                help = "Where games go while they don't install into the library (install is off, or all files " +
+                    "access isn't granted). A picks the folder.",
+            )
+            SettingsRow.Concurrent -> SettingRowModel(
+                row.key, "Downloads at once", "${v.concurrentDownloads}", SettingKind.CHOICE,
+                help = "How many downloads run at the same time, from 1 to ${SettingsValues.CONCURRENT_MAX}; the " +
+                    "others wait their turn. Left and Right change it.",
+            )
+            SettingsRow.SpeedLimit -> SettingRowModel(
+                row.key, "Speed limit", speedText(v.speedLimit), SettingKind.CHOICE,
+                help = "The most all downloads together may take. Left and Right change it.",
             )
             SettingsRow.Root -> SettingRowModel(
                 row.key, "Library folder", v.root, SettingKind.ACTION,

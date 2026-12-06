@@ -150,6 +150,49 @@ class SettingsReducerTest {
     }
 
     @Test
+    fun `downloads at once step within 1 to 5, each step written`() {
+        val row = at(SettingsSection.LIBRARY, SettingsRow.Concurrent.key)
+        assertEquals(3, row.v.concurrentDownloads)
+        assertEquals(4, row.press(Button.RIGHT).v.concurrentDownloads)
+        assertEquals(listOf<Effect>(SettingsEffect.Concurrent(4)), effects)
+        assertEquals(5, row.press(Button.RIGHT, Button.RIGHT, Button.RIGHT).v.concurrentDownloads)
+        assertEquals("no step past the end", emptyList<Effect>(), effects)
+        assertEquals(1, row.press(Button.LEFT, Button.LEFT, Button.LEFT).v.concurrentDownloads)
+        assertEquals(emptyList<Effect>(), effects)
+    }
+
+    @Test
+    fun `the speed limit steps through its choices either way, round`() {
+        val row = at(SettingsSection.LIBRARY, SettingsRow.SpeedLimit.key)
+        assertEquals(Float.POSITIVE_INFINITY, row.v.speedLimit)
+        assertEquals(256f, row.press(Button.RIGHT).v.speedLimit)
+        assertEquals(listOf<Effect>(SettingsEffect.SpeedLimit(256f)), effects)
+        assertEquals(512f, row.press(Button.A, Button.A).v.speedLimit)
+        assertEquals(20480f, row.press(Button.LEFT).v.speedLimit)
+        assertEquals(Float.POSITIVE_INFINITY, row.press(Button.LEFT, Button.RIGHT).v.speedLimit)
+        // A limit an older version set between the steps goes on from the next step up.
+        val between = at(SettingsSection.LIBRARY, SettingsRow.SpeedLimit.key, values.copy(speedLimit = 300f))
+        assertEquals(1024f, between.press(Button.RIGHT).v.speedLimit)
+    }
+
+    @Test
+    fun `the download folder shows while downloads don't install into the library, and comes from the picker`() {
+        val installing = values.copy(libraryMode = true, allFilesAccess = true)
+        assertFalse(SettingsRow.DownloadFolder in SettingsRow.of(SettingsSection.LIBRARY, installing))
+        assertTrue(SettingsRow.DownloadFolder in SettingsRow.of(SettingsSection.LIBRARY, installing.copy(libraryMode = false)))
+        assertTrue(SettingsRow.DownloadFolder in SettingsRow.of(SettingsSection.LIBRARY, installing.copy(allFilesAccess = false)))
+
+        val row = at(SettingsSection.LIBRARY, SettingsRow.DownloadFolder.key, values.copy(libraryMode = false)).press(Button.A)
+        assertEquals(SettingsRow.DownloadFolder, row.settings!!.picking)
+        assertEquals(listOf<Effect>(SettingsEffect.PickFolder(null)), effects)
+        // Any provider's folder will do (Downloads, a card's): downloads write through its grant.
+        val picked = row.on(SettingsInput.Picked("content://com.android.providers.downloads.documents/tree/raw%3A%2Fx", null))
+        assertNull(picked.settings!!.picking)
+        assertEquals("content://com.android.providers.downloads.documents/tree/raw%3A%2Fx", picked.v.downloadFolder)
+        assertEquals(listOf<Effect>(SettingsEffect.DownloadTree("content://com.android.providers.downloads.documents/tree/raw%3A%2Fx")), effects)
+    }
+
+    @Test
     fun `a console's folder steps from its built-in folder through ES-DE's and back`() {
         val row = SettingsRow.Folder(gba.id).key
         val folder = at(SettingsSection.LIBRARY, row)

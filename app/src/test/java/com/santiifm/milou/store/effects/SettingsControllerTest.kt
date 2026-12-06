@@ -30,6 +30,9 @@ class SettingsControllerTest {
         override suspend fun setLibraryMode(on: Boolean) { calls += "library $on" }
         override suspend fun setKeepZip(on: Boolean) { calls += "zip $on" }
         override suspend fun setDiscLayout(layout: DiscLayout) { calls += "discs $layout" }
+        override suspend fun setConcurrentDownloads(count: Int) { calls += "concurrent $count" }
+        override suspend fun setSpeedLimit(kbs: Float) { calls += "speed $kbs" }
+        override suspend fun takeDownloadTree(uri: String) { calls += "download tree $uri" }
         override suspend fun setFolder(consoleId: String, folder: String) { calls += "folder $consoleId=$folder" }
         override suspend fun takeTree(uri: String, root: String?) { calls += "tree $uri $root" }
         var vitaRefusal: String? = null
@@ -70,11 +73,15 @@ class SettingsControllerTest {
         c.run(SettingsEffect.Tree("content://t", "primary:ROMs", "/storage/emulated/0/ROMs"))
         c.run(SettingsEffect.Check)
         c.run(SettingsEffect.Refresh(listOf("a", "b")))
+        c.run(SettingsEffect.Concurrent(2))
+        c.run(SettingsEffect.SpeedLimit(512f))
+        c.run(SettingsEffect.DownloadTree("content://d"))
         runCurrent()
         assertEquals(
             listOf(
                 "volume 4", "music false", "bottom false", "refresh [a, b]",
                 "zip false", "discs FLAT", "library false", "tree content://t /storage/emulated/0/ROMs", "check",
+                "concurrent 2", "speed 512.0", "download tree content://d",
             ),
             backend.calls,
         )

@@ -69,6 +69,13 @@ interface SettingsBackend {
     suspend fun setLibraryMode(on: Boolean)
     suspend fun setKeepZip(on: Boolean)
     suspend fun setDiscLayout(layout: DiscLayout)
+    suspend fun setConcurrentDownloads(count: Int)
+
+    /** The download speed limit in KB/s; infinity is none. */
+    suspend fun setSpeedLimit(kbs: Float)
+
+    /** Keeps the grant of the tree the picker gave and makes it the download folder. */
+    suspend fun takeDownloadTree(uri: String)
 
     /** Maps a console to [folder] under the library ("": its built-in folder) and scans it. */
     suspend fun setFolder(consoleId: String, folder: String)
@@ -145,12 +152,20 @@ class AppSettings @Inject constructor(
         )
     }
 
+    private val downloads = combine(settings.concurrentDownloads, settings.limitSpeed, settings.downloadDirectory) { n, kbs, dir ->
+        Triple(n, kbs, dir.ifEmpty { null })
+    }
+
     private val found = combine(access, repair, refreshing, systemFiles, vita3k) { a, r, busy, bios, vita ->
         Found(a, r, busy, bios, vita.first, vita.second)
     }
 
-    override val values: Flow<SettingsValues> = combine(music, library, options.folders, found) { (on, volume, bottom), lib, folders, f ->
+    override val values: Flow<SettingsValues> = combine(music, library, downloads, options.folders, found) {
+            (on, volume, bottom), lib, (concurrent, kbs, folder), folders, f ->
         lib.copy(
+            concurrentDownloads = concurrent,
+            speedLimit = kbs,
+            downloadFolder = folder,
             loaded = true,
             musicOn = on,
             musicVolume = volume,
@@ -192,7 +207,20 @@ class AppSettings @Inject constructor(
 
     override suspend fun setFolder(consoleId: String, folder: String) = options.setFolder(consoleId, folder)
 
-    override suspend fun takeTree(uri: String, root: String?) {
+    override suspend fun setConcurrentDownloads(count: Int) {
+        settings.setConcurrentDownloads(count)
+    }
+
+    override suspend fun setSpeedLimit(kbs: Float) {
+        settings.setLimitSpeed(kbs)
+    }
+
+    override suspend fun takeDownloadTree(uri: String) {
+        keepGrant(uri)
+        settings.updateDownloadDirectory(uri)
+    }
+
+    private fun keepGrant(uri: String) {
         try {
             context.contentResolver.takePersistableUriPermission(
                 Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
@@ -200,6 +228,10 @@ class AppSettings @Inject constructor(
         } catch (e: SecurityException) {
             Log.w(TAG, "The picked folder's grant can't be kept: ${e.message}")
         }
+    }
+
+    override suspend fun takeTree(uri: String, root: String?) {
+        keepGrant(uri)
         settings.setRomsTreeUri(uri)
         if (root != null && root != settings.libraryRoot.first()) options.setRoot(root)
     }

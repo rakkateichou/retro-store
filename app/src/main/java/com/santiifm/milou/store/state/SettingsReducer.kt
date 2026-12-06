@@ -91,7 +91,10 @@ object SettingsReducer {
         return when (row) {
             SettingsRow.LibraryMode -> withValues(state, page, v.copy(libraryMode = !v.libraryMode), SettingsEffect.LibraryMode(!v.libraryMode))
             SettingsRow.KeepZip -> withValues(state, page, v.copy(keepZip = !v.keepZip), SettingsEffect.KeepZip(!v.keepZip))
-            SettingsRow.Discs -> step(state, page, row, 1)
+            SettingsRow.Discs, SettingsRow.SpeedLimit -> step(state, page, row, 1)
+            SettingsRow.Concurrent -> Result(state)
+            // Any folder the picker offers: downloads are written through its grant, not by path.
+            SettingsRow.DownloadFolder -> with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickFolder(null)))
             SettingsRow.Music -> withValues(state, page, v.copy(musicOn = !v.musicOn), SettingsEffect.MusicOn(!v.musicOn))
             SettingsRow.BottomScreen -> withValues(state, page, v.copy(bottomScreen = !v.bottomScreen), SettingsEffect.BottomScreen(!v.bottomScreen))
             SettingsRow.Volume -> Result(state)
@@ -147,6 +150,16 @@ object SettingsReducer {
                 val all = DiscLayout.entries
                 val to = all[((v.discLayout.ordinal + by) % all.size + all.size) % all.size]
                 withValues(state, page, v.copy(discLayout = to), SettingsEffect.Discs(to))
+            }
+            SettingsRow.Concurrent -> {
+                val to = (v.concurrentDownloads + by).coerceIn(1, SettingsValues.CONCURRENT_MAX)
+                if (to == v.concurrentDownloads) Result(state)
+                else withValues(state, page, v.copy(concurrentDownloads = to), SettingsEffect.Concurrent(to))
+            }
+            SettingsRow.SpeedLimit -> {
+                val steps = SettingsValues.SPEED_STEPS
+                val to = steps[((SettingsValues.speedStep(v.speedLimit) + by) % steps.size + steps.size) % steps.size]
+                withValues(state, page, v.copy(speedLimit = to), SettingsEffect.SpeedLimit(to))
             }
             is SettingsRow.Folder -> {
                 val c = v.console(row.consoleId) ?: return Result(state)
@@ -237,6 +250,9 @@ object SettingsReducer {
         fun notice(text: String) = with(state, done.copy(notice = SettingsNotice(row.key, text)))
         // Vita3K's own provider's folder: the grant is kept (or refused, with why) by the backend.
         if (row == SettingsRow.Vita3k) return with(state, done, listOf(SettingsEffect.Vita3kTree(p.uri)))
+        if (row == SettingsRow.DownloadFolder) {
+            return withValues(state, done, v.copy(downloadFolder = p.uri), SettingsEffect.DownloadTree(p.uri))
+        }
         // Another provider's folder (Downloads, a cloud's): not one of the storage's.
         val docId = p.docId?.takeIf { LibraryPaths.pathOfDocId(it) != null } ?: return notice("Pick a folder on the device's storage")
         return when (row) {

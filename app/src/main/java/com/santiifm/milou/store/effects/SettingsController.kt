@@ -43,6 +43,9 @@ class SettingsController(
             is SettingsEffect.LibraryMode -> launch("library mode") { backend.setLibraryMode(effect.on) }
             is SettingsEffect.KeepZip -> launch("keep zip") { backend.setKeepZip(effect.on) }
             is SettingsEffect.Discs -> launch("disc layout") { backend.setDiscLayout(effect.layout) }
+            is SettingsEffect.Concurrent -> launch("concurrent downloads") { backend.setConcurrentDownloads(effect.count) }
+            is SettingsEffect.SpeedLimit -> launch("speed limit") { backend.setSpeedLimit(effect.kbs) }
+            is SettingsEffect.DownloadTree -> launch("download folder") { backend.takeDownloadTree(effect.uri) }
             is SettingsEffect.Folder -> synchronized(jobs) {
                 folderJobs[effect.consoleId]?.cancel()
                 folderJobs[effect.consoleId] = launch("folder") {

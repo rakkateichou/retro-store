@@ -2,6 +2,7 @@ package com.santiifm.milou.store.state
 
 import com.santiifm.milou.data.local.DEFAULT_LIBRARY_ROOT
 import com.santiifm.milou.store.StorePrefs
+import com.santiifm.milou.util.Constants
 
 /*
  * The store's settings page (Start): its sections and rows, what the settings are ([SettingsValues], from the
@@ -72,6 +73,12 @@ data class SettingsValues(
     val keepZip: Boolean = true,
     val discLayout: DiscLayout = DiscLayout.SUBFOLDER,
     val allFilesAccess: Boolean = false,
+    /** Downloads that run at once; the others wait their turn. */
+    val concurrentDownloads: Int = Constants.DEFAULT_CONCURRENT_DOWNLOADS,
+    /** The download speed limit in KB/s; infinity (or 0) is none. */
+    val speedLimit: Float = Float.POSITIVE_INFINITY,
+    /** The download folder's tree, for downloads that don't install into the library; null: none picked. */
+    val downloadFolder: String? = null,
     /** The folder granted for frontend refresh, as its tree's document id; null: none. */
     val romsTree: String? = null,
     /** Vita3K ZX is installed: PS Vita games install into it. */
@@ -91,10 +98,22 @@ data class SettingsValues(
     /** Frontend refresh works: the folder granted is the library folder. */
     val treeGranted: Boolean get() = romsTree != null && romsTree == rootDocId
 
+    /** Downloads go to the download folder, not into the library: install into it is off, or not allowed. */
+    val usesDownloadFolder: Boolean get() = !libraryMode || !allFilesAccess
+
     fun console(id: String): ConsoleSetting? = consoles.firstOrNull { it.id == id }
 
     companion object {
         const val MUSIC_VOLUME_MAX = StorePrefs.MUSIC_VOLUME_MAX
+        const val CONCURRENT_MAX = 5
+
+        /** The speed limit's steps in KB/s, from none (infinity) up. */
+        val SPEED_STEPS: List<Float> = listOf(Float.POSITIVE_INFINITY, 256f, 512f, 1024f, 2048f, 5120f, 10240f, 20480f)
+
+        /** The step of [kbs], or the first one above it (a limit set by an older version may be between steps). */
+        fun speedStep(kbs: Float): Int =
+            if (!kbs.isFinite() || kbs <= 0f) 0
+            else SPEED_STEPS.indices.drop(1).firstOrNull { SPEED_STEPS[it] >= kbs } ?: SPEED_STEPS.lastIndex
     }
 }
 
@@ -106,6 +125,10 @@ sealed interface SettingsRow {
     data object Root : SettingsRow { override val key = "root" }
     data object KeepZip : SettingsRow { override val key = "keep_zip" }
     data object Discs : SettingsRow { override val key = "discs" }
+    /** Where downloads go while they don't install into the library. */
+    data object DownloadFolder : SettingsRow { override val key = "download_folder" }
+    data object Concurrent : SettingsRow { override val key = "concurrent" }
+    data object SpeedLimit : SettingsRow { override val key = "speed_limit" }
     data class Folder(val consoleId: String) : SettingsRow { override val key get() = "folder:$consoleId" }
 
     data object AllFiles : SettingsRow { override val key = "all_files" }
@@ -127,7 +150,8 @@ sealed interface SettingsRow {
     companion object {
         /** A section's rows for [v]. */
         fun of(section: SettingsSection, v: SettingsValues): List<SettingsRow> = when (section) {
-            SettingsSection.LIBRARY -> listOf(LibraryMode, Root, KeepZip, Discs) + v.consoles.map { Folder(it.id) }
+            SettingsSection.LIBRARY -> listOf(LibraryMode) + (if (v.usesDownloadFolder) listOf(DownloadFolder) else emptyList()) +
+                listOf(Root, KeepZip, Discs, Concurrent, SpeedLimit) + v.consoles.map { Folder(it.id) }
             SettingsSection.ACCESS -> listOf(AllFiles, RomsTree, Vita3k)
             SettingsSection.SOUND -> listOf(Music, Volume, BottomScreen)
             SettingsSection.CATALOG -> listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
@@ -217,6 +241,11 @@ sealed interface SettingsEffect : Effect {
     data class LibraryMode(val on: Boolean) : SettingsEffect
     data class KeepZip(val on: Boolean) : SettingsEffect
     data class Discs(val layout: DiscLayout) : SettingsEffect
+    data class Concurrent(val count: Int) : SettingsEffect
+    /** The speed limit in KB/s; infinity is none. */
+    data class SpeedLimit(val kbs: Float) : SettingsEffect
+    /** A tree the picker granted for the download folder: kept, and made the download folder. */
+    data class DownloadTree(val uri: String) : SettingsEffect
     /** Maps [consoleId] to [folder] under the library ("": its built-in folder). */
     data class Folder(val consoleId: String, val folder: String) : SettingsEffect
 
