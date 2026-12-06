@@ -35,6 +35,15 @@ class MediumLiftTest {
         assertTrue(a in 0f..b && b < full)
     }
 
+    @Test fun `most is the rise past the ramp, and no turn needs more`() {
+        assertEquals(disc.of(Orient.IDENTITY.turned(90f, 0f)), disc.most, 1e-3f)
+        assertEquals(card.of(Orient.IDENTITY.turned(60f, 40f)), card.most, 1e-3f)
+        for (deg in 1..180 step 7) for (o in listOf(Orient.IDENTITY.turned(deg.toFloat(), 0f), Orient.IDENTITY.turned(deg * 0.6f, deg * 0.8f))) {
+            assertTrue(disc.of(o) <= disc.most + 1e-3f)
+            assertTrue(card.of(o) <= card.most + 1e-3f)
+        }
+    }
+
     @Test fun `a nudge of a degree or two barely lifts it`() {
         // The first touch turns it a little; it must not jump out of its seat (or toward the camera).
         for (deg in listOf(0.5f, 1f, 2f)) {

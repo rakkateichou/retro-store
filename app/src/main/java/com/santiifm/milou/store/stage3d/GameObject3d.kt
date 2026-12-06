@@ -118,6 +118,10 @@ class GameObject3d(
 
     /** Where the medium's centre sits in its seat, toward the viewer (dp from the case's centre). */
     private val seatZ = rig.medRest()[2]
+
+    init {
+        rig.turnLift = lift?.most ?: 0f
+    }
     private val world = FloatArray(16)
     private var cardFace = 0
     private var cardEdge = 0

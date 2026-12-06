@@ -133,7 +133,7 @@ class PageStage3d(
     }
 
     private fun openLook(page: SceneObject) =
-        ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED)
+        ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED, turnable = true)
 
     /** The right stick's turn of the open game ([RightStick]; a case turns its medium), and its coast once let go. */
     private var stickTurn = Orient.IDENTITY
