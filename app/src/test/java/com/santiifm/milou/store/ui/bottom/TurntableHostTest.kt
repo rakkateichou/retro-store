@@ -54,6 +54,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The details panel's left side (plan #22; Milou r: the game's media, and the medium sent down to be inspected) on
@@ -86,7 +87,7 @@ class TurntableHostTest {
         if (broken) throw UnsatisfiedLinkError("no Filament here")
         Fake(c).also { made += it }
     }
-    private val sent = mutableListOf<StoreInput>()
+    private val sent = CopyOnWriteArrayList<StoreInput>()
     private var state by mutableStateOf(StoreState())
 
     @Before
