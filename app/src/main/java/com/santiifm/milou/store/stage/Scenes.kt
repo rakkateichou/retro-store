@@ -39,7 +39,11 @@ object Scenes {
                 Tab.DOWNLOADS -> rows(state, World.DOWNLOADS, state.data.downloadRows, state.downloads, SizeMode.DL, empty = "No downloads")
             }
         }
-        return sent(state, base).copy(page = page, fast = state.fast, tabDir = state.tabDir, covered = covered(state))
+        val depth = if (page == null) 0 else state.stack.asReversed().takeWhile { it is Page.GamePage }.size - 1
+        val trail = if (depth <= 0) emptyList() else state.stack.dropLast(1).takeLast(minOf(depth, StageScene.VISIBLE_PREDECESSORS))
+            .map { obj(state.data, (it as Page.GamePage).item) }
+        return sent(state, base).copy(page = page, pageDepth = depth, pageTrail = trail,
+            fast = state.fast, tabDir = state.tabDir, covered = covered(state))
     }
 
     /** [scene] with the game inspected on the bottom screen marked ([SceneObject.sent]): its medium has gone down. */

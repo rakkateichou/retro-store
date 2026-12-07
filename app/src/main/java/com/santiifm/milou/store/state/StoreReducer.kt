@@ -190,13 +190,16 @@ object StoreReducer {
         val r = f.row.coerceIn(0, (rows.size - 1).coerceAtLeast(0))
         val row = rows.getOrNull(r) ?: return Result(state)
         val col = Focus.col(f, row)
-        fun at(i: Int) = f.copy(row = i, rowKey = rows[i].key)
         if (state.tab == Tab.LIBRARY && b in MOVES) return Result(libraryMove(state.data, rows, f, r, col, b)?.let { set(state, it) } ?: state)
         return when (b) {
-            Button.LEFT -> Result(set(state, Focus.setCol(f, row, col - 1)))
-            Button.RIGHT -> Result(set(state, Focus.setCol(f, row, col + 1)))
-            Button.UP -> Result(if (r > 0) set(state, at(r - 1)) else state)
-            Button.DOWN -> Result(if (r < rows.size - 1) set(state, at(r + 1)) else state)
+            Button.LEFT, Button.UP, Button.RIGHT, Button.DOWN -> {
+                val step = if (b == Button.LEFT || b == Button.UP) -1 else 1
+                val next = col + step
+                val target = if (next in row.items.indices) r else r + step
+                val shelf = rows.getOrNull(target) ?: return Result(state)
+                val index = if (target == r) next else if (step > 0) 0 else shelf.items.lastIndex
+                Result(set(state, Focus.setCol(f.copy(row = target, rowKey = shelf.key), shelf, index)))
+            }
             Button.A -> open(state, row.items.getOrNull(col))
             Button.X -> if (state.tab == Tab.DOWNLOADS) cancel(state, row.items.getOrNull(col)) else RemoveFlow.shelfX(state, row.items.getOrNull(col))
             else -> Result(state)

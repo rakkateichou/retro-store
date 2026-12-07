@@ -58,9 +58,20 @@ class RoomKit(val core: Store3dCore, private val resources: Resources) {
         } to texture
     }.first
 
-    fun wallpaper(parent: Int): Int {
-        val mesh = meshes.getOrPut("library-wall") { GpuMesh.upload(engine, LibraryFurniture.wallpaper()) }
+    fun wallpaper(parent: Int, display: Boolean): Int {
+        val mesh = meshes.getOrPut("wall:$display") { GpuMesh.upload(engine, LibraryFurniture.wallpaper(display)) }
         return furniture(parent, Mat4(), mesh, finish(R.drawable.library_wallpaper), shadows = false)
+    }
+
+    private val brass = lazy { core.material(Store3dCore.Finish.PLASTIC, null, linearRgba(0xffa6814b.toInt())) }
+
+    fun downloadStand(parent: Int, line: Float): Int {
+        val radius = SceneLayout.DOWNLOAD_RADIUS
+        val mesh = meshes.getOrPut("download-stand") {
+            GpuMesh.upload(engine, MeshData().apply { disc(radius, .02f, 7f, 96, intArrayOf(0, 1, 1)) })
+        }
+        val at = StageSet.platterAt(SceneLayout.W / 2, line, 7f).scale(1f, .48f, 1f)
+        return furniture(parent, at, mesh, finish(R.drawable.library_oak), shadows = true, trim = brass.value)
     }
 
     fun oakShelf(parent: Int, at: Mat4, width: Float, depth: Float, lip: Float): Int {
@@ -149,6 +160,7 @@ class RoomKit(val core: Store3dCore, private val resources: Resources) {
         unit.destroy(engine)
         engine.destroyMaterialInstance(plankMi)
         engine.destroyMaterialInstance(backMi)
+        if (brass.isInitialized()) engine.destroyMaterialInstance(brass.value)
         for ((material, texture) in finishes.values) {
             engine.destroyMaterialInstance(material)
             engine.destroyTexture(texture)

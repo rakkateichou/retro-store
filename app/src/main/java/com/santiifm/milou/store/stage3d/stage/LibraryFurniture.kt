@@ -12,7 +12,7 @@ internal object LibraryFurniture {
     const val WALL_Z = -SceneLayout.LIB_DEPTH / 2f - 1f
     fun wallY(cameraY: Float) = 2f * BAY - SceneLayout.LIB0 - SceneLayout.LIB_LINE + cameraY % SceneLayout.LIB_PAPER_H
 
-    fun wallpaper(): MeshData = MeshData().apply {
+    fun wallpaper(display: Boolean = false): MeshData = MeshData().apply {
         val width = SceneLayout.W + 2f * BAY
         // Ambient shade on the paper underneath each board.
         val shade = floatArrayOf(0.085f, 0.12f, 0.095f, 1f)
@@ -20,6 +20,15 @@ internal object LibraryFurniture {
         fun strip(top: Float, bottom: Float, from: FloatArray, to: FloatArray) {
             quad(0, V3(0f, -top, 0f), V3(width, -top, 0f), V3(width, -bottom, 0f), V3(0f, -bottom, 0f),
                 0f, top / SceneLayout.LIB_PAPER_H, width / SceneLayout.LIB_PAPER_W, bottom / SceneLayout.LIB_PAPER_H, from, to)
+        }
+        if (display) {
+            val middle = wallY(0f) + SceneLayout.DOWNLOAD_LINE / 2
+            val edge = floatArrayOf(.008f, .014f, .012f, 1f)
+            val glow = floatArrayOf(.055f, .08f, .062f, 1f)
+            strip(-BAY, middle, edge, glow)
+            strip(middle, wallY(0f) + SceneLayout.H - 46f, glow, edge)
+            strip(wallY(0f) + SceneLayout.H - 46f, 6 * BAY, edge, edge)
+            return@apply
         }
         repeat(6) { bay ->
             val top = bay * BAY

@@ -71,10 +71,19 @@ internal object Focus {
             val c = f.cols[shelf.key] ?: continue
             cols[shelf.key] = follow(c, shelf.items)
         }
+        var downloads = settle(state.downloads, data.downloadRows)
+        if (old.tab == Tab.DOWNLOADS && old.data.downloads !== data.downloads) {
+            val id = item(old.data.downloadRows, old.downloads)?.id
+            val row = data.downloadRows.indexOfFirst { r -> r.items.any { it.id == id } }
+            if (row >= 0) {
+                val shelf = data.downloadRows[row]
+                downloads = setCol(downloads.copy(row = row, rowKey = shelf.key), shelf, shelf.items.indexOfFirst { it.id == id })
+            }
+        }
         return state.copy(
             store = f.copy(row = row, rowKey = shelves.getOrNull(row)?.key, cols = cols),
             library = settle(state.library, data.libraryRows),
-            downloads = settle(state.downloads, data.downloadRows),
+            downloads = downloads,
         )
     }
 }

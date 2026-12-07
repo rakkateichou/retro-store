@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -497,31 +498,47 @@ private fun DownloadsStrip(s: DownloadsStripModel, tap: (TapTarget) -> Unit) {
     val current = s.current
     val hold = current?.open == true
     val range = DownloadsStripModel.shown(s.items.size, s.focused, if (hold) DownloadsStripModel.ROWS_WITH_HOLD else DownloadsStripModel.ROWS)
-    Column(Modifier.fillMaxSize().testTag("bottom:downloads"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (i in range) {
-            val item = s.items[i]
-            StripRow(item, focused = i == s.focused) { tap(TapTarget.DownloadItem(item.item.id, open = false)) }
+    Box(Modifier.fillMaxSize().testTag("bottom:downloads"), contentAlignment = Alignment.Center) {
+        if (s.items.isEmpty()) {
+            Text("Your queue is empty", style = Retro.body)
+            return@Box
         }
-        if (hold && current != null) {
-            Spacer(Modifier.weight(1f))
-            HoldAction(current.item.id, ActionState.Queued(0), tap, cancelLabel = "Hold to cancel")
+        Column(Modifier.widthIn(max = 406.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Download queue", color = Retro.text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(if (s.items.size == 1) "1 game" else "${s.items.size} games", style = Retro.small)
+            }
+            for (i in range) {
+                val item = s.items[i]
+                key(item.item.id) {
+                    StripRow(item, focused = i == s.focused, roomy = s.items.size <= 3) {
+                        tap(TapTarget.DownloadItem(item.item.id, open = false))
+                    }
+                }
+            }
+            if (hold) {
+                Spacer(Modifier.height(2.dp))
+                HoldAction(current.item.id, ActionState.Queued(0), tap, cancelLabel = "Hold to cancel")
+            }
         }
     }
 }
 
 @Composable
-private fun StripRow(item: StripItem, focused: Boolean, onTap: () -> Unit) {
+private fun StripRow(item: StripItem, focused: Boolean, roomy: Boolean, onTap: () -> Unit) {
     val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().height(56.dp).clip(shape).background(if (focused) Retro.s2 else Retro.s1)
-            .then(if (focused) Modifier.border(2.dp, Retro.focus, shape) else Modifier)
+        Modifier.fillMaxWidth().height(if (roomy) 76.dp else 54.dp).clip(shape)
+            .background(if (focused) Color(0xff26221d) else Retro.s1)
+            .border(1.dp, if (focused) Retro.accent else Retro.line, shape)
             .testTag("bottom:strip-row")
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onTap)
             .padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoverArt(item.item, Modifier.size(30.dp, 40.dp))
+        CoverArt(item.item, if (roomy) Modifier.size(43.dp, 56.dp) else Modifier.size(28.dp, 38.dp))
         Column(Modifier.weight(1f)) {
             Text(item.title, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(item.line, style = Retro.small, maxLines = 1)

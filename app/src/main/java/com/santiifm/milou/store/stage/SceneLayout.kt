@@ -16,6 +16,8 @@ object SceneLayout {
     const val H = 468f
     const val PX = 36f
     const val HEADER_H = 44f
+    const val DOWNLOAD_LINE = 302f
+    const val DOWNLOAD_RADIUS = 204f
 
     /** Where the focused shelf's bay comes to rest, under the header (its title [TUP] above that). */
     const val TOP = 52f
@@ -92,7 +94,7 @@ object SceneLayout {
             SizeMode.MIX -> min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H))
             SizeMode.CELL -> min(f.mix(120f), f.fit(CELL_W, 124f))
             SizeMode.CCELL -> f.fit(CELL_W, 122f)
-            SizeMode.DL -> f.fit(118f, 142f)
+            SizeMode.DL -> f.fit(189f, 208f)
             SizeMode.TT -> f.fit(148f, 160f)
             SizeMode.PAGE -> if (f.kind == ObjectKind.CART) f.fit(250f, 232f) else f.fit(164f, 232f)
             SizeMode.RACK -> f.fit(RACK_W, RACK_H)

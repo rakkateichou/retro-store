@@ -354,7 +354,7 @@ data class DownloadsStripModel(val items: List<StripItem>, val focused: Int) {
                     DownloadPhase.QUEUED -> if (d.position > 0) "#${d.position} in line" else "Queued"
                     DownloadPhase.FAILED -> "Failed"
                     DownloadPhase.STOPPED -> "Stopped"
-                    DownloadPhase.DONE -> StoreSize.text(d.totalBytes)
+                    DownloadPhase.DONE -> "Finished · ${StoreSize.text(d.totalBytes)}"
                 }
                 val progress = if (d.phase == DownloadPhase.DOWNLOADING || d.phase == DownloadPhase.INSTALLING) d.progress else null
                 StripItem(item, item.parts.full, line, progress, d.open)

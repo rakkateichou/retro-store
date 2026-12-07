@@ -50,7 +50,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.StoreSize
@@ -100,7 +103,8 @@ fun KeyGlyph(label: String, modifier: Modifier = Modifier, color: Color = Retro.
  * when there is none.
  */
 @Composable
-fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, alignment: Alignment = Alignment.Center) {
+fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, alignment: Alignment = Alignment.Center,
+             fadeIn: Boolean = true) {
     val covers = LocalCoverSource.current
     // Milou r: a cover already worked out shows at once; until the lookup says there is none (or the image fails), only
     // the game's tones show, not its designed placeholder: no title flashing up before the art comes (a game page's
@@ -137,8 +141,12 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, 
             }
         }
         url?.let { u ->
+            val context = LocalContext.current
+            val model = remember(context, u, fadeIn) {
+                if (fadeIn) u else ImageRequest.Builder(context).data(u).crossfade(false).build()
+            }
             AsyncImage(
-                model = u, contentDescription = null, alignment = alignment,
+                model = model, contentDescription = null, alignment = alignment,
                 contentScale = when (PlatformCatalog.forConsole(item.consoleId)?.id) {
                     "mastersystem", "gamegear" -> ContentScale.Fit
                     else -> ContentScale.Crop

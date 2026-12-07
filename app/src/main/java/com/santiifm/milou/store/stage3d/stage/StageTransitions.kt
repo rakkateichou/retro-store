@@ -145,6 +145,14 @@ object PageLayout {
         return m
     }
 
+    /** Park prior covers below the header, to the left of the page text. */
+    fun behind(place: P2, steps: Int): Mat4 {
+        val k = (steps - 1).coerceIn(0, 2)
+        val scale = .64f - .09f * k
+        return Mat4().translate(96f - 26f * k - place.x, place.y - (161f - 24f * k), -110f - 58f * k)
+            .rotateZ(5f + 3f * k).rotateY(10f).scale(scale, scale, scale)
+    }
+
     /** Where the page's object stands, as a world transform. */
     fun placeMatrix(place: P2): Mat4 = Mat4().translate(place.x, -place.y, 0f)
 

@@ -8,7 +8,6 @@ import com.santiifm.milou.store.stage.ObjMark
 import com.santiifm.milou.store.stage.SceneGrid
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SceneLayout.BAY
-import com.santiifm.milou.store.stage.SceneLayout.BAY_L
 import com.santiifm.milou.store.stage.SceneLayout.CELL_P
 import com.santiifm.milou.store.stage.SceneLayout.CELL_W
 import com.santiifm.milou.store.stage.SceneLayout.COLS
@@ -36,7 +35,6 @@ import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.stage3d.ObjLook
 import com.santiifm.milou.store.stage3d.ObjState
 import com.santiifm.milou.store.stage3d.ObjectKind
-import com.santiifm.milou.store.state.DownloadSections
 import com.santiifm.milou.store.state.TapTarget
 import kotlin.math.max
 import kotlin.math.min
@@ -165,7 +163,7 @@ class ShelfPlanner {
     fun plan(s: StageScene, now: GlideNow = GlideNow.AT_TARGET): StagePlan = when (s.world) {
         World.STORE -> store(s, now)
         World.LIBRARY -> bookcase(s, now)
-        World.DOWNLOADS -> shelves(s, now)
+        World.DOWNLOADS -> downloads(s)
         World.SEARCH -> if (s.tiles != null) tiles(s) else grid(s, now)
         World.CONSOLE -> grid(s, now)
     }
@@ -188,25 +186,20 @@ class ShelfPlanner {
         return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
     }
 
-    // ---------- Library and Downloads ----------
-
-    private fun shelves(s: StageScene, now: GlideNow): StagePlan {
-        val camY = SceneLayout.libraryCamY(s.row)
-        val span = span(camY, now.camera())
-        val rows = ArrayList<PlacedRow>()
-        s.rows.forEachIndexed { i, r ->
-            val top = SceneLayout.libraryRowTop(i)
-            if (!sees(span, top - 70f, top + LINE + 70f)) return@forEachIndexed
-            val open = r.key == DownloadSections.ACTIVE
-            rows += row(
-                s.worldKey, r, top + LINE, BAY_L, -LINE - TUP, i == s.row, s.fast, camY, now,
-                caption = false, dim = !open, open = open,
-            ) { o ->
-                if (s.world == World.DOWNLOADS) TapTarget.DownloadItem(o.id) else TapTarget.LibraryItem(r.key, o.id)
-            }
+    // One display for the selected transfer. Its case remains mounted as the game moves between queue sections.
+    private fun downloads(s: StageScene): StagePlan {
+        val row = s.rows.getOrNull(s.row)
+        val game = row?.objects?.getOrNull(row.col)
+        val rows = if (game == null) emptyList() else {
+            val (w, h, px) = size(game, SizeMode.DL)
+            val x = (W - w) / 2
+            val state = if (game.progress != null) ObjState.OPEN else ObjState.SHELF
+            val obj = PlacedObject(game.id, game, x, w, h, depth(game, px), px, x,
+                look(game, true, 0f, dim = false, state = state).copy(shelfYaw = 7f), null, TapTarget.DownloadItem(game.id), zAt = 0f)
+            listOf(PlacedRow("downloads:display", SceneLayout.DOWNLOAD_LINE, 0f, null, null, 0f,
+                0f, 0f, true, 0, w, false, listOf(obj), null, labelsCut = false))
         }
-        if (s.rows.isNotEmpty()) pads(rows, SceneLayout.libraryRowTop(s.rows.size), BAY_L, LINE, camY, span)
-        return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
+        return StagePlan(s.worldKey, s.world, 0f, false, rows, empty = s.empty)
     }
 
     // ---------- the Library's bookcase ----------
@@ -293,7 +286,6 @@ class ShelfPlanner {
         now: GlideNow,
         caption: Boolean,
         dim: Boolean,
-        open: Boolean = false,
         shop: Boolean = false,
         tapOf: (SceneObject) -> TapTarget,
     ): PlacedRow {
@@ -301,18 +293,13 @@ class ShelfPlanner {
         val xs = FloatArray(sized.size)
         var x = 0f
         sized.forEachIndexed { i, (w, _, _) ->
-            // The active download stands open: room for its lid on the left (dir-d.js syncDl).
-            xs[i] = if (open) x + 0.96f * w - w / 2 + 14f else x
-            val gap = when {
-                open -> w
-                shop -> StoreDisplay.gapAfter(r.objects[i].id)
-                else -> GAP
-            }
+            xs[i] = x
+            val gap = if (shop) StoreDisplay.gapAfter(r.objects[i].id) else GAP
             x = xs[i] + w + gap
         }
         val col = r.col.coerceIn(0, max(0, sized.size - 1))
         val k = "$world/${r.key}"
-        val off = if (open || sized.isEmpty()) 0f else (r.off ?: scrollTo(xs, sized, col, offs[k] ?: 0f)).also { offs[k] = it }
+        val off = if (sized.isEmpty()) 0f else (r.off ?: scrollTo(xs, sized, col, offs[k] ?: 0f)).also { offs[k] = it }
         val offNow = now.track(r.key) ?: off
         val lo = min(offNow, off) - 40f - PREFETCH_X
         val hi = max(offNow, off) + VIEW + 40f + PREFETCH_X
@@ -328,7 +315,7 @@ class ShelfPlanner {
             val label = if (r.labels) ObjLabel(o.item.parts.full, listOf(o.caption).filter { it.isNotEmpty() }, w + GAP - 6f, 2) else null
             val d = depth(o, px)
             val pose = if (shop) StoreDisplay.pose(o.id, w, h, d) else null
-            val look = look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = dim, state = if (open) ObjState.OPEN else null)
+            val look = look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = dim)
             objects += PlacedObject(
                 o.id, o, xs[i], w, h, d, px, xs[i],
                 if (pose != null && !f) look.copy(shelfYaw = pose.yaw, lean = pose.lean, lift = pose.lift) else look,

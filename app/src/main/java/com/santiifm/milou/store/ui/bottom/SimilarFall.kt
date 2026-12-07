@@ -73,6 +73,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -96,13 +97,15 @@ data class FallLayout(val places: List<Place>, val height: Float) {
 
     /**
      * The tiles (copy, index) on a view [view] px tall, or within [margin] px of it, with the fall [shift] px along and
-     * columns [col] px wide; [loops]: a second copy runs under the first. Composing only these: on a game page's
+     * columns [col] px wide. Loop occurrences keep their identity in either drag direction. Composing only these: on a game page's
      * opening, composing all of both copies (two texts and an image each) was a 40 ms frame on the Thor.
      */
     fun visible(shift: Float, col: Float, view: Float, loops: Boolean, margin: Float): Set<Pair<Int, Int>> {
         val total = height * col
-        val out = HashSet<Pair<Int, Int>>()
-        for (copy in if (loops) 0..1 else 0..0) places.forEachIndexed { i, p ->
+        if (total <= 0f) return emptySet()
+        val copies = if (loops) floor((shift - margin) / total).toInt()..floor((shift + view + margin) / total).toInt() else 0..0
+        val out = LinkedHashSet<Pair<Int, Int>>()
+        for (copy in copies) places.forEachIndexed { i, p ->
             val top = p.top * col - shift + copy * total
             if (top + p.h * col > -margin && top < view + margin) out += copy to i
         }
@@ -120,7 +123,8 @@ data class FallLayout(val places: List<Place>, val height: Float) {
 internal fun SimilarFall(items: List<StoreItem>, formats: List<KitFormat>, modifier: Modifier, onTap: (StoreItem) -> Unit) {
     val still = LocalReducedMotion.current
     val layout = remember(formats) { FallLayout.of(formats.map { it.h / it.w }) }
-    var offset by remember(items) { mutableFloatStateOf(0f) }
+    val ids = items.map { it.id }
+    var offset by remember(ids) { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
     // The tile tapped (its copy and index) and how far it has lifted: it rises toward the finger while the rest dim,
     // then its page opens.
@@ -140,9 +144,9 @@ internal fun SimilarFall(items: List<StoreItem>, formats: List<KitFormat>, modif
     // their art one by one as a page opens.
     val context = LocalContext.current
     val covers = LocalCoverSource.current
-    val appear = remember(items) { Animatable(if (still) 1f else 0f) }
-    LaunchedEffect(items) {
-        if (still) return@LaunchedEffect
+    val appear = remember(ids) { Animatable(if (still) 1f else 0f) }
+    LaunchedEffect(ids, still) {
+        if (still) { appear.snapTo(1f); return@LaunchedEffect }
         withTimeoutOrNull(READY_MS) {
             coroutineScope { items.take(FIRST_COVERS).map { async { warm(context, covers, it) } }.awaitAll() }
         }
@@ -177,7 +181,7 @@ internal fun SimilarFall(items: List<StoreItem>, formats: List<KitFormat>, modif
             val view = constraints.maxHeight.toFloat()
             val loops = total > view
             if (loops && !still) {
-                LaunchedEffect(items, total) {
+                LaunchedEffect(ids, total) {
                     var last = 0L
                     val speed = with(density) { SPEED_DP_S.dp.toPx() }
                     while (true) {
@@ -192,46 +196,45 @@ internal fun SimilarFall(items: List<StoreItem>, formats: List<KitFormat>, modif
             // Every tile stays composed under its own key and only moves as the offset changes (read when placing, not
             // when composing): a finger's drag or the flow never swaps one tile's cover for another's. Only those in
             // view or about to be are composed; which they are changes only as one comes in or goes.
-            val shift = { if (loops) ((offset % total) + total) % total else 0f }
-            val shown by remember(layout, colPx, view, loops) {
-                derivedStateOf { layout.visible(shift(), colPx, view, loops, margin = colPx) }
+            val shift = { if (loops) offset else 0f }
+            val shown by remember(ids, layout, colPx, view, loops) {
+                derivedStateOf { layout.visible(shift(), colPx, view, loops, margin = maxOf(colPx, view * .75f)) }
             }
-            for (copy in if (loops) listOf(0, 1) else listOf(0)) {
-                items.forEachIndexed { i, item ->
-                    if ((copy to i) in shown || picked == (copy to i)) key(copy, i) {
-                        val p = layout.places[i]
-                        val h = p.h * colPx
-                        val x = p.col * (colPx + gapPx)
-                        val mine = picked == (copy to i)
-                        MediumTile(
-                            item, formats[i],
-                            Modifier.offset { IntOffset(x.roundToInt(), (p.top * colPx - shift() + copy * total).roundToInt()) }
-                                .zIndex(if (mine) 1f else 0f)
-                                .graphicsLayer {
-                                    val t = if (picked == null) 0f else pick.value
-                                    // The picked one flies as a copy over everything (the waterfall clips its own).
-                                    alpha = if (mine) 0f else 1f - PICK_DIM * t
+            for ((copy, i) in shown) {
+                val item = items[i]
+                key(copy, item.id) {
+                    val p = layout.places[i]
+                    val h = p.h * colPx
+                    val x = p.col * (colPx + gapPx)
+                    val mine = picked == (copy to i)
+                    MediumTile(
+                        item, formats[i],
+                        Modifier.offset { IntOffset(x.roundToInt(), (p.top * colPx - shift() + copy * total).roundToInt()) }
+                            .zIndex(if (mine) 1f else 0f)
+                            .graphicsLayer {
+                                val t = if (picked == null) 0f else pick.value
+                                // The picked one flies as a copy over everything (the waterfall clips its own).
+                                alpha = if (mine) 0f else 1f - PICK_DIM * t
+                            }
+                            .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
+                            .testTag("similar:${item.id}")
+                            .clickable(remember { MutableInteractionSource() }, indication = null) {
+                                if (picked != null) return@clickable
+                                if (still) { onTap(item); return@clickable }
+                                picked = copy to i
+                                val top = origin.y + p.top * colPx - shift() + copy * total
+                                pickedAt = floatArrayOf(origin.x + x, top, colPx, h)
+                                val mmPerPx = 25.4f / (if (xdpi >= 100f) xdpi else 160f * density.density)
+                                val mid = origin.x + x + colPx / 2f
+                                val line = HandUp.aim((mid - screenView.width / 2f) * mmPerPx, (top + h / 2f) * mmPerPx)
+                                slope = line.slope
+                                scope.launch {
+                                    pick.animateTo(1f, tween(PICK_MS, easing = PICK_EASE))
+                                    HandUp.handUp(item.id, line.edgeMm, colPx * mmPerPx, SystemClock.uptimeMillis())
+                                    onTap(item)
                                 }
-                                .size(with(density) { colPx.toDp() }, with(density) { h.toDp() })
-                                .testTag("similar:${item.id}")
-                                .clickable(remember { MutableInteractionSource() }, indication = null) {
-                                    if (picked != null) return@clickable
-                                    if (still) { onTap(item); return@clickable }
-                                    picked = copy to i
-                                    val top = origin.y + p.top * colPx - shift() + copy * total
-                                    pickedAt = floatArrayOf(origin.x + x, top, colPx, h)
-                                    val mmPerPx = 25.4f / (if (xdpi >= 100f) xdpi else 160f * density.density)
-                                    val mid = origin.x + x + colPx / 2f
-                                    val line = HandUp.aim((mid - screenView.width / 2f) * mmPerPx, (top + h / 2f) * mmPerPx)
-                                    slope = line.slope
-                                    scope.launch {
-                                        pick.animateTo(1f, tween(PICK_MS, easing = PICK_EASE))
-                                        HandUp.handUp(item.id, line.edgeMm, colPx * mmPerPx, SystemClock.uptimeMillis())
-                                        onTap(item)
-                                    }
-                                },
-                        )
-                    }
+                            },
+                    )
                 }
             }
         }
@@ -280,7 +283,7 @@ private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
                     }
                 }
                 Box(Modifier.fillMaxSize().padding(start = 9.dp, end = 9.dp, bottom = 7.dp), contentAlignment = Alignment.BottomCenter) {
-                    CoverArt(item, Modifier.fillMaxWidth().fillMaxHeight(0.74f), corner = 2.dp, alignment = crop)
+                    CoverArt(item, Modifier.fillMaxWidth().fillMaxHeight(0.74f), corner = 2.dp, alignment = crop, fadeIn = false)
                 }
                 Gloss()
             }
@@ -288,7 +291,7 @@ private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
         ObjectKind.JEWEL -> {
             val shape = RoundedCornerShape(2.dp)
             Box(modifier.shadow(5.dp, shape).clip(shape).background(Color(0xFF0B0B0D))) {
-                CoverArt(item, Modifier.fillMaxSize().padding(start = 9.dp, top = 2.dp, end = 2.dp, bottom = 2.dp), corner = 1.dp, alignment = crop)
+                CoverArt(item, Modifier.fillMaxSize().padding(start = 9.dp, top = 2.dp, end = 2.dp, bottom = 2.dp), corner = 1.dp, alignment = crop, fadeIn = false)
                 // The hinge down the left.
                 Box(
                     Modifier.fillMaxHeight().width(8.dp)
@@ -298,12 +301,12 @@ private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
             }
         }
         ObjectKind.BOX -> Box(modifier.shadow(4.dp).background(shell)) {
-            CoverArt(item, Modifier.fillMaxSize(), corner = 0.dp)
+            CoverArt(item, Modifier.fillMaxSize(), corner = 0.dp, fadeIn = false)
         }
         ObjectKind.KEEP -> {
             val shape = RoundedCornerShape(4.dp)
             Box(modifier.shadow(5.dp, shape).clip(shape).background(shell).padding(2.5.dp)) {
-                CoverArt(item, Modifier.fillMaxSize(), corner = 2.dp, alignment = crop)
+                CoverArt(item, Modifier.fillMaxSize(), corner = 2.dp, alignment = crop, fadeIn = false)
                 Gloss()
             }
         }

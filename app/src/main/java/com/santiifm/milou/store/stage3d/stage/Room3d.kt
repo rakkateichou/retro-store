@@ -269,7 +269,10 @@ class Room3d(
     inner class World3d(val key: String, val kind: World) {
         val root = kit.node(0)
         private val cam = kit.node(root)
-        private val wallpaper = if (kind == World.LIBRARY) kit.wallpaper(root).also(scene::addEntity) else null
+        private val wallpaper = when (kind) {
+            World.LIBRARY, World.DOWNLOADS -> kit.wallpaper(root, display = kind == World.DOWNLOADS).also(scene::addEntity)
+            else -> null
+        }
         private val camGlide = Glide(0f)
         val rows = LinkedHashMap<String, Row3d>()
         var tiles: List<Tile3d>? = null
@@ -460,8 +463,11 @@ class Room3d(
 
         init {
             val at = Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f)
-            plank = if (world.kind == World.LIBRARY) kit.oakShelf(node, at, PLANK_W, depth, LIP)
-                else kit.plank(node, at, PLANK_W, depth, LIP)
+            plank = when (world.kind) {
+                World.DOWNLOADS -> kit.downloadStand(node, line0)
+                World.LIBRARY -> kit.oakShelf(node, at, PLANK_W, depth, LIP)
+                else -> kit.plank(node, at, PLANK_W, depth, LIP)
+            }
             scene.addEntity(plank)
             val shop = world.kind == World.STORE
             lamp = if (shop && first.title != null) kit.shelfLamp(node, line0, StoreDisplay.lamp(key)) else 0

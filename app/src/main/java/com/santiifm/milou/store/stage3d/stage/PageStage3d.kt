@@ -74,15 +74,18 @@ class PageStage3d(
     private val bgFade = Fade(0f)
     private val back = Fade(0f)
     private var open: Open? = null
+    private val parked = mutableMapOf<Int, Open>()
+    private var departing: Open? = null
     private var overlaid = false
     private var destroyed = false
     private val pose = RigPose()
 
     /** One open page: the copy, the node it flies on, where it stands, its camera. */
-    private inner class Open(val item: StoreItem, val obj: KitObject3d, val fly: Int, val place: P2, var stage: CssStage) {
+    private inner class Open(val depth: Int, val item: StoreItem, val obj: KitObject3d, val fly: Int, val place: P2, var stage: CssStage) {
         val id: String get() = item.id
         val flight = PageFlight()
         var source: Room3d.Obj3d? = null
+        var lane = 0
         var closing = false
         var finishAt = Long.MAX_VALUE
         var coverAt = Long.MAX_VALUE
@@ -128,13 +131,12 @@ class PageStage3d(
      * The scene's page: [page] open over the room, or none. Called with every scene, never inside a frame; a scene
      * that changes nothing of the page draws nothing.
      */
-    fun update(page: SceneObject?, now: Long) {
+    fun update(page: SceneObject?, depth: Int, trail: List<SceneObject>, now: Long) {
         if (destroyed) return
         val o = open
         when {
-            page == null -> if (o != null && !o.closing) close(o, now) else return
-            o == null -> start(page, now)
-            o.id != page.id || o.obj.format != page.format -> { finish(o); start(page, now) }
+            page == null -> if (o != null && !o.closing) { clearTrail(); close(o, now) } else return
+            o == null || o.depth != depth || !page.matches(o) -> navigate(page, depth, trail, now)
             o.closing -> reopen(o, page, now)
             else -> {
                 val look = openLook(page)
@@ -165,8 +167,61 @@ class PageStage3d(
         return moving
     }
 
-    private fun start(page: SceneObject, now: Long) {
-        turn.open(now, spin = mode.motion)
+    private fun SceneObject.matches(o: Open) = id == o.id && format == o.obj.format
+
+    private fun navigate(page: SceneObject, depth: Int, trail: List<SceneObject>, now: Long) {
+        val first = depth - trail.size
+        val resume = parked.remove(depth)
+        val current = open
+        open = null
+        if (current != null) {
+            when {
+                trail.getOrNull(current.depth - first)?.matches(current) == true -> parked[current.depth] = current
+                depth < current.depth && mode.motion -> {
+                    departing?.let(::release)
+                    departing = current
+                    current.finishing = false
+                    current.obj.orient(Orient.IDENTITY, now, instant = false)
+                    current.obj.set(ObjLook(state = ObjState.SHELF), now)
+                    current.flight.set(Mat4().translate(50f, -460f, 26f).rotateZ(-8f), now, TRAIL_MS)
+                }
+                else -> release(current)
+            }
+        }
+        for (slot in parked.keys.toList()) {
+            if (trail.getOrNull(slot - first)?.matches(parked.getValue(slot)) != true) parked.remove(slot)?.let(::release)
+        }
+        trail.forEachIndexed { i, entry ->
+            val slot = first + i
+            val existing = parked[slot]
+            val old = existing ?: make(entry, slot).also { parked[slot] = it }
+            val lane = depth - slot
+            if (old.lane != lane) {
+                old.lane = lane
+                old.closing = false
+                old.finishing = false
+                val instant = existing == null || !mode.motion
+                old.obj.orient(Orient.IDENTITY, now, instant = instant)
+                old.obj.set(ObjLook(state = ObjState.SHELF), now, instant = instant)
+                old.flight.set(PageLayout.behind(old.place, lane), now, if (instant) 0 else TRAIL_MS)
+                place(old, now)
+            }
+        }
+        if (resume != null && page.matches(resume)) {
+            open = resume
+            resume.lane = 0
+            resume.source = room.find(page.id)
+            resume.source?.hide(true)
+            activate(resume)
+            reopen(resume, page, now)
+            backdrop(resume)
+        } else {
+            resume?.let(::release)
+            start(page, depth, now)
+        }
+    }
+
+    private fun make(page: SceneObject, depth: Int): Open {
         val item = page.item
         val format = page.format
         val px = SceneLayout.pxFor(format, SizeMode.PAGE)
@@ -174,17 +229,31 @@ class PageStage3d(
         obj.moveTo(scene)
         val place = PageLayout.place(ShelfPlanner.isCart(item.consoleId), obj.w, obj.h)
         val st = PageLayout.stage(screen.stage.widthDp, screen.stage.heightDp, place)
-        applyCamera(st)
         val fly = kit.node(0)
         tm.setParent(tm.getInstance(obj.root), tm.getInstance(fly))
         // Its middle where the game stands.
         obj.placeAt(place.x - obj.w / 2, place.y + obj.h / 2 + 1f, 0f)
         obj.rig.reduced = PageMotion.rigReduced(mode)
         loader.attach(obj, item, 1)
-        val o = Open(item, obj, fly, place, st)
+        return Open(depth, item, obj, fly, place, st)
+    }
+
+    private fun activate(o: Open) {
+        val st = PageLayout.stage(screen.stage.widthDp, screen.stage.heightDp, o.place)
+        o.stage = st
+        applyCamera(st)
+        HandUp.target((o.place.x - st.widthDp / 2f) * mmPerDp, (st.heightDp - o.place.y) * mmPerDp)
+    }
+
+    private fun start(page: SceneObject, depth: Int, now: Long) {
+        turn.open(now, spin = mode.motion)
+        val o = make(page, depth)
         open = o
-        // Where its game stands, for a game picked from the bottom screen's waterfall to fly toward.
-        HandUp.target((place.x - st.widthDp / 2f) * mmPerDp, (st.heightDp - place.y) * mmPerDp)
+        activate(o)
+        val item = o.item
+        val obj = o.obj
+        val place = o.place
+        val st = o.stage
         val src = room.find(item.id)
         o.source = src
         val from = src?.obj
@@ -205,7 +274,7 @@ class PageStage3d(
         src?.hide(true)
         o.look = openLook(page)
         obj.set(openLook(page), now, instant = !mode.motion)
-        kit.setTransform(fly, o.placeM * o.flight.value(now) * o.placeInv)
+        place(o, now)
         if (!overlaid) { screen.addOverlay(view); overlaid = true }
         bgFade.set(1f, now, PageMotion.backdropInMs(mode))
         if (PageMotion.stepBack(mode)) back.set(1f, now, StageTimes.SWING_MS, easing = Ease.SWING) else back.set(0f, now, 0)
@@ -281,12 +350,27 @@ class PageStage3d(
         fit(o, from, pose, now)?.let { o.flight.retarget(it) }
     }
 
+    private fun place(o: Open, now: Long) = kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
+
+    private fun clearTrail() {
+        val old = parked.values.toList() + listOfNotNull(departing)
+        parked.clear()
+        departing = null
+        old.forEach(::release)
+    }
+
+    private fun release(o: Open) {
+        o.source?.let { src ->
+            if (open?.source !== src && parked.values.none { it.source === src }) src.hide(false)
+        }
+        o.obj.destroy()
+        kit.destroyNode(o.fly, null)
+    }
+
     private fun finish(o: Open) {
         if (open !== o) return
         open = null
-        o.source?.hide(false)
-        o.obj.destroy()
-        kit.destroyNode(o.fly, null)
+        release(o)
         room.cover(false)
         if (overlaid) { screen.removeOverlay(view); overlaid = false }
         screen.invalidate()
@@ -337,14 +421,25 @@ class PageStage3d(
             backdrop.place(0f, 0f, -0.01f, st.widthDp, st.heightDp)
         }
         if (o.closing) land(o, now)
-        kit.setTransform(o.fly, o.placeM * o.flight.value(now) * o.placeInv)
+        place(o, now)
         if (o.flight.running(now)) moving = true
+        for (old in parked.values) {
+            place(old, now)
+            if (old.flight.running(now)) moving = true
+        }
+        departing?.let { old ->
+            place(old, now)
+            if (old.flight.running(now)) moving = true else if (!old.finishing) {
+                old.finishing = true
+                handler.post { if (departing === old) { departing = null; release(old) } }
+            }
+        }
         if (!o.closing) {
             if (turnFrame(o, now)) moving = true
             if (now >= o.coverAt && a >= 1f) room.cover(true) else moving = true
         } else if (now >= o.finishAt) {
             // Not inside a frame: the copy leaves the screen's list of moving things.
-            if (!o.finishing) { o.finishing = true; handler.post { finish(o) } }
+            if (!o.finishing) { o.finishing = true; handler.post { if (o.closing && o.finishing) finish(o) } }
         } else moving = true
         return moving
     }
@@ -355,6 +450,7 @@ class PageStage3d(
         unlisten()
         unfinger()
         handler.removeCallbacksAndMessages(null)
+        clearTrail()
         open?.let { finish(it) }
         screen.remove(this)
         if (overlaid) screen.removeOverlay(view)
@@ -372,6 +468,7 @@ class PageStage3d(
         const val SHOT_PX = 1024
         /** A game handed up from the bottom screen: how long it flies in. */
         const val HAND_UP_MS = 560L
+        const val TRAIL_MS = 420L
         /** The backdrop is a blurred or busy picture under scrims: 1.5 px per dp is plenty. */
         const val BACKDROP_SCALE = 1.5f
     }

@@ -86,4 +86,9 @@ data class StageScene(
      * needn't draw.
      */
     val covered: Boolean = false,
-)
+    /** Consecutive game pages beneath this one, oldest visible first. Depth distinguishes repeated visits. */
+    val pageTrail: List<SceneObject> = emptyList(),
+    val pageDepth: Int = 0,
+) {
+    companion object { const val VISIBLE_PREDECESSORS = 3 }
+}

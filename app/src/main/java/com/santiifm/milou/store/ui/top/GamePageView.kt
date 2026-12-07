@@ -22,6 +22,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import com.santiifm.milou.store.ui.theme.LocalReducedMotion
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -102,6 +107,8 @@ fun GamePageView(
     onTap: (TapTarget) -> Unit,
     onMedia: (MediaInput) -> Unit = {},
     showObject: Boolean = true,
+    trail: List<SceneObject> = emptyList(),
+    pageDepth: Int = 0,
 ) {
     Box(
         Modifier.fillMaxSize().testTag("page")
@@ -109,16 +116,32 @@ fun GamePageView(
     ) {
         // The game, standing in the page's light (the 3D stage stands its own object there instead).
         if (showObject) {
-            val (w, h) = remember(obj?.format, m.item.consoleId) {
-                obj?.let { SceneLayout.size(it.format, SizeMode.PAGE) } ?: SceneLayout.size(m.item.consoleId, SizeMode.PAGE)
-            }
-            val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
-            CoverArt(m.item, Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp).testTag("page:object"), corner = 4.dp)
-            obj?.progress?.let { p ->
-                Box(
-                    Modifier.offset(x.dp, (420f - h).dp).size(w.dp, (h * (1f - p)).dp)
-                        .background(androidx.compose.ui.graphics.Color(0xA6000000)),
-                )
+            val duration = if (LocalReducedMotion.current) 0 else 420
+            for (i in 0..trail.size) {
+                val entry = trail.getOrNull(i) ?: obj
+                val item = entry?.item ?: m.item
+                val lane = trail.size - i
+                key(pageDepth - lane, item.id) {
+                    val (w, h) = entry?.let { SceneLayout.size(it.format, SizeMode.PAGE) } ?: SceneLayout.size(item.consoleId, SizeMode.PAGE)
+                    val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
+                    val amount = animateFloatAsState(lane.toFloat(), tween(duration), label = "page trail")
+                    Box(Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp).graphicsLayer {
+                        val step = amount.value
+                        val first = step.coerceIn(0f, 1f)
+                        val older = (step - 1f).coerceAtLeast(0f)
+                        translationX = ((96f - (x + w / 2)) * first - 26f * older).dp.toPx()
+                        translationY = ((161f - (420f - h / 2)) * first - 24f * older).dp.toPx()
+                        scaleX = 1f - .36f * first - .09f * older
+                        scaleY = scaleX
+                        rotationZ = -5f * first - 3f * older
+                    }) {
+                        CoverArt(item, Modifier.fillMaxSize().then(if (lane == 0) Modifier.testTag("page:object") else Modifier), corner = 4.dp)
+                        entry?.progress?.let { progress ->
+                            Box(Modifier.fillMaxWidth().height((h * (1f - progress)).dp)
+                                .background(androidx.compose.ui.graphics.Color(0xA6000000)))
+                        }
+                    }
+                }
             }
             Box(Modifier.offset(0.dp, 420.dp).width(COL_X.dp).height(10.dp).background(Retro.s2))
         } else {

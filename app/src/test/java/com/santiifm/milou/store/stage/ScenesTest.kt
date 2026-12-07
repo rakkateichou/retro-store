@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage
 
+import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.gameKey
@@ -18,6 +19,21 @@ import org.junit.Test
 
 class ScenesTest {
     private val library = listOf("Patapon", "LocoRoco", "Daxter").map { StoreFixtures.game(StoreFixtures.PSP, it, owned = true) }
+
+    @Test
+    fun `going back restores earlier recommendations including repeated visits beyond the display limit`() {
+        val visits = (library + library).map { StoreItem.OfGame(it) }
+        var state = state()
+        for (item in visits) state = StoreReducer.open(state, item).state
+        for (depth in visits.lastIndex downTo 0) {
+            val scene = Scenes.of(state)
+            assertEquals(depth, scene.pageDepth)
+            assertEquals(visits[depth].id, scene.page?.id)
+            assertEquals(visits.take(depth).takeLast(StageScene.VISIBLE_PREDECESSORS).map { it.id }, scene.pageTrail.map { it.id })
+            state = StoreReducer.reduce(state, StoreInput.Press(Button.B)).state
+        }
+        assertTrue(Scenes.of(state).pageTrail.isEmpty())
+    }
 
     private fun store(): StageScene = Scenes.of(state())
 

@@ -224,7 +224,7 @@ class FilamentStage(
             r.mode = mode
             page?.mode = mode
             r.show(scene, now)
-            page?.update(scene.page, now)
+            page?.update(scene.page, scene.pageDepth, scene.pageTrail, now)
             hold.covered = scene.covered
         }
 

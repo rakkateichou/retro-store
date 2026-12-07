@@ -122,7 +122,7 @@ class FlatStage : Stage {
                 when (s.world) {
                     World.STORE -> StoreWorld(s, onTap, still)
                     World.LIBRARY -> LibraryWorld(s, onTap, still)
-                    World.DOWNLOADS -> ShelvesWorld(s, onTap, still) { _, o -> TapTarget.DownloadItem(o.id) }
+                    World.DOWNLOADS -> DownloadsWorld(s, onTap, still)
                     World.SEARCH -> if (s.tiles != null) TilesWorld(s.tiles, onTap, still)
                     else s.grid?.let { GridWorld(it, s.fast, still) { o -> onTap(TapTarget.SearchResult(o.id)) } }
                     World.CONSOLE -> s.grid?.let { GridWorld(it, s.fast, still) { o -> onTap(TapTarget.ConsoleGame(o.id)) } }
@@ -293,20 +293,22 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
 private val FLAT_BOOKENDS = longArrayOf(0xFF8E949C, 0xFFA8432F, 0xFF2F7385, 0xFFC4922F)
 private val FLAT_TAPES = longArrayOf(0xFF1E1E21, 0xFFB42A22, 0xFF1D4F9E, 0xFF1F6E3E)
 
-/** The Library's and Downloads' worlds: their shelves, one per row, every object labelled. */
+/** The selected download on the same centered stand as the 3D scene. */
 @Composable
-private fun ShelvesWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean, tapOf: (SceneRow, SceneObject) -> TapTarget) {
-    val camTarget = SceneLayout.libraryCamY(s.row)
-    val cam = rememberGlide(
-        camTarget, if (s.fast) SceneLayout.CAMERA_FAST_MS else SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still,
-    )
-    val offs = remember { HashMap<String, Float>() }
-    Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
-        s.rows.forEachIndexed { i, row ->
-            val top = SceneLayout.libraryRowTop(i)
-            if (top + LINE + 70f >= camTarget - BAY && top - 70f <= camTarget + H + BAY) {
-                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs) { o -> onTap(tapOf(row, o)) } }
-            }
+private fun DownloadsWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean) {
+    val row = s.rows.getOrNull(s.row) ?: return
+    val game = row.objects.getOrNull(row.col) ?: return
+    val (w, h) = SceneLayout.size(game.format, SizeMode.DL)
+    val line = SceneLayout.DOWNLOAD_LINE
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.offset(y = (line - 11f).dp).size((2 * SceneLayout.DOWNLOAD_RADIUS).dp, 23.dp)
+            .background(Color(0xff9e7951), CircleShape))
+        key(game.id) {
+            val lift = rememberGlide(if (game.progress != null) 1f else 0f, 450, 1f, still)
+            ObjectTile(game, Modifier.offset(y = (line - h).dp).size(w.dp, h.dp).graphicsLayer {
+                translationY = -10.dp.toPx() * lift.value
+                rotationZ = -3f * lift.value
+            }, false) { onTap(TapTarget.DownloadItem(game.id)) }
         }
     }
 }
