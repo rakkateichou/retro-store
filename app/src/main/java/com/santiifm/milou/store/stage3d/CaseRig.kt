@@ -263,16 +263,16 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         }
         out.mediumTurn = 1f
         if (format.kind == ObjectKind.BOX) {
-            // The lid first lifts and slides to the left. Keep the disk flat on the manual until the lid clears it.
+            // As the lid slides off, move all three coordinates together along the path from the manual.
             val lidClear = ((-out.lid / 150f - .70f) / .18f).coerceIn(0f, 1f)
             out.mz = floppySeatZ + (out.mz - floppySeatZ) * lidClear
-            // Once the centre clears the rim by a full diagonal radius, any orientation fits.
-            val room = out.mz - d / 2 - floppyRadius * out.msc
-            val free = (room / (12f * px)).coerceIn(0f, 1f)
-            val dx = (CaseGeometry.BOX_DISK_X * px - out.mx) * (1f - free)
-            val dy = (-CaseGeometry.BOX_DISK_Y * px - out.my) * (1f - free)
+            val dx = (CaseGeometry.BOX_DISK_X * px - out.mx) * (1f - lidClear)
+            val dy = (-CaseGeometry.BOX_DISK_Y * px - out.my) * (1f - lidClear)
             out.mx += dx; out.my += dy
             out.mshX += dx; out.mshY += dy
+            // Tilt, spin and enlarge the disk once its diagonal clears the rim.
+            val room = out.mz - d / 2 - floppyRadius * out.msc
+            val free = (room / (12f * px)).coerceIn(0f, 1f)
             out.mrx *= free; out.mry *= free
             out.msc = 1f / mz + (out.msc - 1f / mz) * free
             out.mediumTurn = free

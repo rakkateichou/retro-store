@@ -42,23 +42,24 @@ class CaseMediaMotionTest {
             val resting = pose(r, t0 - 3000 * ms)
             assertEquals(seat[2], resting.mz, .001f)
             assertEquals(0f, resting.mediumTurn, 0f)
-            r.set(ObjLook(ObjState.OPEN), t0 - 2000 * ms)
+            val open = ObjLook(ObjState.OPEN, turnable = true, zoom = zoom)
+            r.set(open, t0 - 2000 * ms)
             val lifted = pose(r, t0 - 1000 * ms)
             assertTrue(lifted.mediumShown && lifted.mz > r.d / 2)
             assertTrue("floppy floats near the middle of the opened box", lifted.my in -r.h * 0.1f..0f)
             assertEquals(1f, lifted.mediumTurn, 0.001f)
             r.set(ObjLook(ObjState.FOCUS), t0 - 900 * ms)
 
-            val open = ObjLook(ObjState.OPEN, turnable = true, zoom = zoom)
             for ((at, state) in listOf(0 to open, 350 to ObjLook(ObjState.FOCUS), 430 to open, 1500 to ObjLook(ObjState.FOCUS))) {
                 val start = t0 + at * ms
                 r.set(state, start)
                 val until = when (at) { 0 -> 350; 350 -> 80; else -> 1000 }
                 for (dt in 0 until until step 5) {
                     val p = pose(r, start + dt * ms)
+                    val travel = (p.mz - seat[2]) / (lifted.mz - seat[2])
+                    assertEquals("floppy X at ${at + dt} ms", seat[0] + (lifted.mx - seat[0]) * travel, p.mx, .001f)
+                    assertEquals("floppy Y at ${at + dt} ms", seat[1] + (lifted.my - seat[1]) * travel, p.my, .001f)
                     if (p.mediumTurn == 0f) {
-                        assertEquals(seat[0], p.mx, 0.001f)
-                        assertEquals(seat[1], p.my, 0.001f)
                         assertEquals(0f, p.mrx, 0f)
                         assertEquals(0f, p.mry, 0f)
                     } else {
