@@ -189,7 +189,7 @@ object KitFormats {
      * the label on its upper part. Face and crop are a first guess (unverified).
      */
     val SMS = KitFormat("SMS", ObjectKind.CART, 108f, 69f, 16f, 0xFF19191B.toInt(), 0f, MediumKind.NONE,
-        band = CART_BAND, cropZoom = 1.1f, cropX = .5f, cropY = .45f, cart = CartKind.SMS)
+        band = CART_BAND, cart = CartKind.SMS)
 
     /**
      * Wii (not in the mockup): the white DVD-size keep case, 135 x 190 x 14 mm, with a 12 cm silver disc. The libretro

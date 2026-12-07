@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.parts
 
+import com.santiifm.milou.core.platform.PlatformCatalog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -137,7 +138,8 @@ fun CoverArt(item: StoreItem, modifier: Modifier = Modifier, corner: Dp = 3.dp, 
         }
         url?.let { u ->
             AsyncImage(
-                model = u, contentDescription = null, contentScale = ContentScale.Crop, alignment = alignment,
+                model = u, contentDescription = null, alignment = alignment,
+                contentScale = if (PlatformCatalog.forConsole(item.consoleId)?.id == "mastersystem") ContentScale.Fit else ContentScale.Crop,
                 onError = { failed = true }, modifier = Modifier.fillMaxSize(),
             )
         }

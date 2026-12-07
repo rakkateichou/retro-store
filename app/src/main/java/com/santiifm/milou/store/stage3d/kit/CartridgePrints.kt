@@ -207,8 +207,11 @@ object CartridgePrints {
      * brightness(.5)`, the sheen over it). [dpPx]: print pixels per dp.
      */
     fun label(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int, dpPx: Float, grey: Boolean): Bitmap {
-        val base = if (art != null) PrintShop.cover(art, wPx, hPx, f.cropZoom, f.cropX, f.cropY)
-        else placeholder(title, tones, wPx, hPx, dpPx)
+        val base = when {
+            art == null -> placeholder(title, tones, wPx, hPx, dpPx)
+            f.cart == CartKind.SMS -> masterSystemLabel(art, title, wPx, hPx)
+            else -> PrintShop.cover(art, wPx, hPx, f.cropZoom, f.cropX, f.cropY)
+        }
         val bmp = if (grey) PrintShop.grey(base).also { base.recycle() } else base
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
@@ -216,6 +219,34 @@ object CartridgePrints {
         c.drawRect(0f, 0f, w, h, Paint().apply {
             shader = LinearGradient(g[0], g[1], g[2], g[3], intArrayOf(Color.argb(41, 255, 255, 255), 0), floatArrayOf(0f, 0.35f), Shader.TileMode.CLAMP)
         })
+        return bmp
+    }
+
+    /** A portrait box scan fits beside the title on the Master System's wide cartridge sticker. */
+    private fun masterSystemLabel(art: Bitmap, title: String, width: Int, height: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(0xFFF0EEE6.toInt())
+        val scale = min(width.toFloat() / art.width, height.toFloat() / art.height)
+        val w = art.width * scale
+        val h = art.height * scale
+        val hasCaption = width - w >= height * .65f
+        val x = if (hasCaption) 0f else (width - w) / 2
+        val y = (height - h) / 2
+        canvas.drawBitmap(art, null, RectF(x, y, x + w, y + h), Paint(Paint.FILTER_BITMAP_FLAG))
+        if (hasCaption) {
+            val pad = height * .08f
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = STICKER_INK
+                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                textSize = height * .19f
+            }
+            val name = BackPrint.name(title)
+            val layout = StaticLayout.Builder.obtain(name, 0, name.length, paint, (width - w - 2 * pad).toInt().coerceAtLeast(1))
+                .setIncludePad(false).setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).build()
+            canvas.translate(w + pad, (height - layout.height) / 2f)
+            layout.draw(canvas)
+        }
         return bmp
     }
 

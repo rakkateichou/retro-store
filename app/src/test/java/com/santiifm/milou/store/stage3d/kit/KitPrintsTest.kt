@@ -304,6 +304,18 @@ class KitPrintsTest {
     }
 
     @Test
+    fun `Master System labels preserve the top and bottom of portrait box art`() {
+        val art = solid(Color.GREEN, 50, 100)
+        for (x in 0 until art.width) for (y in 0 until 10) {
+            art.setPixel(x, y, Color.RED)
+            art.setPixel(x, art.height - y - 1, Color.BLUE)
+        }
+        val label = CartridgePrints.label(art, "Wonder Boy", KitFormats.SMS, tones, 224, 100, 2f, grey = false)
+        assertTrue(Color.red(label.getPixel(25, 4)) > 230)
+        assertTrue(Color.blue(label.getPixel(25, 95)) > 230)
+    }
+
+    @Test
     fun `the end label is the game's colour across, its title reading down the middle`() {
         val b = CartridgePrints.endLabel("A Long Game Title", tones, 80, 400, 20f)
         // The gradient: the edges darker (spine2), the middle lighter (spineHi).

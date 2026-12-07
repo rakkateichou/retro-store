@@ -2,7 +2,6 @@ package com.santiifm.milou.store.ui.top
 
 import com.santiifm.milou.store.model.ConsoleFilter
 import com.santiifm.milou.store.model.ConsoleBrowse
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,8 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,10 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.store.model.DownloadPhase
@@ -70,7 +66,7 @@ sealed interface HeaderMode {
 }
 
 /**
- * The top screen's header: the logo, then by [HeaderMode] the tabs (L1/R1) with the downloads ring on Downloads and
+ * The top screen's header: by [HeaderMode], the tabs (L1/R1) with the downloads ring on Downloads and
  * Search (Y), Search's field ([searchField]), or a console's chip. No rail.
  */
 @Composable
@@ -79,24 +75,16 @@ fun Header(state: StoreState, onTap: (TapTarget) -> Unit, searchField: @Composab
     Box(Modifier.fillMaxWidth().height(52.dp)) {
         Box(Modifier.fillMaxWidth().height(8.dp).offset(y = 44.dp).background(Brush.verticalGradient(listOf(Color.Black, Color.Transparent))))
         Box(Modifier.fillMaxWidth().height(44.dp).background(Color.Black).padding(start = 18.dp, end = 14.dp)) {
-            Row(
-                Modifier.align(Alignment.CenterStart).fillMaxHeight()
-                    .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.TabTarget(Tab.STORE)) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-            ) {
-                Image(RetroIcons.logo, contentDescription = null, modifier = Modifier.size(24.dp))
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = Retro.text)) { append("Retro") }
-                        withStyle(SpanStyle(color = Color(0xD9FFFFFF))) { append(" Store") }
-                    },
-                    fontSize = 16.sp,
-                )
-            }
             when (mode) {
-                is HeaderMode.Search -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { searchField(mode) }
-                is HeaderMode.Console -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { ConsoleField(mode, onTap, (state.top as? Page.ConsolePage)?.let { state.data.consolePages[it.consoleId]?.browse ?: ConsoleBrowse() }) }
+                is HeaderMode.Search -> Row(
+                    Modifier.fillMaxWidth().align(Alignment.CenterStart),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Text("Search the library", color = Retro.text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Box(Modifier.weight(1f)) { searchField(mode) }
+                }
+                is HeaderMode.Console -> Box(Modifier.align(Alignment.CenterStart)) { ConsoleField(mode, onTap, (state.top as? Page.ConsolePage)?.let { state.data.consolePages[it.consoleId]?.browse ?: ConsoleBrowse() }) }
                 HeaderMode.Tabs -> {
                     Tabs(state, onTap, Modifier.align(Alignment.Center))
                     SearchButton(Modifier.align(Alignment.CenterEnd)) { onTap(TapTarget.Search) }
@@ -188,11 +176,11 @@ private fun BrowseChip(key: String, label: String, onClick: () -> Unit) {
 @Composable
 private fun SearchButton(modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(32.dp).clip(RoundedCornerShape(16.dp)).background(Retro.s2)
+        modifier.widthIn(min = 124.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(Retro.s2)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onClick)
             .padding(start = 12.dp, end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Icon(RetroIcons.search, Retro.text2, 16.dp)
         Text("Search", color = Retro.text2, fontSize = 14.sp)
