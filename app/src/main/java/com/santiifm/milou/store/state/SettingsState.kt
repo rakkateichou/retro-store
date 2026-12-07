@@ -2,6 +2,8 @@ package com.santiifm.milou.store.state
 
 import com.santiifm.milou.data.local.DEFAULT_LIBRARY_ROOT
 import com.santiifm.milou.store.StorePrefs
+import com.santiifm.milou.store.steam.SteamFilter
+import com.santiifm.milou.store.steam.SteamFilters
 import com.santiifm.milou.util.Constants
 
 /*
@@ -95,6 +97,7 @@ data class SettingsValues(
     val systemFiles: List<SystemFile> = emptyList(),
     val credits: List<Credit> = emptyList(),
     val steamAvailable: Boolean = false,
+    val steamFilters: SteamFilters = SteamFilters(),
 ) {
     /** Frontend refresh works: the folder granted is the library folder. */
     val treeGranted: Boolean get() = romsTree != null && romsTree == rootDocId
@@ -141,6 +144,7 @@ sealed interface SettingsRow {
     data object Volume : SettingsRow { override val key = "volume" }
     data object BottomScreen : SettingsRow { override val key = "bottom_screen" }
 
+    data class SteamVisibility(val filter: SteamFilter) : SettingsRow { override val key = filter.key }
     data object Steam : SettingsRow { override val key = "steam_library" }
     data object RefreshAll : SettingsRow { override val key = "refresh_all" }
     data class Refresh(val consoleId: String) : SettingsRow { override val key get() = "refresh:$consoleId" }
@@ -156,7 +160,7 @@ sealed interface SettingsRow {
                 listOf(Root, KeepZip, Discs, Concurrent, SpeedLimit) + v.consoles.map { Folder(it.id) }
             SettingsSection.ACCESS -> listOf(AllFiles, RomsTree, Vita3k)
             SettingsSection.SOUND -> listOf(Music, Volume, BottomScreen)
-            SettingsSection.CATALOG -> (if (v.steamAvailable) listOf(Steam) else emptyList()) + listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
+            SettingsSection.CATALOG -> (if (v.steamAvailable) listOf(Steam) + SteamFilter.entries.map(::SteamVisibility) else emptyList()) + listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
             SettingsSection.SYSTEM -> v.systemFiles.map { Bios(it) }
             SettingsSection.ABOUT -> v.credits.indices.map { About(it) }
         }
@@ -241,6 +245,7 @@ sealed interface SettingsEffect : Effect {
     data class MusicVolume(val step: Int) : SettingsEffect
     data class BottomScreen(val on: Boolean) : SettingsEffect
     data class LibraryMode(val on: Boolean) : SettingsEffect
+    data class SteamVisibility(val filter: SteamFilter, val on: Boolean) : SettingsEffect
     data class KeepZip(val on: Boolean) : SettingsEffect
     data class Discs(val layout: DiscLayout) : SettingsEffect
     data class Concurrent(val count: Int) : SettingsEffect

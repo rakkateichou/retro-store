@@ -2,6 +2,7 @@ package com.santiifm.milou.store.effects
 
 import com.santiifm.milou.store.state.DiscLayout
 import com.santiifm.milou.store.state.RemovalAsk
+import com.santiifm.milou.store.steam.SteamFilter
 import com.santiifm.milou.store.state.SettingsEffect
 import com.santiifm.milou.store.state.SettingsInput
 import com.santiifm.milou.store.state.SettingsRow
@@ -28,6 +29,7 @@ class SettingsControllerTest {
         override fun setMusicVolume(step: Int) { calls += "volume $step" }
         override fun setBottomScreen(on: Boolean) { calls += "bottom $on" }
         override suspend fun setLibraryMode(on: Boolean) { calls += "library $on" }
+        override fun setSteamFilter(filter: SteamFilter, on: Boolean) { calls += "steam $filter $on" }
         override suspend fun setKeepZip(on: Boolean) { calls += "zip $on" }
         override suspend fun setDiscLayout(layout: DiscLayout) { calls += "discs $layout" }
         override suspend fun setConcurrentDownloads(count: Int) { calls += "concurrent $count" }

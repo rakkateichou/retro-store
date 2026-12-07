@@ -106,6 +106,7 @@ object SettingsReducer {
             // Nothing to allow without Vita3K ZX (the row says so).
             SettingsRow.Vita3k -> if (!v.vita3kInstalled) Result(state)
             else with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickVita3k))
+            is SettingsRow.SteamVisibility -> step(state, page, row, if (row.filter in v.steamFilters.hidden) -1 else 1)
             SettingsRow.Steam -> Result(state, listOf(SettingsEffect.SteamAccess))
             SettingsRow.RefreshAll -> refresh(state, page, v.consoles.map { it.id })
             is SettingsRow.Refresh -> refresh(state, page, listOf(row.consoleId))
@@ -138,6 +139,8 @@ object SettingsReducer {
         return when (row) {
             SettingsRow.LibraryMode -> if (v.libraryMode == on) Result(state)
             else withValues(state, page, v.copy(libraryMode = on), SettingsEffect.LibraryMode(on))
+            is SettingsRow.SteamVisibility -> withValues(state, page,
+                v.copy(steamFilters = v.steamFilters.with(row.filter, on)), SettingsEffect.SteamVisibility(row.filter, on))
             SettingsRow.KeepZip -> if (v.keepZip == on) Result(state)
             else withValues(state, page, v.copy(keepZip = on), SettingsEffect.KeepZip(on))
             SettingsRow.Music -> if (v.musicOn == on) Result(state)

@@ -41,6 +41,7 @@ class SettingsController(
             is SettingsEffect.MusicVolume -> backend.setMusicVolume(effect.step)
             is SettingsEffect.BottomScreen -> backend.setBottomScreen(effect.on)
             is SettingsEffect.LibraryMode -> launch("library mode") { backend.setLibraryMode(effect.on) }
+            is SettingsEffect.SteamVisibility -> backend.setSteamFilter(effect.filter, effect.on)
             is SettingsEffect.KeepZip -> launch("keep zip") { backend.setKeepZip(effect.on) }
             is SettingsEffect.Discs -> launch("disc layout") { backend.setDiscLayout(effect.layout) }
             is SettingsEffect.Concurrent -> launch("concurrent downloads") { backend.setConcurrentDownloads(effect.count) }

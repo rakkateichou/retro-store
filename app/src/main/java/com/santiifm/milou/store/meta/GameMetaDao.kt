@@ -39,6 +39,9 @@ interface GameMetaDao {
         putImport(import)
     }
 
+    @Query("SELECT titleKey, year FROM game_meta WHERE consoleId = :consoleId AND year IS NOT NULL")
+    suspend fun years(consoleId: String): List<TitleYear>
+
     // Reading
 
     @Query("SELECT p.titleId FROM store_games g JOIN psn_content p ON p.fileId = g.defaultFileId " +

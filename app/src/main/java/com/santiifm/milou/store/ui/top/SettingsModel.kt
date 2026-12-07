@@ -7,6 +7,7 @@ import com.santiifm.milou.store.state.SettingsSection
 import com.santiifm.milou.store.state.SettingsValues
 import com.santiifm.milou.store.state.StoreState
 import java.io.File
+import com.santiifm.milou.store.steam.SteamFilter
 import java.net.URLDecoder
 
 /** What a row's right side is. */
@@ -170,6 +171,14 @@ data class SettingsModel(
                 help = "The store on the bottom screen while it is open: the game under the cursor, its versions, the " +
                     "keyboard. Off: the bottom screen stays as it is.",
             )
+            is SettingsRow.SteamVisibility -> when (row.filter) {
+                SteamFilter.HIGH_REQUIREMENTS -> SettingRowModel(row.key, "Hide demanding Steam games", null,
+                    SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
+                    help = "Hide games with high minimum PC memory and graphics requirements. Installed games stay visible.")
+                SteamFilter.MULTIPLAYER_ONLY -> SettingRowModel(row.key, "Hide multiplayer-only Steam games", null,
+                    SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
+                    help = "Hide games Steam lists for multiplayer only. Games with single-player and installed games stay visible.")
+            }
             SettingsRow.Steam -> SettingRowModel(row.key, "Steam library", "Manage in GameNative", SettingKind.ACTION,
                 help = "Connect your signed-in Steam library. GameNative handles downloads, and installed games get a Cocoon shortcut.")
             SettingsRow.RefreshAll -> SettingRowModel(

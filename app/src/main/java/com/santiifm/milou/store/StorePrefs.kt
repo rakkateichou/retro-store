@@ -3,6 +3,8 @@ package com.santiifm.milou.store
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.santiifm.milou.store.steam.SteamFilter
+import com.santiifm.milou.store.steam.SteamFilters
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,12 +31,24 @@ class StorePrefs @Inject constructor(@ApplicationContext context: Context) {
     /** The music's volume, 0..[MUSIC_VOLUME_MAX] ([MUSIC_VOLUME_DEFAULT] unless changed). */
     val musicVolume: StateFlow<Int> = _musicVolume.asStateFlow()
 
+    private val _steamFilters = MutableStateFlow(readSteamFilters())
+    val steamFilters: StateFlow<SteamFilters> = _steamFilters.asStateFlow()
+
+    private fun readSteamFilters() = SteamFilters(SteamFilter.entries.filterTo(mutableSetOf()) { prefs.getBoolean(it.key, true) })
+
+    fun setSteamFilter(filter: SteamFilter, on: Boolean) {
+        _steamFilters.value = _steamFilters.value.with(filter, on)
+        prefs.edit { putBoolean(filter.key, on) }
+    }
+
     // Held here: the preferences keep their listeners only weakly.
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         when (key) {
             KEY_MUSIC_ON -> _musicOn.value = readMusicOn()
             KEY_MUSIC_VOLUME -> _musicVolume.value = readMusicVolume()
+            in SteamFilter.entries.map { it.key } -> _steamFilters.value = readSteamFilters()
             null -> { // the file was cleared
+                _steamFilters.value = readSteamFilters()
                 _musicOn.value = readMusicOn()
                 _musicVolume.value = readMusicVolume()
             }

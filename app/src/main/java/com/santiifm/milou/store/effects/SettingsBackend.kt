@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.store.steam.SteamFilter
 import com.santiifm.milou.store.steam.SteamLibrary
 import android.content.Context
 import android.content.Intent
@@ -69,6 +70,7 @@ interface SettingsBackend {
     fun setBottomScreen(on: Boolean)
     suspend fun setLibraryMode(on: Boolean)
     suspend fun setKeepZip(on: Boolean)
+    fun setSteamFilter(filter: SteamFilter, on: Boolean)
     suspend fun setDiscLayout(layout: DiscLayout)
     suspend fun setConcurrentDownloads(count: Int)
 
@@ -110,6 +112,7 @@ interface SettingsBackend {
 class AppSettings @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val storePrefs: StorePrefs,
+    private val steam: SteamLibrary,
     private val screens: CompanionPrefs,
     private val settings: SettingsRepository,
     private val options: LibraryOptions,
@@ -185,7 +188,7 @@ class AppSettings @Inject constructor(
             systemFiles = f.systemFiles,
             credits = credits,
         )
-    }
+    }.combine(storePrefs.steamFilters) { values, filters -> values.copy(steamFilters = filters) }
 
     private data class Found(
         val access: Boolean?,
@@ -203,6 +206,11 @@ class AppSettings @Inject constructor(
     override fun setBottomScreen(on: Boolean) = screens.setEnabled(on)
 
     override suspend fun setLibraryMode(on: Boolean) = settings.setLibraryMode(on)
+
+    override fun setSteamFilter(filter: SteamFilter, on: Boolean) {
+        storePrefs.setSteamFilter(filter, on)
+        scope.launch { steam.refresh() }
+    }
 
     override suspend fun setKeepZip(on: Boolean) = settings.setKeepZip(on)
 

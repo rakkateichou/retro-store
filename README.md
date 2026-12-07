@@ -119,6 +119,12 @@ imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.cove
 
 In Retro Store, press Start, open **Catalog**, then **Steam library**. Choose **Share library** in GameNative while signed in to Steam. Retro Store can then show this account’s games in Browse by console, search, and the Store shelves.
 
+Two Catalog settings control which Steam games appear across search and shelves. Both are on by default. **Hide demanding Steam games** looks for at least 12 GB of minimum PC RAM together with a recognized desktop GPU requirement around GTX 1060 / RX 580 class or higher. **Hide multiplayer-only Steam games** looks for a multiplayer mode on a listing without single-player. Installed games and titles with inconclusive information remain available. Each filter can be switched off independently.
+
+Steam cards show the published release year alongside the platform. GameNative supplies it from your Steam library, with the local Steam listing as a fallback. Browse by console also uses the year for **Newest** sorting.
+
+Retro Store checks these flags on the device using a bundled index derived from public Steam listings in [frankjc2022/steam-dataset](https://huggingface.co/datasets/frankjc2022/steam-dataset). The source revision and rebuild command are in [the index generator](tools/steam-filters/build.py).
+
 **Get** opens the selected game’s install prompt in GameNative. GameNative manages the download and game files. With Retro Store’s library mode and storage access enabled, completed installations get a Cocoon shortcut in the `steam` folder under your ROM library. Existing shortcuts are preserved. Reopen **Steam library** to disconnect or to share a different account.
 
 ## PS Vita
