@@ -16,7 +16,7 @@ object ObjectFormat {
         "genesis" to KitFormats.MD, "gba" to KitFormats.GBA, "gb" to KitFormats.GB, "gbc" to KitFormats.GBC,
         "mastersystem" to KitFormats.SMS, "wii" to KitFormats.WII, "saturn" to KitFormats.SAT,
         "pcengine" to KitFormats.PCE, "pcenginecd" to KitFormats.PCECD, "gamegear" to KitFormats.GG,
-        "switch" to KitFormats.NSW,
+        "switch" to KitFormats.NSW, "dos" to KitFormats.PC, "windows" to KitFormats.PC,
     )
 
     fun of(consoleId: String): KitFormat =

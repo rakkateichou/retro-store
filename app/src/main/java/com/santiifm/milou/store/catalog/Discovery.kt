@@ -46,6 +46,14 @@ object Discovery {
         return r.nextLong(1, PRIME) to r.nextLong(0, PRIME)
     }
 
+    /** Equivalent genre names used by the different catalogues. */
+    fun genreNames(genre: String): List<String> = when (genre.lowercase()) {
+        "rpg", "role-playing", "role playing" -> listOf("Role-Playing", "RPG", "Role Playing")
+        "platform", "platformer", "platforming" -> listOf("Platform", "Platformer", "Platforming")
+        "racing", "racing / driving", "driving" -> listOf("Racing", "Racing / Driving", "Driving")
+        else -> listOf(genre)
+    }
+
     /** [genre] as a delimited LIKE pattern. */
     fun pattern(genre: String): String =
         "%|" + genre.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "|%"
@@ -56,7 +64,7 @@ object Discovery {
      */
     fun distinct(picks: List<RatedPick>): List<GameKey> {
         val untagged = RomName.regionRank(emptyList())
-        return picks.groupBy { it.consoleId to it.lbId }.values.mapNotNull { names ->
+        return picks.groupBy { Triple(it.consoleId, it.lbId, if (it.lbId == 0L) it.titleKey else "") }.values.mapNotNull { names ->
             names.asSequence().filter { it.regionGroup == 0 || it.regionRank == untagged }
                 .minByOrNull { it.regionRank }?.let { GameKey(it.consoleId, it.titleKey) }
         }

@@ -115,6 +115,14 @@ count) in the best region, a USA, World or European box before an Asian one for 
 box, or only an Asian one for a western game, the console's LaunchBox box front is used once its media index is
 imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.coverUrl`.
 
+## My Abandonware
+
+Browse **MS-DOS** or **Windows** in the Store, or search for a title. Both shelves include the My Abandonware catalogue and locally matched LaunchBox metadata. A game page also loads the source’s edition-specific screenshots and available files. Hold **Get** to choose an edition file or visit the source page for purchase links and installation notes. In library mode, DOSBox Pure can mount a downloaded DOS ZIP directly. Windows archives retain the original installer and directory layout in `ROMs/windows/`.
+
+**More like this** looks across all platforms. It uses overlapping genres, series and developer, with smaller contributions from publisher, release year and popularity. Close matches can favour a platform that has appeared less often on the row.
+
+To refresh the bundled data, run `python tools/abandonware-index/build.py <cache-directory>` followed by `gradlew -p tools/media-index run "--args=--abandonware <Metadata.zip> <absolute-path-to-app/src/main/assets/abandonware>"`. Use a fresh listing cache for a new snapshot and update the catalogue revision in `AbandonwareCatalog.kt`.
+
 ## Steam through GameNative
 
 In Retro Store, press Start, open **Catalog**, then **Steam library**. Choose **Share library** in GameNative while signed in to Steam. Retro Store can then show this account’s games in Browse by console, search, and the Store shelves.

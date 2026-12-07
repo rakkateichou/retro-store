@@ -64,15 +64,19 @@ object PlatformCatalog {
     /** Games are PKGs installed into Vita3K, launched from a `.dpt` stub in `ROMs/psvita` (research/vita.md). */
     val PSVITA = Platform("psvita", "PlayStation Vita", "Sony - PlayStation Vita", ArchivePolicy.EMULATOR_INSTALL, shortName = "VITA")
 
+    val DOS = Platform("dos", "MS-DOS", "DOS", ArchivePolicy.KEEP_ZIP, shortName = "DOS")
+    val WINDOWS = Platform("windows", "Windows", null, ArchivePolicy.KEEP_ZIP, shortName = "WIN")
+
     val ALL = listOf(
         GB, GBC, GBA, NES, SNES, N64, NDS, N3DS, GC, WII, SWITCH, PSX, PS2, PSP, MASTER_SYSTEM, GENESIS, GAME_GEAR,
         SEGA_CD, SEGA_32X, SATURN, DREAMCAST, PC_ENGINE, PC_ENGINE_CD, ATARI_2600, NGP, NGPC, WONDERSWAN, WONDERSWAN_COLOR, VIRTUAL_BOY,
-        PSVITA,
+        PSVITA, DOS, WINDOWS,
     )
     private val BY_ID = ALL.associateBy { it.id }
 
     /** milou's console ids (consoles.json: `<manufacturer>_<console>`) for the consoles it ships with. */
     private val BY_CONSOLE_ID = mapOf(
+        "abandonware_dos" to DOS, "abandonware_windows" to WINDOWS,
         "nintendo_gameboy" to GB,
         "nintendo_gameboy_color" to GBC,
         "nintendo_gameboy_advance" to GBA,

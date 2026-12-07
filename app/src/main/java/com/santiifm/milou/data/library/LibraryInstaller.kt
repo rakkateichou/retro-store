@@ -143,7 +143,7 @@ class LibraryInstaller internal constructor(
         val root = locator.root()
         val platform = locator.platformFor(file.consoleId)
         val leaf = file.leafName
-        val archive = InstallPlanner.isArchive(leaf)
+        val archive = InstallPlanner.isArchive(leaf) && !InstallPlanner.keepsPcPackage(platform)
 
         val listed = if (archive) archives.list(source) else null
         if (archive && listed == null) return InstallOutcome.Failed("Could not open the archive")

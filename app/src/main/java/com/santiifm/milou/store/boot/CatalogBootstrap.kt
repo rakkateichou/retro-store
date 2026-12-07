@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.boot
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
@@ -208,7 +210,7 @@ class CatalogBootstrap internal constructor(
     suspend fun refresh(consoleIds: Collection<String>): Boolean = withContext(Dispatchers.IO) {
         mutex.withLock {
             if (rescan.isRescanning.value) return@withLock false
-            val wanted = consoleIds.toSet()
+            val wanted = consoleIds.toSet() - AbandonwareCatalog.editions.keys - "steam"
             val consoles = consoleDao.getAllConsoles().first().filter { it.id in wanted }
             if (consoles.isEmpty()) return@withLock true
             rescan.setRescanning(true)

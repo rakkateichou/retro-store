@@ -136,6 +136,10 @@ jobs:
         run: |
           set -euo pipefail
           apk=(app/build/outputs/apk/release/*.apk)
+          for edition in dos windows; do
+            unzip -p "${apk[0]}" "assets/abandonware/$edition.json.gz" | gzip -t
+            unzip -p "${apk[0]}" "assets/abandonware/$edition-media.json.gz" | gzip -t
+          done
           for platform in psp psvita switch; do
             unzip -p "${apk[0]}" "assets/cover-index/$platform.idx" | gzip -t
           done

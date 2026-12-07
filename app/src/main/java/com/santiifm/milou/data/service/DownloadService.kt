@@ -1,5 +1,7 @@
 package com.santiifm.milou.data.service
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+import com.santiifm.milou.store.abandonware.ClassicFilesActivity
 import android.content.Intent
 import com.santiifm.milou.store.steam.SteamLibrary
 import android.content.Context
@@ -100,12 +102,21 @@ class DownloadService @Inject constructor(
     }
 
     fun startDownload(file: DownloadableFileEntity) {
+        if (file.consoleId in AbandonwareCatalog.editions) {
+            context.startActivity(Intent(context, ClassicFilesActivity::class.java)
+                .putExtra(ClassicFilesActivity.FILE_ID, file.id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         if (file.consoleId == "steam") {
             val id = file.nameKey.toIntOrNull() ?: return
             context.startActivity(SteamLibrary.installIntent(id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             return
         }
+        enqueue(file)
+    }
+
+    internal fun enqueue(file: DownloadableFileEntity) {
         // Milou r: one entry per download; starting it again replaces a finished/failed entry instead of adding one.
         if (!queue.start(file, workFor(file))) return
         startForegroundService()

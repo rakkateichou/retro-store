@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+
 import com.santiifm.milou.data.local.DEFAULT_LIBRARY_ROOT
 import com.santiifm.milou.store.StorePrefs
 import com.santiifm.milou.store.steam.SteamFilter
@@ -160,7 +162,7 @@ sealed interface SettingsRow {
                 listOf(Root, KeepZip, Discs, Concurrent, SpeedLimit) + v.consoles.map { Folder(it.id) }
             SettingsSection.ACCESS -> listOf(AllFiles, RomsTree, Vita3k)
             SettingsSection.SOUND -> listOf(Music, Volume, BottomScreen)
-            SettingsSection.CATALOG -> (if (v.steamAvailable) listOf(Steam) + SteamFilter.entries.map(::SteamVisibility) else emptyList()) + listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
+            SettingsSection.CATALOG -> (if (v.steamAvailable) listOf(Steam) + SteamFilter.entries.map(::SteamVisibility) else emptyList()) + listOf(RefreshAll) + v.consoles.filterNot { it.id in AbandonwareCatalog.editions }.map { Refresh(it.id) }
             SettingsSection.SYSTEM -> v.systemFiles.map { Bios(it) }
             SettingsSection.ABOUT -> v.credits.indices.map { About(it) }
         }

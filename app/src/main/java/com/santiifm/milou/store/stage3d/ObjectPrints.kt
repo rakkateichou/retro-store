@@ -134,7 +134,14 @@ object ObjectPrints {
             val (cw, ch) = PrintLayout.textureSize(r[2], r[3], coverKey.tier).let { it[0] to it[1] }
             (when {
                 art == null -> PrintShop.placeholder(title, format.band, tones, cw, ch)
-                format == KitFormats.PC -> PrintShop.pcCover(art, cw, ch, coverKey.gameId.substringAfterLast('/').toIntOrNull())
+                format == KitFormats.PC -> {
+                    val platform = when (coverKey.gameId.substringBefore('/').substringAfter(':')) {
+                        "abandonware_dos" -> "DOS"
+                        "abandonware_windows" -> "WINDOWS"
+                        else -> "STEAM"
+                    }
+                    PrintShop.pcCover(art, cw, ch, coverKey.gameId.substringAfterLast('/').toIntOrNull(), platform)
+                }
                 else -> PrintShop.cover(art, cw, ch)
             }).also {
                 // Its sleeve rubbed, a shop's sticker on it: on its grey copy too.

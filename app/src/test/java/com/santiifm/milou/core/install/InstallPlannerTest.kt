@@ -10,6 +10,14 @@ class InstallPlannerTest {
     private fun entries(vararg names: String) = names.map { ArchiveEntry(it, 1000) }
 
     @Test
+    fun `DOSBox and Windows installers retain nested game data and original file names`() {
+        val files = entries("GAME.EXE", "DATA/SOUND.DAT", "DOC/README.TXT")
+        for (platform in listOf(PlatformCatalog.DOS, PlatformCatalog.WINDOWS)) {
+            assertEquals(InstallPlan.Copy("${platform.id}/Classic.zip"), InstallPlanner.plan(platform, "Classic.zip", files, keepZip = false))
+        }
+    }
+
+    @Test
     fun `before the download, a file's folder is its platform's, its multi-disc game's, or bios`() {
         val sub = DiscLayout.SUBFOLDER
         assertEquals("gba", InstallPlanner.folderOf(PlatformCatalog.GBA, "Golden Sun (USA).zip", sub))

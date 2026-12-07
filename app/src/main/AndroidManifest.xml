@@ -28,6 +28,8 @@
         android:roundIcon="@mipmap/ic_launcher_retro_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Milou">
+        <activity android:name=".store.abandonware.ClassicFilesActivity" android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <!-- Milou r: Retro Store (store/StoreActivity.kt). It stays the same activity when it moves between the screens. -->
         <activity
             android:name=".MainActivity"

@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.bottom
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.store.model.ConsoleFilter
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameVersions
@@ -208,7 +209,7 @@ data class InstallPanelModel(
                 item = item,
                 title = item.parts.full,
                 versions = loaded?.versions?.map {
-                    VersionTile(if (item.consoleId == "steam") "Steam" else it.label, it.size, it.key == selected?.key, it.inLibrary || it.key in data.facts[item.gameKey]?.installed.orEmpty(), it.hasAchievements)
+                    VersionTile(AbandonwareCatalog.editions[item.consoleId] ?: if (item.consoleId == "steam") "Steam" else it.label, it.size, it.key == selected?.key, it.inLibrary || it.key in data.facts[item.gameKey]?.installed.orEmpty(), it.hasAchievements)
                 } ?: if (item is StoreItem.OfFile) emptyList() else null,
                 others = loaded?.others?.size ?: 0,
                 languages = selected?.languages.orEmpty(),

@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.meta
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import android.content.Context
 import android.util.Log
 import com.santiifm.milou.core.media.MediaIndexFile
@@ -109,6 +110,7 @@ class MediaRepository internal constructor(
 
     /** The library platform whose index a console's games are in, or null when it has none. */
     internal suspend fun platformOf(consoleId: String): String? {
+        if (consoleId in AbandonwareCatalog.editions) return null
         // The console's own identity, not a folder the user mapped it to.
         val platform = PlatformCatalog.forConsole(consoleId, consoleName(consoleId)) ?: return null
         return platform.id.takeIf { PlatformCatalog.launchBoxNames(platform).isNotEmpty() }

@@ -1,5 +1,6 @@
 package com.santiifm.milou.data.library
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import android.content.Context
 import android.os.Environment
 import android.util.Log
@@ -60,6 +61,10 @@ class CoverRepository @Inject constructor(
      * none. Custom local fronts take precedence over prior lookups and remote artwork.
      */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
+        if (consoleId in AbandonwareCatalog.editions) {
+            val key = "$consoleId/$baseName"
+            return urls[key] ?: meta.meta(consoleId, baseName)?.toMeta()?.box?.also { urls[key] = it }
+        }
         if (consoleId == "steam") return baseName.toIntOrNull()?.takeIf { it > 0 }?.let { steam.url(it) }
         val key = "$consoleId/$baseName"
         urls[key]?.let { return it }

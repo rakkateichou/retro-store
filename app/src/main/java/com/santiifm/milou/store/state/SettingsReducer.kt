@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+
 import com.santiifm.milou.core.install.LibraryPaths
 import com.santiifm.milou.store.state.StoreReducer.Result
 
@@ -108,7 +110,7 @@ object SettingsReducer {
             else with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickVita3k))
             is SettingsRow.SteamVisibility -> step(state, page, row, if (row.filter in v.steamFilters.hidden) -1 else 1)
             SettingsRow.Steam -> Result(state, listOf(SettingsEffect.SteamAccess))
-            SettingsRow.RefreshAll -> refresh(state, page, v.consoles.map { it.id })
+            SettingsRow.RefreshAll -> refresh(state, page, v.consoles.map { it.id }.filterNot { it in AbandonwareCatalog.editions })
             is SettingsRow.Refresh -> refresh(state, page, listOf(row.consoleId))
             is SettingsRow.Bios -> {
                 // The first A plans it and shows what goes and what stays; the next removes it.

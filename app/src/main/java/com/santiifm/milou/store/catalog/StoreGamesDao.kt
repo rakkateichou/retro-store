@@ -93,16 +93,15 @@ interface StoreGamesDao {
     @Query(RATED_POOLS)
     suspend fun ratedPools(min: Int, pool: Int): List<RatedPick>
 
-    /** A game's LaunchBox id and genres; null when the media index has no row for it. */
-    @Query("SELECT lbId, genres FROM game_meta WHERE consoleId = :consoleId AND titleKey = :titleKey")
-    suspend fun ownGenres(consoleId: String, titleKey: String): OwnGenres?
+    @Query(RELATED_BY_TITLE + " WHERE g.consoleId = :consoleId AND g.titleKey = :titleKey")
+    suspend fun relatedSource(consoleId: String, titleKey: String): RelatedGame?
 
-    /**
-     * The [limit] games of a genre ([genre] is a delimited LIKE pattern) rated most, other than the LaunchBox game [lbId]: of
-     * [consoleId] when [same], of the other consoles otherwise ([SIMILAR]).
-     */
     @Query(SIMILAR)
-    suspend fun similar(genre: String, lbId: Long, consoleId: String, same: Boolean, limit: Int): List<RatedPick>
+    suspend fun similar(genre: String, alias: String, otherAlias: String, genres: String, developer: String?, limit: Int): List<RelatedGame>
+
+    @Query(RELATED_BY_TITLE + " WHERE g.searchDisplay >= :low AND g.searchDisplay < :high " +
+        "ORDER BY m.ratings DESC, g.titleKey LIMIT 160")
+    suspend fun seriesCandidates(low: String, high: String): List<RelatedGame>
 
     /** When each console was built and its media index imported: the discovery shelves are picked again after either. */
     @Query(META_STAMPS)
@@ -212,9 +211,19 @@ interface StoreGamesDao {
             "(SELECT s.rowid FROM game_meta s WHERE s.consoleId = b.consoleId AND s.ratings >= :min " +
             "ORDER BY s.ratings DESC, s.titleKey LIMIT :pool))" + JOIN_GAMES + " ORDER BY m.consoleId, m.ratings DESC, m.titleKey"
 
-        const val SIMILAR = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
-            "AND lbId != :lbId AND (consoleId = :consoleId) = :same ORDER BY ratings DESC, consoleId, titleKey LIMIT :limit)" +
-            JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
+        // Title and series also work for a platform before its first metadata import.
+        private const val RELATED_BY_TITLE = "SELECT g.consoleId, g.titleKey, g.displayTitle, IFNULL(m.lbId, 0) AS lbId, " +
+            "IFNULL(m.genres, '') AS genres, m.developer, m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup " +
+            "FROM store_games g LEFT JOIN game_meta m ON m.consoleId = g.consoleId AND m.titleKey = g.titleKey"
+
+        private const val RELATED = "SELECT m.consoleId, m.titleKey, g.displayTitle, m.lbId, m.genres, m.developer, " +
+            "m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup FROM "
+
+        const val SIMILAR = RELATED + "(SELECT m.* FROM store_builds b CROSS JOIN game_meta m ON m.rowid IN " +
+            "(SELECT s.rowid FROM game_meta s WHERE s.consoleId = b.consoleId AND (s.genres LIKE :genre ESCAPE '!' " +
+            "OR s.genres LIKE :alias ESCAPE '!' OR s.genres LIKE :otherAlias ESCAPE '!' OR s.developer = :developer) " +
+            "ORDER BY (s.developer IS NOT NULL AND s.developer = :developer) DESC, (s.genres = :genres) DESC, " +
+            "s.ratings DESC, s.titleKey LIMIT :limit))" + JOIN_GAMES
 
         const val SHELF_SAMPLE = "SELECT s.consoleId, s.titleKey FROM store_builds b CROSS JOIN store_games s ON s.rowid IN " +
             "(SELECT g.rowid FROM store_games g WHERE g.consoleId = b.consoleId " +

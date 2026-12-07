@@ -103,7 +103,7 @@ object PrintShop {
     }
 
     /** A PC retail sleeve. The original capsule or banner fits between the foil header and catalogue strip. */
-    fun pcCover(art: Bitmap, w: Int, h: Int, appId: Int?): Bitmap {
+    fun pcCover(art: Bitmap, w: Int, h: Int, appId: Int?, platform: String = "STEAM"): Bitmap {
         val front = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(front)
         val unit = w / 100f
@@ -156,7 +156,7 @@ object PrintShop {
         p.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         p.textAlign = Paint.Align.RIGHT
         p.textSize = 6.2f
-        c.drawText("STEAM", 96.5f, 9.4f, p)
+        c.drawText(platform, 96.5f, 9.4f, p)
 
         p.color = 0xFF84949C.toInt()
         c.drawRect(0f, bottom, 100f, bottom + 0.45f, p)

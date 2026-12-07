@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.model
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.core.naming.RomName
 
 /**
@@ -21,7 +22,11 @@ sealed interface StoreItem {
         override val parts: TitleParts get() = game.parts
         override val size: Long get() = game.defaultSize
         override val coverName: String
-            get() = if (consoleId == "steam") game.key.titleKey else if (game.defaultRegions.isEmpty()) game.title else "${game.title} (${game.defaultRegions.joinToString(", ")})"
+            get() = when {
+                consoleId == "steam" || consoleId in AbandonwareCatalog.editions -> game.key.titleKey
+                game.defaultRegions.isEmpty() -> game.title
+                else -> "${game.title} (${game.defaultRegions.joinToString(", ")})"
+            }
     }
 
     data class OfFile(val file: LibraryFile) : StoreItem {

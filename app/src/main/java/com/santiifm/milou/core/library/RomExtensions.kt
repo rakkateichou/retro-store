@@ -21,6 +21,9 @@ object RomExtensions {
     /** ES-DE's extensions for Android, by platform folder, in lower case without the dot. */
     private val BY_PLATFORM: Map<String, Set<String>> = mapOf(
         "atari2600" to "7z a26 bin zip",
+        "dos" to "7z bat com conf cue dosz exe img iso zip bin gz rar",
+        // ES-DE shortcuts and the original My Abandonware PC installers and archives kept in this folder.
+        "windows" to "amazon desktop epic gog pcgame steam 7z bin exe gz img iso msi rar zip",
         "dreamcast" to "7z cdi chd cue dat elf gdi iso lst m3u zip",
         "gamegear" to "68k 7z bin bms chd col cue gen gg iso m3u md mdx rom sg sgd smd sms zip",
         "gb" to "7z bs cgb dmg gb gbc gbx sfc sgb smc zip",

@@ -86,19 +86,18 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         shelves
     }
 
-    /**
-     * Games like [key] for its page's bottom screen: the best known of its most telling genre ([Discovery.telling]) on
-     * its console, then on the others, in turn; none when the media index doesn't know it.
-     */
+    /** Genre, series and studio matches from every indexed platform. */
     suspend fun similar(key: GameKey): List<Game> = io {
-        val own = dao.ownGenres(key.consoleId, key.titleKey) ?: return@io emptyList()
-        val genre = Discovery.telling(own.genres) ?: return@io emptyList()
-        val pattern = Discovery.pattern(genre)
-        suspend fun pick(same: Boolean, n: Int) =
-            Discovery.distinct(dao.similar(pattern, own.lbId, key.consoleId, same, n * 2)).filter { it != key }.take(n)
-        val same = pick(true, SIMILAR_SAME)
-        val other = pick(false, SIMILAR_OTHER)
-        games(interleave(listOf(same, other), SIMILAR_SAME + SIMILAR_OTHER))
+        val own = dao.relatedSource(key.consoleId, key.titleKey) ?: return@io emptyList()
+        val prefix = Recommendations.prefix(own)
+        val candidates = dao.seriesCandidates(prefix, prefix + '\uFFFF').toMutableList()
+        val tags = Recommendations.genres(own).take(3)
+        for (tag in tags.ifEmpty { if (own.developer.isNullOrBlank()) emptyList() else listOf("") }) {
+            val patterns = Discovery.genreNames(tag).map(Discovery::pattern)
+            candidates += dao.similar(patterns.first(), patterns.getOrElse(1) { "" }, patterns.getOrElse(2) { "" },
+                own.genres, own.developer?.takeIf { it.isNotBlank() }, SIMILAR_COUNT * 2)
+        }
+        games(Recommendations.rank(own, candidates, SIMILAR_COUNT))
     }
 
     /** What [seed] picks for the shelves, and what it was picked from: the store reloads its shelves after every change. */
@@ -289,8 +288,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         /** Number of rotating genres to consider per session. */
         const val GENRE_SHELVES = 3
         /** A game's similar games: this many of its console's, and of the others. */
-        const val SIMILAR_SAME = 12
-        const val SIMILAR_OTHER = 8
+        const val SIMILAR_COUNT = 20
         const val PAGE_SIZE = 60
         const val SEARCH_LIMIT = 100
         /** SQLite's limit on bound arguments is 999 on older Androids. */

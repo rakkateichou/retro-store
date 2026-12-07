@@ -68,6 +68,8 @@ object InstallPlanner {
         RegexOption.IGNORE_CASE,
     )
 
+    fun keepsPcPackage(platform: Platform?) = platform?.id == "dos" || platform?.id == "windows"
+
     fun isArchive(fileName: String) = fileName.substringAfterLast('.', "").lowercase() in ARCHIVE_EXTENSIONS
 
     fun isBios(fileName: String): Boolean {
@@ -95,6 +97,8 @@ object InstallPlanner {
         // Before the BIOS and playlist rules too: whatever the file is, only the emulator may install it.
         if (platform?.archivePolicy == ArchivePolicy.EMULATOR_INSTALL) return InstallPlan.EmulatorInstall(platform.id, name)
         val info = RomName.parse(name)
+        // DOSBox Pure mounts a complete ZIP. Windows installers also rely on their original directory structure.
+        if (platform != null && keepsPcPackage(platform)) return InstallPlan.Copy("${platform.id}/$name")
         val archive = info.extension in ARCHIVE_EXTENSIONS
         val useful = entries.filter { !it.path.endsWith("/") && it.path.substringAfterLast('.', "").lowercase() !in JUNK_EXTENSIONS }
 

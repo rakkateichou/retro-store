@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.meta
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+import com.santiifm.milou.store.abandonware.AbandonwarePages
 import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.store.effects.StoreMediaSource
@@ -28,9 +30,11 @@ class LaunchBoxMedia internal constructor(
     /** A game's libretro box art URL by its console and box name; null when libretro has none. */
     private val libretroBox: suspend (consoleId: String, name: String) -> String?,
     override val changes: Flow<Unit>,
+    private val classicPages: AbandonwarePages? = null,
 ) : StoreMediaSource {
-    @Inject constructor(dao: GameMetaDao, videos: VideoCheck, covers: CoverRepository, db: MilouDatabase) : this(
-        dao, videos, covers::libretroUrl, db.invalidationTracker.createFlow(GAME_META).map { },
+    @Inject constructor(dao: GameMetaDao, videos: VideoCheck, covers: CoverRepository, db: MilouDatabase,
+        classicPages: AbandonwarePages) : this(
+        dao, videos, covers::libretroUrl, db.invalidationTracker.createFlow(GAME_META).map { }, classicPages,
     )
 
     override suspend fun media(key: GameKey, coverName: String) = resolve(key, coverName, checkVideo = true)
@@ -40,6 +44,8 @@ class LaunchBoxMedia internal constructor(
 
     private suspend fun resolve(key: GameKey, coverName: String, checkVideo: Boolean): GameMedia? {
         if (dao.importOf(key.consoleId) == null) return null
+        val classic = key.consoleId in AbandonwareCatalog.editions
+        if (classic && checkVideo) classicPages?.page(key)
         val meta = dao.meta(key.consoleId, key.titleKey)?.toMeta()
         if (key.consoleId == SteamLibrary.PLATFORM) {
             val preview = meta?.trailerThumbnail ?: meta?.shots?.firstOrNull() ?: meta?.box
@@ -47,7 +53,7 @@ class LaunchBoxMedia internal constructor(
                 shots = meta?.shots.orEmpty(), videoPreview = preview)
         }
         val playable = checkVideo && meta?.videoId?.let { videos.playable(it) } == true
-        val libretro = if (MediaPick.wantsLibretro(meta)) libretroBox(key.consoleId, coverName)?.let { LibretroShots.of(it) } else null
+        val libretro = if (!classic && MediaPick.wantsLibretro(meta)) libretroBox(key.consoleId, coverName)?.let { LibretroShots.of(it) } else null
         return MediaPick.media(meta, playable, libretro)
     }
 

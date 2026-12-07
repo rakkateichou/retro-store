@@ -164,10 +164,10 @@ class StoreController(
             val loaded = state().data.consolePages[page.consoleId] ?: continue
             if (loaded.browse.sort != ConsoleSort.TITLE) reloadConsole(page.consoleId, loaded.games.size)
         }
-        // An open page whose console had no media index when it opened: its similar games now.
         val s = state()
+        val visible = (s.stack.lastOrNull() as? Page.GamePage)?.item?.gameKey
         for (key in s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey }.distinct()) {
-            if (s.data.similar[key]?.isEmpty() == true) loadSimilar(key)
+            if (key == visible || s.data.similar[key]?.isEmpty() == true) loadSimilar(key)
         }
     }
 

@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.catalog
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
+
 import android.os.SystemClock
 import android.util.Log
 import com.santiifm.milou.core.media.MediaIndexFile
@@ -40,7 +42,7 @@ class StoreGamesBuilder(
 
     /** Builds [consoleId]'s games from its catalog now. False (and logged) if that failed. */
     suspend fun rebuild(consoleId: String): Boolean = withContext(Dispatchers.IO) {
-        if (consoleId == "steam") return@withContext false
+        if (consoleId == "steam" || consoleId in AbandonwareCatalog.editions) return@withContext false
         mutex.withLock { buildLogged(consoleId) }
     }
 
@@ -52,7 +54,7 @@ class StoreGamesBuilder(
         mutex.withLock {
             val files = dao.consoleFiles().associateBy { it.consoleId }
             val builds = dao.builds().associateBy { it.consoleId }
-            val stale = dao.consoleIds().filterNot { it == "steam" }.filter { id ->
+            val stale = dao.consoleIds().filterNot { it == "steam" || it in AbandonwareCatalog.editions }.filter { id ->
                 val built = builds[id]
                 val now = files[id]
                 built == null || built.rules != RULES ||

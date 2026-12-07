@@ -36,6 +36,10 @@ import kotlin.system.exitProcess
  * facts away from every device; the last index stays published instead.
  */
 fun main(args: Array<String>) {
+    if (args.size == 3 && args[0] == "--abandonware") {
+        classicPcMedia(File(args[1]), File(args[2]))
+        return
+    }
     if (args.size != 3) {
         System.err.println("usage: BuildMediaIndex <Metadata.zip or Metadata.xml> <out dir> <overrides.json>")
         exitProcess(2)

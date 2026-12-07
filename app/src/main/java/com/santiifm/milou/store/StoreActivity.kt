@@ -1,5 +1,6 @@
 package com.santiifm.milou.store
 
+import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.store.steam.SteamLibrary
 import android.os.Bundle
 import android.view.KeyEvent
@@ -87,6 +88,7 @@ abstract class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var scanner: LibraryScanner
 
+    @Inject lateinit var classicPc: AbandonwareCatalog
     @Inject lateinit var steam: SteamLibrary
 
     /** The library is looked at again whenever the store comes back to the front. */
@@ -146,6 +148,7 @@ abstract class StoreActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch { steam.refresh() }
+        lifecycleScope.launch { classicPc.ensure() }
         if (front.resumed()) lifecycleScope.launch { scanner.scanAll() }
     }
 

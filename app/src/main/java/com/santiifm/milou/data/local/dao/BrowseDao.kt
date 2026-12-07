@@ -20,6 +20,12 @@ interface BrowseDao {
     @RawQuery
     suspend fun consoleCounts(query: SupportSQLiteQuery): List<ConsoleCount>
 
+    @Query("SELECT * FROM downloadable_files WHERE consoleId = :consoleId AND downloadUrl LIKE 'https://www.myabandonware.com/download/%'")
+    suspend fun chosenClassicFiles(consoleId: String): List<DownloadableFileEntity>
+
+    @Query("UPDATE downloadable_files SET downloadUrl = :url, fileName = :filename, fileExtension = :extension, fileSize = :size WHERE id = :id")
+    suspend fun chooseClassicFile(id: Long, url: String, filename: String, extension: String, size: Long)
+
     @Query("SELECT * FROM downloadable_files WHERE id = :id")
     suspend fun byId(id: Long): DownloadableFileEntity?
 
