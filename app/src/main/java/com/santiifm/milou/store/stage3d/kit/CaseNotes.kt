@@ -20,6 +20,7 @@ internal class CaseNotes(
         "PS1", "SAT" -> 1994
         "DC" -> 1998
         "PS2" -> 2000
+        "PC" -> 2003 // Steam launched in 2003.
         "GC" -> 2001
         "PSP", "NDS" -> 2004
         "WII" -> 2006
@@ -40,6 +41,7 @@ internal class CaseNotes(
         "PSP", "VITA" -> "charge it before\nthe train ride"
         "PS1", "PS2", "GC", "DC" -> "memory card\nin the drawer"
         "WII" -> "spare batteries\nby the TV"
+        "PC" -> "save a copy of\nmy keybinds"
         else -> "bring this to\ngame night"
     }
 
@@ -84,6 +86,7 @@ internal class CaseNotes(
         fun reminder(title: String?) = when (title?.lowercase(Locale.ROOT)) {
             "harvest moon: a wonderful life" -> "water the crops\nbefore town"
             "the simpsons: hit & run", "the simpsons: hit and run" -> "left the car\nat the Kwik-E-Mart"
+            "undertale" -> "save the last\nslice of pie"
             "animal crossing" -> "check the shop\nafter breakfast"
             "paper mario: the thousand-year door" -> "swap badges\nbefore the boss!"
             else -> null

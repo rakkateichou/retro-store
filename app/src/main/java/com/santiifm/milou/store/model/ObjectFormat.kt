@@ -20,7 +20,8 @@ object ObjectFormat {
     )
 
     fun of(consoleId: String): KitFormat =
-        PlatformCatalog.forConsole(consoleId)?.let { BY_PLATFORM[it.id] } ?: KitFormats.GENERIC
+        if (consoleId == "steam") KitFormats.PC
+        else PlatformCatalog.forConsole(consoleId)?.let { BY_PLATFORM[it.id] } ?: KitFormats.GENERIC
 
     /** Pixel-art consoles: their screenshots scale without smoothing (the mockup's PIXEL set, plus the Game Boys). */
     fun isPixelArt(consoleId: String): Boolean =

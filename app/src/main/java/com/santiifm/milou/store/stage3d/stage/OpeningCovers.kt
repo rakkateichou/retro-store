@@ -157,8 +157,10 @@ class OpeningCovers internal constructor(
         internal fun frontKey(item: StoreItem, format: KitFormat) =
             PrintKey(item.id, if (format.kind == ObjectKind.CART) PrintKind.LABEL else PrintKind.COVER, 0)
 
-        internal fun key(item: StoreItem, px: Float) =
-            "shelf-front-v1|$px|${item.id}|${item.coverName}|${item.parts.full}"
+        internal fun key(item: StoreItem, px: Float): String {
+            val version = if (item.consoleId == "steam") 2 else 1
+            return "shelf-front-v$version|$px|${item.id}|${item.coverName}|${item.parts.full}"
+        }
 
         internal fun visible(games: List<Game>): List<StoreItem.OfGame> {
             val items = games.take(MAX_FRONTS / 2).map(StoreItem::OfGame)

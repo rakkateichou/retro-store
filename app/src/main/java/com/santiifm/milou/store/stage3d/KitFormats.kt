@@ -155,6 +155,9 @@ object KitFormats {
      */
     val VITA = KitFormat("VITA", ObjectKind.KEEP, 105f, 135f, 12f, 0xFF1B4382.toInt(), 4f, MediumKind.CARD,
         band = "GAME CARD", cropZoom = 1.25f, cropX = .5f, cropY = .40f, card = CardKind.VITA)
+    // The Steam capsule sits in a charcoal PC keep case with room for its printed header and catalogue strip.
+    val PC = KitFormat("PC", ObjectKind.KEEP, 135f, 222f, 17f, 0xFF303D49.toInt(), 3f, MediumKind.DISC,
+        discMm = 120f, band = "PC", cropZoom = 1.1f)
     val GENERIC = KitFormat("X", ObjectKind.KEEP, 135f, 190f, 14f, 0xFF111114.toInt(), 5f, MediumKind.DISC, 120f,
         DiscData.SILVER, "DISC", 1.1f, .5f, .5f)
 
@@ -235,7 +238,7 @@ object KitFormats {
     val NSW = KitFormat("NSW", ObjectKind.KEEP, 105f, 170f, 11f, 0xFFB8141C.toInt(), 4f, MediumKind.CARD,
         band = "GAME CARD", cropZoom = 1.25f, cropX = .5f, cropY = .5f, card = CardKind.SWITCH)
 
-    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, NSW, GENERIC)
+    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, NSW, PC, GENERIC)
     val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS, GG)
     val ALL = CASES + CARTS
 

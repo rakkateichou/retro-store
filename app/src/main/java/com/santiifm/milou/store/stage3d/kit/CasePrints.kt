@@ -22,6 +22,7 @@ import com.santiifm.milou.store.stage3d.CardKind
 import com.santiifm.milou.store.stage3d.DiscData
 import com.santiifm.milou.store.stage3d.GameObject3d
 import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.stage3d.KitFormats
 import com.santiifm.milou.store.stage3d.MediumKind
 import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.stage3d.PrintLayout
@@ -248,8 +249,27 @@ object CasePrints {
         dim.postConcat(ColorMatrix().apply { setScale(0.86f, 0.86f, 0.86f, 1f) })
         val cover = if (art != null) null else PrintShop.placeholder(title, f.band, tones, man.width().toInt().coerceAtLeast(1), man.height().toInt().coerceAtLeast(1))
         val src = art ?: cover!!
-        val k = if (art != null) min(man.width() / src.width, man.height() / src.height) else 1f
-        c.translate(man.centerX() - src.width * k / 2, man.centerY() - src.height * k / 2)
+        val picture = RectF(man)
+        if (f == KitFormats.PC) {
+            // A folded PC manual with a printed paper foot and two staples at the binding.
+            picture.left += 3f * mm
+            picture.bottom -= man.width() * 0.17f
+            val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE3DED0.toInt() }
+            c.drawRect(man.left, picture.bottom, man.right, man.bottom, p)
+            p.color = 0xFF54B6AA.toInt()
+            c.drawRect(man.left, picture.bottom, man.right, picture.bottom + mm, p)
+            p.color = 0xFF223342.toInt()
+            p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+            p.textSize = man.width() * 0.085f
+            c.drawText("PLAYER'S GUIDE", man.left + 4f * mm, man.bottom - 5f * mm, p)
+            p.color = 0xFFAFB8B9.toInt()
+            for (y in floatArrayOf(0.24f, 0.75f)) {
+                val top = man.top + y * man.height()
+                c.drawRoundRect(man.left + mm, top, man.left + 2f * mm, top + 7f * mm, mm / 2, mm / 2, p)
+            }
+        }
+        val k = if (art == null && f != KitFormats.PC) 1f else min(picture.width() / src.width, picture.height() / src.height)
+        c.translate(picture.centerX() - src.width * k / 2, picture.centerY() - src.height * k / 2)
         c.scale(k, k)
         c.drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(dim) })
         c.restore()

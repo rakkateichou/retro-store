@@ -55,6 +55,22 @@ class KitPrintsTest {
     }
 
     @Test
+    fun `PC sleeve keeps both edges of a portrait or a wide banner inside its printed bands`() {
+        for ((w, h) in listOf(60 to 90, 100 to 30)) {
+            val art = solid(Color.BLACK, w, h)
+            for (y in 0 until h) for (x in 0 until w / 10) {
+                art.setPixel(x, y, Color.RED)
+                art.setPixel(w - 1 - x, y, Color.GREEN)
+            }
+            val front = PrintShop.pcCover(art, 300, 494, 391540)
+            assertEquals(Color.RED, front.getPixel(13, 260))
+            assertEquals(Color.GREEN, front.getPixel(286, 260))
+            assertEquals(Color.BLACK, front.getPixel(150, 260))
+            assertTrue(lum(front.getPixel(4, 6)) > 175)
+        }
+    }
+
+    @Test
     fun `the medium's shadow is darkest in the middle and fades out to its edge`() {
         val b = CasePrints.mediumShadow(64)
         val centre = Color.alpha(b.getPixel(32, 32))

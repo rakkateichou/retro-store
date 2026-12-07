@@ -184,7 +184,7 @@ class FormatTableTest {
 
     @Test
     fun `every format once`() {
-        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "WII", "SAT", "PCE", "PCECD", "NSW", "X"), KitFormats.CASES.map { it.key })
+        assertEquals(listOf("PSP", "PS1", "PS2", "GC", "DC", "SCD", "NDS", "3DS", "VITA", "WII", "SAT", "PCE", "PCECD", "NSW", "PC", "X"), KitFormats.CASES.map { it.key })
         assertEquals(listOf("SNES", "NES", "N64", "MD", "GBA", "GB", "GBC", "SMS", "GG"), KitFormats.CARTS.map { it.key })
         assertEquals(KitFormats.CASES + KitFormats.CARTS, KitFormats.ALL)
         assertTrue(KitFormats.CASES.none { it.kind == ObjectKind.CART || it.cart != null })

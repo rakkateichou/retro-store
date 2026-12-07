@@ -102,13 +102,73 @@ object PrintShop {
         return bmp
     }
 
-    /** Steam sometimes publishes only a wide header. Keep its title and edges in frame on a portrait case. */
-    fun bannerCover(art: Bitmap, w: Int, h: Int): Bitmap = cover(art, w, h).also { front ->
-        val canvas = Canvas(front)
-        canvas.drawColor(0xc8000000.toInt())
-        val bannerHeight = w * art.height.toFloat() / art.width
-        val top = (h - bannerHeight) / 2f
-        canvas.drawBitmap(art, null, RectF(0f, top, w.toFloat(), top + bannerHeight), Paint(Paint.FILTER_BITMAP_FLAG))
+    /** A PC retail sleeve. The original capsule or banner fits between the foil header and catalogue strip. */
+    fun pcCover(art: Bitmap, w: Int, h: Int, appId: Int?): Bitmap {
+        val front = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(front)
+        val unit = w / 100f
+        c.scale(unit, unit)
+        val height = h / unit
+        val top = 15f
+        val bottom = height - 6.5f
+        val ink = 0xFF162937.toInt()
+        val foil = 0xFFDFE7E5.toInt()
+        val accent = 0xFF6DCFC5.toInt()
+        val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        c.drawColor(ink)
+
+        // Wide banners have no portrait equivalent. Extend their colours behind the complete image.
+        if (art.width > art.height * 1.35f) {
+            c.save()
+            c.clipRect(1f, top, 99f, bottom)
+            val crop = PrintLayout.cover(art.width.toFloat(), art.height.toFloat(), 98f, bottom - top)
+            c.translate(1f + crop[0], top + crop[1])
+            c.scale(crop[2], crop[2])
+            c.drawBitmap(art, null, RectF(0f, 0f, art.width.toFloat(), art.height.toFloat()), p)
+            c.drawColor(0xc8000000.toInt())
+            c.restore()
+        }
+        val scale = min(98f / art.width, (bottom - top) / art.height)
+        val x = (100f - art.width * scale) / 2
+        val y = (top + bottom - art.height * scale) / 2
+        c.drawBitmap(art, null, RectF(x, y, 100f - x, y + art.height * scale), p)
+
+        // A brushed light panel with a slanted end, like a strip printed across the top of a boxed PC game.
+        p.shader = LinearGradient(0f, 0f, 48f, top, intArrayOf(foil, Color.WHITE, 0xFF9DAEBA.toInt()),
+            null, Shader.TileMode.CLAMP)
+        c.drawPath(Path().apply {
+            moveTo(0f, 0f)
+            lineTo(47f, 0f)
+            lineTo(38f, top - 1f)
+            lineTo(0f, top - 1f)
+            close()
+        }, p)
+        p.shader = null
+        p.color = ink
+        p.typeface = Typeface.create("sans-serif-black", Typeface.NORMAL)
+        p.textSize = 12.8f
+        c.drawText("PC", 3.4f, 11.6f, p)
+        p.color = accent
+        p.strokeWidth = 0.8f
+        for (i in 0..2) c.drawLine(49f + 3f * i, 1f, 42f + 3f * i, top - 2f, p)
+        c.drawRect(0f, top - 1f, 100f, top, p)
+        p.color = foil
+        p.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        p.textAlign = Paint.Align.RIGHT
+        p.textSize = 6.2f
+        c.drawText("STEAM", 96.5f, 9.4f, p)
+
+        p.color = 0xFF84949C.toInt()
+        c.drawRect(0f, bottom, 100f, bottom + 0.45f, p)
+        p.color = accent
+        c.drawRect(3.4f, bottom + 2.5f, 12f, bottom + 3.7f, p)
+        if (appId != null) {
+            p.color = foil
+            p.typeface = Typeface.MONOSPACE
+            p.textSize = 3.8f
+            c.drawText("NO. $appId", 96.5f, height - 1.4f, p)
+        }
+        return front
     }
 
     /** CSS `grayscale(1) brightness(.5)`: the part of a print still downloading (d-kit.css `.is-dl`). */
