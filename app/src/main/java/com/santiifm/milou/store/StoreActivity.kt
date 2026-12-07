@@ -54,6 +54,7 @@ abstract class StoreActivity : ComponentActivity() {
     /** The 3D stage (the flat one where Filament can't start); [EXTRA_SCREENSHOTS] shows every change at once. */
     private val stage: Stage by lazy {
         FilamentStage(
+            openingCovers = vm.openingCovers,
             facts = { item -> vm.state.value.data.metaOf(item.gameKey) },
             screenshots = intent?.getBooleanExtra(EXTRA_SCREENSHOTS, false) == true,
             // A game page's backdrop: its screenshots from the media index.
@@ -114,7 +115,10 @@ abstract class StoreActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
+            repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect {
+                music.leaving()
+                finish()
+            } }
         }
         StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, { game ->
             shelfMedia.get().pictures(game.game.key, game.coverName)
@@ -146,6 +150,11 @@ abstract class StoreActivity : ComponentActivity() {
     override fun onPause() {
         RightStick.set(0f, 0f)
         super.onPause()
+    }
+
+    override fun onUserLeaveHint() {
+        music.leaving()
+        super.onUserLeaveHint()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {

@@ -71,6 +71,6 @@ class CoverTonesTest {
         }
         // One cache on the file: CoverTones'. The top screen's stage, the bottom screen's turntable and its counter mat all take it.
         assertEquals(listOf("CoverTones.kt"), using("CoverColorCache("))
-        assertEquals(listOf("CounterMat.kt", "FilamentStage.kt", "Turntable3d.kt"), using("CoverTones.of("))
+        assertEquals(listOf("CounterMat.kt", "FilamentStage.kt", "OpeningCovers.kt", "Turntable3d.kt"), using("CoverTones.of("))
     }
 }

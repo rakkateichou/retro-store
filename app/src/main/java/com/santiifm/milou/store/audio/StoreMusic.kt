@@ -8,13 +8,12 @@ import kotlinx.coroutines.launch
 
 /**
  * Retro Store: the store's background music. Applies [MusicPolicy] to a [MusicPlayer] with fades: in over 1.5 s when
- * the store comes to the front (and after a trailer, 0.8 s after it ends), out over 250 ms when it leaves, 400 ms
- * for a trailer, at once when the screen goes off or another app takes the sound. Silent, it lets go of the audio
+ * the store comes to the front (and after a trailer, 0.8 s after it ends), out over 400 ms for a trailer,
+ * at once when the store closes, the screen goes off or another app takes the sound. Silent, it lets go of the audio
  * focus; switched off, of the player too.
  *
  * Lives as long as the store activity, across recreations ([StoreMusicHost] keeps it in a ViewModel), on the main
- * thread: [scope] runs the fades on it, [now] is its clock in ms. [outroScope] runs the last fade after [release],
- * when [scope] may be gone with the store. [newPlayer] makes the player when it's first needed, given what to call
+ * thread: [scope] runs the fades on it, [now] is its clock in ms. [newPlayer] makes the player when it's first needed, given what to call
  * when the player stops by itself.
  */
 class StoreMusic(
@@ -22,7 +21,6 @@ class StoreMusic(
     musicVolume: StateFlow<Int>,
     private val scope: CoroutineScope,
     private val now: () -> Long,
-    private val outroScope: CoroutineScope = scope,
     private val newPlayer: (onGaveWay: () -> Unit) -> MusicPlayer,
 ) {
     private val policy = MusicPolicy().apply {
@@ -64,7 +62,7 @@ class StoreMusic(
 
     fun onStop(changingConfigurations: Boolean) {
         policy.onStop(changingConfigurations)
-        apply(fadeOutMs = LEAVE_FADE_MS)
+        apply(fadeOutMs = 0)
     }
 
     fun onScreen(on: Boolean) {
@@ -85,35 +83,25 @@ class StoreMusic(
         }
     }
 
-    /**
-     * The activity is gone for good: the player goes, and nothing plays again. Leaving with B or Back stops the
-     * activity (the leave fade starts) and destroys it straight after: while the music can still be heard, it fades
-     * out over [LEAVE_FADE_MS] on [outroScope] first, rather than being cut.
-     */
+    /** The activity is gone for good. Cancel even a pending trailer restart before releasing its player. */
     fun release() {
         released = true
         job?.cancel()
         heading = false
-        if (player != null && playerActive && fade > 0f) {
-            job = outroScope.launch {
-                ramp(0f, LEAVE_FADE_MS)
-                releasePlayer()
-            }
-        } else {
-            releasePlayer()
-        }
+        player?.volume = 0f
+        releasePlayer()
     }
 
     private fun setEnabled(on: Boolean) {
         if (policy.enabled == on) return
         policy.enabled = on
-        apply(fadeOutMs = LEAVE_FADE_MS)
+        apply(fadeOutMs = SETTING_FADE_MS)
     }
 
     private fun setVolume(step: Int) {
         if (policy.volume == step) return
         policy.volume = step
-        apply(fadeOutMs = LEAVE_FADE_MS)
+        apply(fadeOutMs = SETTING_FADE_MS)
     }
 
     private fun gaveWay() {
@@ -122,9 +110,21 @@ class StoreMusic(
     }
 
     /** Moves the player toward what the policy wants now. */
-    private fun apply(fadeOutMs: Long = LEAVE_FADE_MS, resumeDelayMs: Long = 0) {
+    private fun apply(fadeOutMs: Long = SETTING_FADE_MS, resumeDelayMs: Long = 0) {
         if (released) return
         val want = policy.shouldPlay
+        if (!want && fadeOutMs == 0L) {
+            heading = false
+            job?.cancel()
+            fade = 0f
+            updateVolume()
+            if (playerActive) {
+                playerActive = false
+                player?.stop()
+            }
+            if (!policy.enabled) releasePlayer()
+            return
+        }
         if (want == heading) {
             updateVolume()
             if (!want && !playerActive && !policy.enabled) releasePlayer()
@@ -179,7 +179,7 @@ class StoreMusic(
 
     companion object {
         const val FADE_IN_MS = 1_500L
-        const val LEAVE_FADE_MS = 250L
+        const val SETTING_FADE_MS = 250L
         const val TRAILER_FADE_MS = 400L
         const val AFTER_TRAILER_MS = 800L
         const val FRAME_MS = 16L

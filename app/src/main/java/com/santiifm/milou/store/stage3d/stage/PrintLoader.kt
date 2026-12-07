@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.GameMeta
 import com.santiifm.milou.store.stage3d.PrintKind
 import com.santiifm.milou.store.stage3d.CoverTones
@@ -48,6 +49,7 @@ class PrintLoader(
     private val tones: CoverTones,
     private val scope: CoroutineScope,
     private val facts: (StoreItem) -> GameMeta,
+    private val openingCovers: OpeningCovers?,
 ) {
     // A few arts in flight or just loaded: the drawn prints are pooled, the art itself is the image loader's to cache.
     private val arts = object : LinkedHashMap<String, Deferred<Bitmap?>>(16, 0.75f, true) {
@@ -93,7 +95,8 @@ class PrintLoader(
         ObjectPrints.load(core, obj, prints) { missing, show ->
             scope.launch {
                 // As large as the prints' tier needs: a big-tier print is the turntable's too, whichever screen draws it.
-                val art = art(item, PrintLayout.artPx(missing.maxOfOrNull { it.tier } ?: 0)).await()
+                val needsArt = missing.any { it.kind != PrintKind.SPINE && it.kind != PrintKind.CART_FACE && it.kind != PrintKind.HINGE }
+                val art = if (needsArt) art(item, PrintLayout.artPx(missing.maxOfOrNull { it.tier } ?: 0)).await() else null
                 val drawn = withContext(Dispatchers.Default) {
                     ObjectPrints.draw(missing, art, item.parts.full, obj.format, tonesOf(item), obj.w, obj.h, obj.d, obj.px,
                         obj.mz, noteFacts = noteFacts)
@@ -111,7 +114,26 @@ class PrintLoader(
     fun attach(obj: KitObject3d, item: StoreItem, tier: Int) {
         obj.onNeedFull = { load(obj, item, ObjectPrints.keys(item.id, obj.format, tier, full = true, grey = obj.wantsGrey)) }
         obj.onNeedGrey = { load(obj, item, ObjectPrints.greyKeys(item.id, obj.format, tier, full = obj.full)) }
-        load(obj, item, ObjectPrints.keys(item.id, obj.format, tier, full = obj.full, grey = obj.wantsGrey))
+        val keys = ObjectPrints.keys(item.id, obj.format, tier, full = obj.full, grey = obj.wantsGrey)
+        val prepared = if (tier == 0) openingCovers?.front(item, obj.px) else null
+        if (prepared == null) {
+            load(obj, item, keys)
+            return
+        }
+        val key = OpeningCovers.frontKey(item, obj.format)
+        ObjectPrints.load(core, obj, listOf(key), recycle = false) { _, show ->
+            scope.launch {
+                val front = prepared.await()
+                if (!obj.destroyed) {
+                    if (front == null) load(obj, item, listOf(key)) else show(mapOf(key to front))
+                }
+            }
+        }
+        load(obj, item, keys - key)
+    }
+
+    fun prefetch(item: StoreItem, px: Float) {
+        if (openingCovers?.front(item, px) == null && OpeningCovers.frontKey(item, ObjectFormat.of(item.consoleId)) !in core.prints) art(item)
     }
 
     private companion object {

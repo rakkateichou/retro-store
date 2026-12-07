@@ -42,12 +42,10 @@ class StoreMusicTest {
 
     private val scope = TestScope(UnconfinedTestDispatcher()) // runs at once, like Main.immediate
 
-    /** The last fade's scope, on the same clock: it outlives [scope], as the keeper's outlives its own. */
-    private val outro = TestScope(UnconfinedTestDispatcher(scope.testScheduler))
     private val musicOn = MutableStateFlow(true)
     private val volume = MutableStateFlow(7)
     private val players = mutableListOf<FakePlayer>()
-    private val music = StoreMusic(musicOn, volume, scope, { scope.testScheduler.currentTime }, outro) { gaveWay ->
+    private val music = StoreMusic(musicOn, volume, scope, { scope.testScheduler.currentTime }) { gaveWay ->
         FakePlayer(gaveWay).also { players += it }
     }
     private val player get() = players.last()
@@ -56,7 +54,6 @@ class StoreMusicTest {
     @After
     fun tearDown() {
         scope.cancel()
-        outro.cancel()
     }
 
     private fun advance(ms: Long) {
@@ -106,14 +103,9 @@ class StoreMusicTest {
     }
 
     @Test
-    fun `leaving the front fades out over 250 ms, then stops the player to give the focus back`() {
+    fun `leaving the front stops the player immediately and keeps its position for next time`() {
         playingFully()
         music.onStop(changingConfigurations = false)
-        assertTrue("still fading", player.playing)
-        advance(StoreMusic.LEAVE_FADE_MS / 2)
-        assertTrue(player.volume in 0f..full / 2)
-        assertTrue(player.playing)
-        advance(StoreMusic.LEAVE_FADE_MS / 2)
         assertEquals(0f, player.volume, 0f)
         assertFalse(player.playing)
         assertFalse(music.playerActive)
@@ -146,14 +138,11 @@ class StoreMusicTest {
     }
 
     @Test
-    fun `a stop during the fade in fades out from the level reached`() {
+    fun `leaving during the fade in cancels it immediately`() {
         start()
         advance(StoreMusic.FADE_IN_MS / 2)
-        val reached = player.volume
         music.onStop(changingConfigurations = false)
-        advance(StoreMusic.FRAME_MS)
-        assertTrue("down from ${reached}, not up to full: ${player.volume}", player.volume < reached)
-        advance(StoreMusic.LEAVE_FADE_MS)
+        assertEquals(0f, player.volume, 0f)
         assertFalse(player.playing)
     }
 
@@ -234,7 +223,7 @@ class StoreMusicTest {
     fun `switched off it fades out and lets the player go, switched on it plays again`() {
         playingFully()
         set(musicOn, false)
-        advance(StoreMusic.LEAVE_FADE_MS)
+        advance(StoreMusic.SETTING_FADE_MS)
         assertTrue(player.released)
 
         set(musicOn, true)
@@ -246,7 +235,6 @@ class StoreMusicTest {
     fun `switched off while silent, the player goes at once`() {
         playingFully()
         music.onStop(changingConfigurations = false)
-        advance(StoreMusic.LEAVE_FADE_MS)
         set(musicOn, false)
         assertTrue(player.released)
         start()
@@ -261,7 +249,7 @@ class StoreMusicTest {
         assertTrue(player.playing)
 
         set(volume, 0)
-        advance(StoreMusic.LEAVE_FADE_MS)
+        advance(StoreMusic.SETTING_FADE_MS)
         assertFalse(player.playing)
         assertFalse("still on: the player stays", player.released)
 
@@ -272,19 +260,15 @@ class StoreMusicTest {
     }
 
     @Test
-    fun `leaving for good fades the music out before the player goes, though the store's scope is gone`() {
+    fun `closing during a trailer fade silences and releases the player before returning`() {
         playingFully()
-        music.onStop(changingConfigurations = false) // B or Back: finish(), then onStop and onDestroy at once
-        music.release()
-        scope.cancel() // the keeper's onCleared
-        assertFalse("not cut", player.released)
-        assertTrue(player.playing)
-        assertTrue("still heard", player.volume > 0f)
-        advance(StoreMusic.LEAVE_FADE_MS / 2)
-        assertTrue("fading", player.volume in 0f..full / 2)
-        assertFalse(player.released)
-        advance(StoreMusic.LEAVE_FADE_MS / 2)
+        val trailer = music.trailerSound()
+        music.onStop(changingConfigurations = false)
+        assertFalse(player.playing)
         assertEquals(0f, player.volume, 0f)
+        music.release()
+        trailer.end()
+        scope.cancel() // the keeper's onCleared
         assertTrue(player.released)
     }
 
@@ -292,7 +276,6 @@ class StoreMusicTest {
     fun `released while silent, the player goes at once`() {
         playingFully()
         music.onStop(changingConfigurations = false)
-        advance(StoreMusic.LEAVE_FADE_MS)
         music.release()
         assertTrue(player.released)
     }
@@ -301,7 +284,6 @@ class StoreMusicTest {
     fun `released, it lets the player go and never plays again`() {
         playingFully()
         music.release()
-        advance(StoreMusic.LEAVE_FADE_MS)
         assertTrue(player.released)
         start()
         set(musicOn, false)

@@ -44,9 +44,8 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class MusicDuckTest {
     private val scope = TestScope(UnconfinedTestDispatcher())
-    private val outro = TestScope(UnconfinedTestDispatcher(scope.testScheduler))
     private val players = mutableListOf<FakePlayer>()
-    private val music = StoreMusic(MutableStateFlow(true), MutableStateFlow(7), scope, { scope.testScheduler.currentTime }, outro) { gaveWay ->
+    private val music = StoreMusic(MutableStateFlow(true), MutableStateFlow(7), scope, { scope.testScheduler.currentTime }) { gaveWay ->
         FakePlayer(gaveWay).also { players += it }
     }
     private val player get() = players.last()
@@ -58,7 +57,6 @@ class MusicDuckTest {
     @After
     fun tearDown() {
         scope.cancel()
-        outro.cancel()
     }
 
     private fun advance(ms: Long) {

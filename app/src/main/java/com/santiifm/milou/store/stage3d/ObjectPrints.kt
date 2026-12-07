@@ -212,11 +212,12 @@ object ObjectPrints {
         core: Store3dCore,
         obj: PrintTarget<PrintKey>,
         keys: List<PrintKey>,
+        recycle: Boolean = true,
         draw: (missing: List<PrintKey>, show: (Map<PrintKey, Bitmap>) -> List<PrintKey>) -> Unit,
     ) = load(core.prints, obj, keys, upload = { bmp ->
         val bytes = TexturePool.bytesOf(bmp.width, bmp.height)
-        PrintShop.upload(core, bmp, recycle = true) to bytes
-    }, recycle = { it.recycle() }, draw = draw)
+        PrintShop.upload(core, bmp, recycle) to bytes
+    }, recycle = { if (recycle) it.recycle() }, draw = draw)
 
     /** [load] over any pool (JVM tests): [upload] turns a drawn print into a texture and its bytes, [recycle] drops one. */
     fun <K : Any, T : Any, B : Any> load(

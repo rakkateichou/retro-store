@@ -22,7 +22,6 @@ import com.santiifm.milou.store.StorePrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.plus
 
@@ -33,7 +32,7 @@ import kotlinx.coroutines.plus
  * - Start: the music fades in, unless another app is playing already (it stays silent until the next start). Music
  *   that goes quiet within [START_GRACE_MS] of the start doesn't count: Cocoon pauses its menu music just before the
  *   store starts, and Android goes on reporting it as playing for a moment.
- * - Stop (Home, Cocoon, another app, sleep): it fades out and stops, so the focus goes back at once. A recreation
+ * - Stop (Home, Cocoon, another app, sleep): it stops and gives the focus back at once. A recreation
  *   (moving between the screens, a configuration change) doesn't stop it: the music lives in a ViewModel.
  * - Screen off while still started: silent at once, back when the screen comes on (once unlocked, if the lock
  *   screen shows).
@@ -62,6 +61,7 @@ class StoreMusicHost internal constructor(
     private var receiving = false
     private val handler = Handler(Looper.getMainLooper())
     private var graceEnds = 0L
+    private var leftBeforeStop = false
 
     /** While the start's grace lasts: is the other app still playing? Once it isn't, the store's music plays. */
     private val recheck = object : Runnable {
@@ -80,13 +80,28 @@ class StoreMusicHost internal constructor(
         }
         ContextCompat.registerReceiver(activity, screenReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiving = true
-        // Our own player may still be fading out from the last stop: then the music playing is ours.
+        startMusic()
+    }
+
+    private fun startMusic() {
+        leftBeforeStop = false
         music.onStart(otherAppPlaying = !music.playerActive && otherAppPlaying(), screenOn = screenInteractive())
         handler.removeCallbacks(recheck)
         if (music.yielded) {
             graceEnds = SystemClock.uptimeMillis() + START_GRACE_MS
             handler.postDelayed(recheck, RECHECK_MS)
         }
+    }
+
+    /** Home and Back can leave the activity visible until Android's window transition finishes. */
+    fun leaving() {
+        leftBeforeStop = true
+        handler.removeCallbacks(recheck)
+        music.onStop(changingConfigurations = false)
+    }
+
+    override fun onResume(owner: LifecycleOwner) {
+        if (leftBeforeStop && !activity.isFinishing) startMusic()
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -121,9 +136,9 @@ class StoreMusicHost internal constructor(
             val app = activity.applicationContext
             val keeper = ViewModelProvider(activity, viewModelFactory {
                 initializer {
-                    MusicKeeper { scope, outro ->
+                    MusicKeeper { scope ->
                         val prefs = StorePrefs(app)
-                        StoreMusic(prefs.musicOn, prefs.musicVolume, scope, now, outro) { gaveWay -> newPlayer(app, gaveWay) }
+                        StoreMusic(prefs.musicOn, prefs.musicVolume, scope, now) { gaveWay -> newPlayer(app, gaveWay) }
                     }
                 }
             })[MusicKeeper::class.java]
@@ -142,12 +157,10 @@ class StoreMusicHost internal constructor(
 }
 
 /** Keeps the music across the store activity's recreations; it goes when the activity finishes. */
-internal class MusicKeeper(make: (scope: CoroutineScope, outro: CoroutineScope) -> StoreMusic) : ViewModel() {
+internal class MusicKeeper(make: (CoroutineScope) -> StoreMusic) : ViewModel() {
     private val scope = MainScope() + Dispatchers.Main.immediate
 
-    /** The last fade's, after [onCleared]: not cancelled with [scope] (it ends with the fade, a quarter second on). */
-    private val outro = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    val music: StoreMusic = make(scope, outro)
+    val music: StoreMusic = make(scope)
 
     override fun onCleared() {
         music.release()

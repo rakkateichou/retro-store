@@ -119,14 +119,19 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         picked?.let { (at, picks) -> if (at == stamp) return picks }
         val consoles = Discovery.distinct(dao.ratedPools(1, CONSOLE_POOL)).groupBy { it.consoleId }
             .mapValues { (id, keys) -> Discovery.shuffled(keys, seed, id).take(perShelf) }
-        val (mul, add) = Discovery.order(seed)
-        val discover = games(Discovery.distinct(dao.discover(DISCOVER_MIN, mul, add, perShelf * 4)))
-            .filter { !it.owned }.take(perShelf).map { it.key }
+        val discover = discover(seed, perShelf).map { it.key }
         val genres = Discovery.genres(seed, GENRE_SHELVES).map { genre ->
             genre to Discovery.shuffled(Discovery.distinct(dao.genrePool(Discovery.pattern(genre.name), GENRE_POOL)), seed, genre.name)
                 .take(perShelf)
         }.filter { it.second.size >= perShelf / 2 }
         return Picks(consoles, discover, genres).also { picked = stamp to it }
+    }
+
+    /** Also used to fetch the next opening shelf's covers while this store is open. */
+    suspend fun discover(seed: Long, perShelf: Int = SHELF_SIZE): List<Game> = io {
+        val (mul, add) = Discovery.order(seed)
+        games(Discovery.distinct(dao.discover(DISCOVER_MIN, mul, add, perShelf * 4)))
+            .filter { !it.owned }.take(perShelf)
     }
 
     /**

@@ -62,6 +62,7 @@ class FilamentStage(
     private val shots: ShotSource = ShotSource { emptyList() },
     private val posters: PosterSource = PosterSource { null },
     private val facts: (StoreItem) -> GameMeta = { GameMeta.NONE },
+    private val openingCovers: OpeningCovers? = null,
 ) : Stage {
     private val flat = FlatStage()
     private var failed by mutableStateOf(false)
@@ -93,7 +94,7 @@ class FilamentStage(
         }
         val context = LocalContext.current
         val covers = LocalCoverSource.current
-        val host = remember { Host.start(context, covers, shots, posters, facts) }
+        val host = remember { Host.start(context, covers, shots, posters, facts, openingCovers) }
         if (host == null) {
             flat.Content(scene, onTap, modifier)
             LaunchedEffect(Unit) { failed = true }
@@ -150,6 +151,7 @@ class FilamentStage(
         private val shots: ShotSource,
         private val posters: PosterSource,
         private val facts: (StoreItem) -> GameMeta,
+        private val openingCovers: OpeningCovers?,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var screen: ScreenRenderer? = null
@@ -164,7 +166,7 @@ class FilamentStage(
             // The core's clock: one Choreographer callback draws both screens' frames (the turntable's is on it too).
             val s = ScreenRenderer(core, core.clock, sv)
             screen = s
-            val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope, facts)
+            val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope, facts, openingCovers)
             val density = context.resources.displayMetrics.density
             val r = Room3d(s, loader, scope, density.coerceAtMost(3f), context.resources, posters)
             room = r
@@ -245,8 +247,8 @@ class FilamentStage(
 
         companion object {
             /** A host on the shared engine; null when Filament can't load (the JVM tests). */
-            fun start(context: Context, covers: CoverSource, shots: ShotSource, posters: PosterSource, facts: (StoreItem) -> GameMeta): Host? = try {
-                Host(context, Store3dCore.acquire(), covers, shots, posters, facts)
+            fun start(context: Context, covers: CoverSource, shots: ShotSource, posters: PosterSource, facts: (StoreItem) -> GameMeta, openingCovers: OpeningCovers?): Host? = try {
+                Host(context, Store3dCore.acquire(), covers, shots, posters, facts, openingCovers)
             } catch (t: Throwable) {
                 Log.w(TAG, "No Filament: the flat stage stands in", t)
                 null

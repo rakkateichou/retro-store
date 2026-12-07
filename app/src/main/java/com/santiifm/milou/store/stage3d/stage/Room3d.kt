@@ -7,6 +7,7 @@ import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.LibraryShelf
 import com.santiifm.milou.store.stage.SceneLayout.LIP
+import com.santiifm.milou.store.stage.SceneLayout.H
 import com.santiifm.milou.store.stage.SceneLayout.PX
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
 import com.santiifm.milou.store.stage.SceneLayout.TILE_W
@@ -149,8 +150,8 @@ class Room3d(
             current = target
             trim()
         }
-        // Anything new waits for the build queue, the shelf in focus first.
-        queue.sortBy { if (it.focusRow) 0 else 1 }
+        // Build both visible rows before the objects past their edges.
+        queue.sortWith(compareBy<Obj3d> { !it.inViewport }.thenBy { !it.focusRow })
         if (queue.isNotEmpty()) post()
         screen.invalidate()
         screen.requestFrame()
@@ -273,6 +274,7 @@ class Room3d(
         var shown = true
             private set
         private var planned: StagePlan? = null
+        val cameraTargetY get() = planned?.camY ?: 0f
         private val m = Mat4()
 
         fun glideNow(now: Long): GlideNow = object : GlideNow {
@@ -359,6 +361,7 @@ class Room3d(
         var tap: TapTarget,
         val focusRow: Boolean,
     ) {
+        var inViewport = true
         var obj: KitObject3d? = null
             private set
         var look = ObjLook()
@@ -475,7 +478,14 @@ class Room3d(
             lastMode = mode
             val looks = swap.looks(r, now, mode.motion) { o, rest -> objs[o.buildKey]?.look(rest, now, mode, instant = true) }
             r.objects.forEachIndexed { i, o ->
-                val ob = objs.getOrPut(o.buildKey) { Obj3d(world, track, o.obj.item, o.px, o.tap, r.active) }
+                val x = r.x0 + o.x - r.off
+                val y = r.line - world.cameraTargetY
+                val visible = x < W && x + o.w > 0 && y > 0 && y - o.h < H
+                val ob = objs.getOrPut(o.buildKey) {
+                    if (world.kind == World.STORE && visible) loader.prefetch(o.obj.item, o.px)
+                    Obj3d(world, track, o.obj.item, o.px, o.tap, r.active)
+                }
+                ob.inViewport = visible
                 ob.tap = o.tap
                 ob.place(o.x, line0, o.z)
                 ob.look(looks[i], now, mode)

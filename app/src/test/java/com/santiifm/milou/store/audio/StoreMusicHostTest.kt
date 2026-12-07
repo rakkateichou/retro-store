@@ -70,8 +70,6 @@ class StoreMusicHostTest {
         assertEquals(FadeCurve.userGain(StorePrefs.MUSIC_VOLUME_DEFAULT), player.volume, 1e-6f)
 
         controller.pause().stop()
-        assertTrue("fading out", player.playing)
-        idleFor(StoreMusic.LEAVE_FADE_MS)
         assertFalse(player.playing)
         assertEquals(0f, player.volume, 0f)
 
@@ -119,13 +117,12 @@ class StoreMusicHostTest {
     }
 
     @Test
-    fun `back to the store before its fade-out ends, the music still playing is its own`() {
+    fun `the leave hint silences Home before stop and resume can return without a stop`() {
         open()
         idleFor(StoreMusic.FADE_IN_MS)
-        controller.pause().stop()
-        idleFor(StoreMusic.LEAVE_FADE_MS / 2)
-        shadowOf(app.getSystemService(AudioManager::class.java)).setIsMusicActive(true) // ours, still fading
-        controller.restart().resume()
+        host.leaving()
+        assertFalse(player.playing)
+        controller.pause().resume()
         idleFor(StoreMusic.FADE_IN_MS)
         assertTrue(player.playing)
         assertEquals(FadeCurve.userGain(StorePrefs.MUSIC_VOLUME_DEFAULT), player.volume, 1e-6f)
@@ -156,14 +153,11 @@ class StoreMusicHostTest {
     }
 
     @Test
-    fun `leaving for good fades the music out, then lets the player go`() {
+    fun `leaving for good releases the player by the time the activity is destroyed`() {
         open()
         idleFor(StoreMusic.FADE_IN_MS)
         controller.get().finish()
         controller.pause().stop().destroy()
-        assertFalse("not cut at once", player.released)
-        assertTrue(player.volume > 0f)
-        idleFor(StoreMusic.LEAVE_FADE_MS)
         assertEquals(0f, player.volume, 0f)
         assertTrue(player.released)
     }
@@ -201,7 +195,6 @@ class StoreMusicHostTest {
     fun `no screen broadcasts are heard while the store is away`() {
         open()
         controller.pause().stop()
-        idleFor(StoreMusic.LEAVE_FADE_MS)
         app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(player.playing)
@@ -223,7 +216,7 @@ class StoreMusicHostTest {
         idleFor(StoreMusic.FADE_IN_MS)
         val settings = StorePrefs(app)
         settings.setMusicOn(false)
-        idleFor(StoreMusic.LEAVE_FADE_MS)
+        idleFor(StoreMusic.SETTING_FADE_MS)
         assertTrue(player.released)
 
         settings.setMusicOn(true)
