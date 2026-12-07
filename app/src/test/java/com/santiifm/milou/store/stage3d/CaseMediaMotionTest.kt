@@ -87,7 +87,7 @@ class CaseMediaMotionTest {
             }
             val lifted = pose(r, t0 + 2000 * ms)
             assertTrue(lifted.ringClearsTray && lifted.my < 0 && lifted.mry > 0)
-            if (f == KitFormats.PS1) assertTrue(-lifted.my >= f.discMm * r.px / 2)
+            if (f == KitFormats.PS1) assertEquals(r.h * 0.3f, -lifted.my, 1e-3f)
         }
     }
 

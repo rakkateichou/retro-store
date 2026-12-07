@@ -321,12 +321,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                     // A CD in a jewel case nearly fills its width: it rises rather than out to the side.
                     MediumKind.DISC -> {
                         val jewel = format.kind == ObjectKind.JEWEL
-                        // On the download shelf the spinning CD rises far enough to reveal its hub.
-                        val up = when {
-                            jewel && dl && !s.turnable -> max(h * 0.3f, format.discMm * px / 2)
-                            jewel -> h * 0.3f
-                            else -> h * 0.2f
-                        }
+                        val up = if (jewel) h * 0.3f else h * 0.2f
                         floatArrayOf(if (jewel) w * 0.07f else w * 0.2f, -up, d / 2 + h * 0.12f, DISC_RX, DISC_RY)
                     }
                     MediumKind.UMD -> floatArrayOf(w * 0.12f, -h * 0.22f, d / 2 + h * 0.16f, -6f, if (dl) 196f else 16f)
