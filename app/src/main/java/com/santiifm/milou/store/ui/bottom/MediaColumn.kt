@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -154,6 +156,23 @@ private fun PullPicture(format: KitFormat, pull: () -> Float, modifier: Modifier
             }
         }
     }
+    val w = format.card?.w ?: format.w
+    val h = format.card?.h ?: format.h
+    val diagonal = kotlin.math.hypot(w, h)
+    val ring = remember(shell, diagonal) {
+        shell?.let {
+            // The armed icon is always full size. Expand the silhouette in its own coordinates
+            // so the air between it and the ring stays even around shoulders and notches.
+            val outline = android.graphics.Path()
+            android.graphics.Paint().apply {
+                style = android.graphics.Paint.Style.STROKE
+                strokeJoin = android.graphics.Paint.Join.ROUND
+                strokeWidth = 2f * RING_OFFSET * diagonal / (PULL_BOX - 2f * RING_OFFSET)
+            }.getFillPath(it.asAndroidPath(), outline)
+            outline.op(it.asAndroidPath(), android.graphics.Path.Op.UNION)
+            outline.asComposePath()
+        }
+    }
     Canvas(modifier.size(PULL_BOX.dp).testTag("bottom:media:pull")) {
         val p = pull()
         if (p <= 0f) return@Canvas
@@ -161,27 +180,26 @@ private fun PullPicture(format: KitFormat, pull: () -> Float, modifier: Modifier
         // In the middle of the gap the column leaves above its first tile.
         val cy = ((TURNTABLE_Y + p) / 2f).dp.toPx()
         val c = Offset(size.width / 2f, cy)
-        val r = (PULL_BOX / 2f - 3f).dp.toPx() * (0.35f + 0.65f * k)
+        val r = (PULL_BOX / 2f - RING_OFFSET).dp.toPx() * (0.35f + 0.65f * k)
         val alpha = (k * 1.6f).coerceIn(0f, 1f)
         rotate(ColumnPull.turn(p), c) {
             if (shell == null) {
-                if (ColumnPull.armed(p)) drawCircle(Retro.accent.copy(alpha = 0.9f), r + 3.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                if (ColumnPull.armed(p)) drawCircle(Retro.accent.copy(alpha = 0.9f), r + RING_OFFSET.dp.toPx(), c, style = Stroke(2.dp.toPx()))
                 drawCircle(Brush.sweepGradient(DISC_SHEEN, c), r, c, alpha = alpha)
                 drawCircle(Color(0x33000000), r, c, alpha = alpha, style = Stroke(0.8.dp.toPx()))
                 drawCircle(Color(0xFFB8BCC4), r * 0.34f, c, alpha = alpha)
                 drawCircle(Retro.bg, r * 0.15f, c, alpha = alpha)
             } else {
-                val w = format.card?.w ?: format.w
-                val h = format.card?.h ?: format.h
-                val scale = 2f * r / kotlin.math.hypot(w, h)
+                val scale = 2f * r / diagonal
                 withTransform({
                     translate(c.x - w * scale / 2, c.y - h * scale / 2)
                     scale(scale, scale, Offset.Zero)
                 }) {
                     drawPath(shell, Color(format.card?.top ?: format.shell), alpha = alpha)
-                    val armed = ColumnPull.armed(p)
-                    drawPath(shell, if (armed) Retro.accent else Retro.text2, alpha = alpha,
-                        style = Stroke((if (armed) 2.dp else 1.dp).toPx() / scale))
+                    drawPath(shell, Retro.text2, alpha = alpha, style = Stroke(1.dp.toPx() / scale))
+                    if (ring != null && ColumnPull.armed(p)) {
+                        drawPath(ring, Retro.accent, alpha = 0.9f, style = Stroke(2.dp.toPx() / scale))
+                    }
                     val label = format.cart?.label ?: format.card!!.label
                     drawRoundRect(Retro.accent, Offset(label[0], label[1]), Size(label[2], label[3]),
                         CornerRadius(w * 0.04f), alpha = alpha * 0.7f)
@@ -222,6 +240,7 @@ private const val GAP = 10f
 
 /** The pull picture's box (dp): as wide as it grows, as tall as the pull goes. */
 private const val PULL_BOX = 48f
+private const val RING_OFFSET = 3f
 
 /** How long the column takes to settle back up once let go (ms). */
 private const val SETTLE_MS = 220
