@@ -29,6 +29,7 @@ import com.santiifm.milou.store.stage.SceneRow
 import com.santiifm.milou.store.stage.SceneTile
 import com.santiifm.milou.store.stage.SizeMode
 import com.santiifm.milou.store.stage.StageScene
+import com.santiifm.milou.store.stage.StoreDisplay
 import com.santiifm.milou.store.stage.World
 import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.stage3d.ObjLook
@@ -179,7 +180,7 @@ class ShelfPlanner {
             if (!sees(span, top - 70f, top + LINE + 45f)) return@forEachIndexed
             rows += row(
                 s.worldKey, r, top + LINE, BAY, -LINE - TUP, i == s.row, s.fast, camY, now,
-                caption = true, dim = true, decor = true,
+                caption = true, dim = true, shop = true,
             ) { o -> TapTarget.ShelfItem(r.key, o.id) }
         }
         pads(rows, SceneLayout.storeRowTop(s.rows.size), BAY, LINE, camY, span, decor = s.rows)
@@ -292,7 +293,7 @@ class ShelfPlanner {
         caption: Boolean,
         dim: Boolean,
         open: Boolean = false,
-        decor: Boolean = false,
+        shop: Boolean = false,
         tapOf: (SceneObject) -> TapTarget,
     ): PlacedRow {
         val sized = r.objects.map { size(it, r.mode) }
@@ -301,7 +302,12 @@ class ShelfPlanner {
         sized.forEachIndexed { i, (w, _, _) ->
             // The active download stands open: room for its lid on the left (dir-d.js syncDl).
             xs[i] = if (open) x + 0.96f * w - w / 2 + 14f else x
-            x = xs[i] + w + if (open) w else GAP
+            val gap = when {
+                open -> w
+                shop -> StoreDisplay.gapAfter(r.objects[i].id)
+                else -> GAP
+            }
+            x = xs[i] + w + gap
         }
         val col = r.col.coerceIn(0, max(0, sized.size - 1))
         val k = "$world/${r.key}"
@@ -319,10 +325,13 @@ class ShelfPlanner {
             if (f) focusAt = objects.size
             val sx = PX - off + xs[i] + w / 2
             val label = if (r.labels) ObjLabel(o.item.parts.full, listOf(o.caption).filter { it.isNotEmpty() }, w + GAP - 6f, 2) else null
+            val d = depth(o, px)
+            val pose = if (shop) StoreDisplay.pose(o.id, w, h, d) else null
+            val look = look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = dim, state = if (open) ObjState.OPEN else null)
             objects += PlacedObject(
-                o.id, o, xs[i], w, h, depth(o, px), px, xs[i],
-                look(o, f, aim = ((sx - MIDX) / MIDX).coerceIn(-1f, 1f), dim = dim, state = if (open) ObjState.OPEN else null),
-                label, tapOf(o),
+                o.id, o, xs[i], w, h, d, px, xs[i],
+                if (pose != null && !f) look.copy(shelfYaw = pose.yaw, lean = pose.lean, lift = pose.lift) else look,
+                label, tapOf(o), zAt = pose?.z,
             )
         }
         val cap = if (caption && focus >= 0) {
@@ -334,8 +343,8 @@ class ShelfPlanner {
             r.key, line, back, r.title, r.count, titleY, PX, off, active, focusAt,
             if (focus >= 0) sized[focus].first else null, fast && active, objects, cap,
             labelsCut = r.labels && line - camY + LIP + 7f > H - 22f,
-            posters = if (decor) posters(r) else emptyList(),
-            keychains = if (decor) WallDecor.keychains(r.key) else emptyList(),
+            posters = if (shop) posters(r) else emptyList(),
+            keychains = if (shop) WallDecor.keychains(r.key) else emptyList(),
         )
     }
 
@@ -497,7 +506,7 @@ class ShelfPlanner {
         const val MIDX = W / 2
 
         /** dir-d.js: objects stand near the front edge of a 64 dp plank. */
-        const val DEPTH = 64f
+        const val DEPTH = StoreDisplay.DEPTH
 
         /** A Library plank's posters hang this far over it (their tops, before their jitter); an empty bay's too. */
         const val LIB_POSTER_TOP = LIB_LINE - 16f

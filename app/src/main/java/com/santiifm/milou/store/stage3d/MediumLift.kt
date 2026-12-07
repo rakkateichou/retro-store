@@ -42,10 +42,12 @@ data class MediumLift(val halfW: Float, val halfH: Float, val thickness: Float, 
          * degrees (the Library's piles and leaners): all while its lowest edge is on the plank, none once it lies a few
          * dp over it (on another game, whose own shadow is under them both).
          */
-        fun onPlank(lift: Float, lean: Float, h: Float, d: Float): Float {
+        fun onPlank(lift: Float, lean: Float, h: Float, d: Float, w: Float = d, yaw: Float = 90f): Float {
             if (lift == 0f && lean == 0f) return 1f
             val r = Math.toRadians(lean.toDouble())
-            val half = (d / 2 * abs(kotlin.math.sin(r)) + h / 2 * abs(kotlin.math.cos(r))).toFloat()
+            val turn = Math.toRadians(yaw.toDouble())
+            val across = w * abs(kotlin.math.cos(turn)) + d * abs(kotlin.math.sin(turn))
+            val half = ((across * abs(kotlin.math.sin(r)) + h * abs(kotlin.math.cos(r))) / 2).toFloat()
             val up = h / 2 + lift - half
             return (1f - up / SHADOW_GONE).coerceIn(0f, 1f)
         }

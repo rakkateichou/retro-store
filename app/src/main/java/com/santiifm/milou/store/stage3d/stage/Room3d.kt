@@ -15,6 +15,7 @@ import com.santiifm.milou.store.stage.SceneLayout.W
 import kotlin.math.min
 import com.santiifm.milou.store.stage.StageScene
 import com.santiifm.milou.store.stage.World
+import com.santiifm.milou.store.stage.StoreDisplay
 import com.santiifm.milou.store.stage3d.Animated
 import com.santiifm.milou.store.stage3d.Ease
 import com.santiifm.milou.store.stage3d.Glide
@@ -103,6 +104,8 @@ class Room3d(
     private val pose = RigPose()
 
     init {
+        // The shelves stand about 1000 world units from the camera.
+        screen.view.setDynamicLightingOptions(650f, 1400f)
         screen.add(this)
     }
 
@@ -434,6 +437,7 @@ class Room3d(
         val glide = Glide(first.off)
         private val lineGlide = Glide(0f)
         private val plank: Int
+        private val lamp: Int
         private val depth = first.depth
         private var back = 0
         private var title: Quad? = null
@@ -457,8 +461,11 @@ class Room3d(
             plank = if (world.kind == World.LIBRARY) kit.oakShelf(node, at, PLANK_W, depth, LIP)
                 else kit.plank(node, at, PLANK_W, depth, LIP)
             scene.addEntity(plank)
+            val shop = world.kind == World.STORE
+            lamp = if (shop && first.title != null) kit.shelfLamp(node, line0, StoreDisplay.lamp(key)) else 0
+            if (lamp != 0) scene.addEntity(lamp)
             if (first.back > 0f && world.kind != World.LIBRARY) {
-                back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -depth / 2), BACK_W, first.back)
+                back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -depth / 2), BACK_W, first.back, shop)
                 scene.addEntity(back)
             }
         }
@@ -658,6 +665,9 @@ class Room3d(
         fun show(on: Boolean) {
             if (on) { scene.addEntity(plank); if (back != 0) scene.addEntity(back) }
             else { scene.removeEntity(plank); if (back != 0) scene.removeEntity(back) }
+            if (lamp != 0) {
+                if (on) scene.addEntity(lamp) else scene.removeEntity(lamp)
+            }
             title?.show(on)
             caption?.show(on)
             labels.values.forEach { it.show(on && !p.labelsCut) }
@@ -685,6 +695,10 @@ class Room3d(
             title?.destroy()
             caption?.destroy()
             kit.destroyNode(plank, scene)
+            if (lamp != 0) {
+                engine.lightManager.destroy(lamp)
+                kit.destroyNode(lamp, scene)
+            }
             if (back != 0) kit.destroyNode(back, scene)
             kit.destroyNode(track, null)
             kit.destroyNode(node, null)

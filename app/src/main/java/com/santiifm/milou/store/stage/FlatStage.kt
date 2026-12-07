@@ -43,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.santiifm.milou.R
+import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.stage.SceneLayout.BAY
 import com.santiifm.milou.store.stage.SceneLayout.H
 import com.santiifm.milou.store.stage.SceneLayout.LINE
@@ -172,7 +174,7 @@ private fun StoreWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean
             val top = SceneLayout.storeRowTop(i)
             // The rows in view, and those the camera passes while it catches up.
             if (top + LINE + 45f >= camTarget - BAY && top - 70f <= camTarget + H + BAY) {
-                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs) { o -> onTap(TapTarget.ShelfItem(row.key, o.id)) } }
+                key(row.key) { Shelf(row, top, i == s.row, s.fast, still, offs, shop = true) { o -> onTap(TapTarget.ShelfItem(row.key, o.id)) } }
             }
         }
     }
@@ -391,10 +393,12 @@ private fun Shelf(
     fast: Boolean,
     still: Boolean,
     offs: HashMap<String, Float>,
+    shop: Boolean = false,
     onTap: (SceneObject) -> Unit,
 ) {
-    val slots = remember(row.objects, row.mode) {
-        SceneLayout.track(row.objects.map { SceneLayout.size(it.item.consoleId, row.mode) })
+    val slots = remember(row.objects, row.mode, shop) {
+        if (shop) ShelfTracks.slots(row.objects.map { it.item }, row.mode)
+        else SceneLayout.track(row.objects.map { SceneLayout.size(it.item.consoleId, row.mode) })
     }
     val col = row.col.coerceIn(0, max(0, slots.size - 1))
     val off = SceneLayout.scrollTo(slots, col, offs[row.key] ?: 0f).also { offs[row.key] = it }
@@ -404,6 +408,17 @@ private fun Shelf(
     )
     val shade = if (active) 1f else 0.55f
 
+    if (shop) {
+        val lamp = StoreDisplay.lamp(row.key)
+        Box(Modifier.zIndex(-1f).offset(y = (top + LINE - BAY + LIP).dp).size(W.dp, (BAY - LIP).dp).drawWithCache {
+            val wash = Brush.radialGradient(listOf(Color(lamp.tint).copy(alpha = 0.14f), Color.Transparent),
+                Offset(size.width * lamp.x, 0f), 290.dp.toPx())
+            onDrawBehind {
+                drawRect(Color(0xFF1A1515))
+                drawRect(wash)
+            }
+        })
+    }
     // The title, over the bay.
     Row(
         Modifier.offset(PX.dp, (top - TUP).dp).alpha(shade),
@@ -424,9 +439,21 @@ private fun Shelf(
             if (slot.x + slot.w < off - VIEW || slot.x > off + 2 * VIEW) return@forEachIndexed
             val focused = active && i == col
             key(o.id) {
+                val rest = remember(o.id, slot.w, slot.h, shop) {
+                    if (shop) {
+                        val px = SceneLayout.pxFor(o.item.consoleId, row.mode)
+                        StoreDisplay.pose(o.id, slot.w, slot.h, max(2.5f, ObjectFormat.of(o.item.consoleId).d * px))
+                    } else null
+                }
+                val angle = if (rest != null && !focused) Modifier.graphicsLayer {
+                    rotationY = rest.yaw
+                    rotationZ = rest.lean
+                    translationY = -rest.lift * density
+                    cameraDistance = 1000f * density
+                } else Modifier
                 ObjectTile(
                     o,
-                    Modifier.offset(slot.x.dp, (top + LINE - slot.h).dp).size(slot.w.dp, slot.h.dp).alpha(shade),
+                    Modifier.offset(slot.x.dp, (top + LINE - slot.h).dp).size(slot.w.dp, slot.h.dp).then(angle).alpha(shade),
                     focused,
                 ) { onTap(o) }
                 if (focused || row.labels) Caption(o, Modifier.offset(slot.x.dp, (top + LINE + LIP + 6).dp), focused)

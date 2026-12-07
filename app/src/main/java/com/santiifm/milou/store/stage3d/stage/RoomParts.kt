@@ -4,11 +4,14 @@ import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import com.google.android.filament.EntityManager
+import com.google.android.filament.LightManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.santiifm.milou.R
+import com.santiifm.milou.store.stage.SceneLayout
+import com.santiifm.milou.store.stage.StoreDisplay
 import com.santiifm.milou.store.stage3d.GpuMesh
 import com.santiifm.milou.store.stage3d.Mat4
 import com.santiifm.milou.store.stage3d.MeshData
@@ -17,6 +20,7 @@ import com.santiifm.milou.store.stage3d.StageSet
 import com.santiifm.milou.store.stage3d.Store3dCore
 import com.santiifm.milou.store.stage3d.TexturePool
 import com.santiifm.milou.store.stage3d.V3
+import com.santiifm.milou.store.stage3d.linearRgba
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -73,6 +77,18 @@ class RoomKit(val core: Store3dCore, private val resources: Resources) {
 
     fun setTransform(e: Int, m: Mat4) = tm.setTransform(tm.getInstance(e), m.m)
 
+    /** A pool of light fixed to the bay. Games scroll through it while the wall and wood stay lit. */
+    fun shelfLamp(parent: Int, line: Float, lamp: StoreDisplay.Lamp): Int {
+        val e = node(parent, Mat4().translate(lamp.x * SceneLayout.W, -line + 150f, 116f))
+        val rgb = linearRgba(lamp.tint)
+        LightManager.Builder(LightManager.Type.POINT)
+            .color(rgb[0], rgb[1], rgb[2])
+            .intensity(5_000_000_000f) // World distances are in shelf dp, including the inverse-square falloff.
+            .falloff(315f)
+            .build(engine, e)
+        return e
+    }
+
     fun destroyNode(e: Int, scene: Scene?) {
         scene?.removeEntity(e)
         if (rm.hasComponent(e)) rm.destroy(e)
@@ -97,8 +113,8 @@ class RoomKit(val core: Store3dCore, private val resources: Resources) {
     }
 
     /** A bay's back panel (StageSet.backMesh) under [parent], its top left at [at]. */
-    fun back(parent: Int, at: Mat4, width: Float, height: Float): Int {
-        val mesh = meshes.getOrPut("back:$width:$height") { GpuMesh.upload(engine, StageSet.backMesh(width, height)) }
+    fun back(parent: Int, at: Mat4, width: Float, height: Float, shop: Boolean): Int {
+        val mesh = meshes.getOrPut("back:$width:$height:$shop") { GpuMesh.upload(engine, StageSet.backMesh(width, height, shop)) }
         return furniture(parent, at, mesh, backMi, shadows = false)
     }
 

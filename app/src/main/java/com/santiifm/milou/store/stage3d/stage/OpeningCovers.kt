@@ -13,6 +13,7 @@ import com.santiifm.milou.store.model.Game
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout
+import com.santiifm.milou.store.stage.ShelfTracks
 import com.santiifm.milou.store.stage.SizeMode
 import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.KitFormat
@@ -149,12 +150,9 @@ class OpeningCovers internal constructor(
             "shelf-front-v1|$px|${item.id}|${item.coverName}|${item.parts.full}"
 
         internal fun visible(games: List<Game>): List<StoreItem.OfGame> {
-            var x = SceneLayout.PX
-            return games.take(MAX_FRONTS / 2).takeWhile {
-                val visible = x < SceneLayout.W
-                x += SceneLayout.size(it.consoleId, SizeMode.MIX).first + SceneLayout.GAP
-                visible
-            }.map(StoreItem::OfGame)
+            val items = games.take(MAX_FRONTS / 2).map(StoreItem::OfGame)
+            val slots = ShelfTracks.slots(items, SizeMode.MIX)
+            return items.filterIndexed { i, _ -> SceneLayout.PX + slots[i].x < SceneLayout.W }
         }
     }
 }

@@ -40,6 +40,8 @@ data class ObjLook(
     val sent: Boolean = false,
     val lift: Float = 0f,
     val lean: Float = 0f,
+    /** Resting yaw on a Store shelf. The front and spine prints suffice at these shallow angles. */
+    val shelfYaw: Float = 0f,
 )
 
 /**
@@ -311,7 +313,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 else { ptx = w * 0.42f; ptz = h * 0.16f; pty = -h * 0.02f; prx = -3f; pry = -16f; lidA = -150f }
                 sO = 0.35f; sS = 1.3f
             }
-            ObjState.SHELF -> Unit
+            ObjState.SHELF -> pry = s.shelfYaw
         }
         if (!(s.inspect && s.state == ObjState.OPEN)) pry += s.turn
         var m = floatArrayOf(0f, 0f, 0f, 0f, 0f)

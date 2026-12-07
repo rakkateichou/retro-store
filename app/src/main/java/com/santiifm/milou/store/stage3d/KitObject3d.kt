@@ -214,7 +214,8 @@ abstract class KitObject3d(
                 .scale(p.shadowScale, p.shadowScale, 1f).m)
         val left = MediumLift.shadowLeft(o, p.rx, p.ry, p.rz, w, h, d, above = -p.ty + h / 2 - 0.6f)
         val sent = MediumLift.sent(drop)
-        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity * left * MediumLift.onPlank(p.lift, p.lean, h, d) * sent)
+        val contact = MediumLift.onPlank(p.lift, p.lean, h, d, w, p.ry)
+        shadowMi.setParameter("baseColorFactor", 0f, 0f, 0f, p.shadowOpacity * left * contact * sent)
     }
 
     /**

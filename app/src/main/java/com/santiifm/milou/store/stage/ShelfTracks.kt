@@ -2,6 +2,7 @@ package com.santiifm.milou.store.stage
 
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ShelfKind
+import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.Focus
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreFocus
@@ -19,13 +20,14 @@ object ShelfTracks {
     fun mode(shelf: ShelfRow): SizeMode = if (shelf.kind == ShelfKind.CONSOLE) SizeMode.CON else SizeMode.MIX
 
     /** [shelf]'s games left to right on its track, at the 3D stage's exact sizes. */
-    fun slots(shelf: ShelfRow): List<SceneLayout.Slot> {
-        val mode = mode(shelf)
+    fun slots(shelf: ShelfRow): List<SceneLayout.Slot> = slots(shelf.items, mode(shelf))
+
+    fun slots(items: List<StoreItem>, mode: SizeMode): List<SceneLayout.Slot> {
         var x = 0f
-        return shelf.items.map {
+        return items.map {
             val f = ObjectFormat.of(it.consoleId)
             val px = SceneLayout.pxFor(it.consoleId, mode)
-            SceneLayout.Slot(x, f.w * px, f.h * px).also { s -> x += s.w + SceneLayout.GAP }
+            SceneLayout.Slot(x, f.w * px, f.h * px).also { s -> x += s.w + StoreDisplay.gapAfter(it.id) }
         }
     }
 

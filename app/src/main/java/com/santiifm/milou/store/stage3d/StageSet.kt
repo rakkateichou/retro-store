@@ -197,9 +197,10 @@ class StageSet(private val screen: ScreenRenderer, private val scene: Scene = sc
         const val BOOKEND_DEPTH = 64f
 
         /** dir-d.css `.d-back`'s mesh: [width] x [height] from its top left corner. */
-        fun backMesh(width: Float, height: Float): MeshData = MeshData().apply {
+        fun backMesh(width: Float, height: Float, shop: Boolean = false): MeshData = MeshData().apply {
             quad(0, V3(0f, 0f, 0f), V3(width, 0f, 0f), V3(width, -height, 0f), V3(0f, -height, 0f),
-                color = linearRgba(0xFF1A120C.toInt()), bottom = linearRgba(0xFF090604.toInt()))
+                color = linearRgba(if (shop) 0xFF392D28.toInt() else 0xFF1A120C.toInt()),
+                bottom = linearRgba(if (shop) 0xFF211C1B.toInt() else 0xFF090604.toInt()))
         }
     }
 }
