@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.catalog
 
+import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.store.model.GameKey
 import kotlin.random.Random
 
@@ -50,17 +51,15 @@ object Discovery {
         "%|" + genre.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "|%"
 
     /**
-     * One game per LaunchBox game and console, in the order of each one's first row: its best region's name. A game
-     * whose best is outside USA and World is left out (mostly not in a language the store's players read).
+     * One name per game and console, in first-row order. Prefer USA and World releases, then untagged releases
+     * (the Switch catalog doesn't label regions). A game with only other tagged regions is left out.
      */
     fun distinct(picks: List<RatedPick>): List<GameKey> {
-        val best = LinkedHashMap<Pair<String, Long>, RatedPick>()
-        for (p in picks) {
-            val k = p.consoleId to p.lbId
-            val had = best[k]
-            if (had == null || p.regionRank < had.regionRank) best[k] = p
+        val untagged = RomName.regionRank(emptyList())
+        return picks.groupBy { it.consoleId to it.lbId }.values.mapNotNull { names ->
+            names.asSequence().filter { it.regionGroup == 0 || it.regionRank == untagged }
+                .minByOrNull { it.regionRank }?.let { GameKey(it.consoleId, it.titleKey) }
         }
-        return best.values.filter { it.regionGroup == 0 }.map { GameKey(it.consoleId, it.titleKey) }
     }
 
     /** Genres too broad to say what a game is like: a game's other genre says more ("Action" and "Platform"). */

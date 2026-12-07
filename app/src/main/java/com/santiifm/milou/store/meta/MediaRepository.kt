@@ -277,10 +277,10 @@ class MediaRepository internal constructor(
         const val REFRESH_MS = 7L * 24 * 60 * 60 * 1000
 
         /**
-         * What this app reads of an index file: 2 added posters, 3 reads edition release years. A file last checked by an
-         * app that read less is asked about again at once, not a week later: the server's may have what it now reads.
+         * Recheck cached indexes on upgrade. Revision 2 added posters, 3 added edition years, and 4 picks up
+         * reconstructed front covers and the short Switch title for Ace Angler.
          */
-        const val READS = 3
+        const val READS = 4
 
         /** After a failed fetch, the platform isn't asked about again for this long. */
         const val RETRY_MS = 15L * 60 * 1000

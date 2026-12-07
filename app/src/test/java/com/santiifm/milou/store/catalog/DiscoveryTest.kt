@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.catalog
 
+import com.santiifm.milou.core.naming.RomName
 import com.santiifm.milou.store.model.GameKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -24,6 +25,18 @@ class DiscoveryTest {
             listOf(GameKey("n64", "magical tetris challenge"), GameKey("n64", "mario kart 64"), GameKey("gbc", "magical tetris challenge")),
             keys,
         )
+    }
+
+    @Test
+    fun `untagged Switch titles enter the rated pool and a preferred release wins duplicate matches`() {
+        val untagged = RomName.regionRank(emptyList())
+        val picks = listOf(
+            pick("switch", "japanese name", 1, rank = 3, group = 1),
+            pick("switch", "another game", 2, rank = untagged, group = 1),
+            pick("switch", "untagged name", 1, rank = untagged, group = 1),
+            pick("switch", "world name", 2, rank = 1),
+        )
+        assertEquals(listOf(GameKey("switch", "untagged name"), GameKey("switch", "world name")), Discovery.distinct(picks))
     }
 
     @Test

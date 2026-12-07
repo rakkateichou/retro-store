@@ -121,10 +121,16 @@ class BuildMediaIndexTest {
     }
 
     @Test
-    fun `Extra Tidy Edition shares the Switch game's media and keeps the physical release year`() {
+    fun `Switch catalog titles find their own games and box fronts in the published index`() {
         val name = "A Little to the Left"
         val game = LaunchBoxData.Game(438181, mapOf("Name" to name, "Platform" to "Nintendo Switch", "ReleaseDate" to "2022-11-09"))
-        val data = LaunchBoxData(listOf(game), emptyMap(), emptyMap())
+        val angler = LaunchBoxData.Game(457757, mapOf("Name" to "Ace Angler: Fishing Simulation Game for Nintendo Switch", "Platform" to "Nintendo Switch"))
+        val sequel = LaunchBoxData.Game(423385, mapOf("Name" to "Ace Angler: Fishing Spirits", "Platform" to "Nintendo Switch"))
+        val reconstructed = LaunchBoxData.Image("Box - Front - Reconstructed", "Asia", "original.png")
+        val front = LaunchBoxData.Image("Box - Front", "Japan", "sequel.jpg")
+        val data = LaunchBoxData(listOf(game, angler, sequel), emptyMap(), mapOf(
+            angler.id to listOf(reconstructed), sequel.id to listOf(reconstructed, front),
+        ))
         val overrides = BuildMediaIndex.readOverrides(File("overrides.json").readText())
         val index = BuildMediaIndex.build(data, mapOf("switch" to overrides.getValue("switch")), mapOf("switch" to listOf("Nintendo Switch"))).single()
         val out = tmp.newFolder()
@@ -133,6 +139,10 @@ class BuildMediaIndexTest {
         val base = read.find(name)!!
         assertEquals(2022, base.year)
         assertEquals(base.copy(year = 2024), read.find("$name Extra Tidy Edition"))
+        assertEquals(angler.id, read.find("Ace Angler")?.id)
+        assertEquals("original.png", read.find("Ace Angler")?.box)
+        assertEquals(sequel.id, read.find("Ace Angler: Fishing Spirits")?.id)
+        assertEquals("sequel.jpg", read.find("Ace Angler: Fishing Spirits")?.box)
     }
 
     @Test

@@ -125,7 +125,7 @@ object BuildMediaIndex {
             videoId = game.field("VideoURL")?.let(::youTubeId),
             titleShot = first("Screenshot - Game Title"),
             shots = ordered.filter { it.type == "Screenshot - Gameplay" }.map { it.fileName }.distinct().take(SHOTS),
-            box = first("Box - Front"),
+            box = first("Box - Front") ?: first("Box - Front - Reconstructed"),
             poster = first("Poster") ?: first("Advertisement Flyer - Front"),
             overview = game.field("Overview")?.let(::cutOverview),
             ratings = game.field("CommunityRatingCount")?.toIntOrNull()?.takeIf { it > 0 },
