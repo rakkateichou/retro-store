@@ -106,7 +106,7 @@ class CoverRepository @Inject constructor(
     private fun bundledUrl(platform: String, name: String, titleId: String?): String? {
         val index = bundled.computeIfAbsent(platform) {
             val entries = HashMap<String, String>()
-            GZIPInputStream(context.assets.open("cover-index/$it.tsv.gz")).bufferedReader().useLines { lines ->
+            GZIPInputStream(context.assets.open("cover-index/$it.idx")).bufferedReader().useLines { lines ->
                 lines.forEach { line ->
                     val split = line.indexOf('\t')
                     entries[line.substring(0, split)] = line.substring(split + 1)

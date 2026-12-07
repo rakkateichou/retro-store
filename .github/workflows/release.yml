@@ -131,6 +131,15 @@ jobs:
           ./gradlew -p tools/media-index test
           ./gradlew --stop
 
+      - name: Check packaged cover indexes
+        if: github.event_name == 'pull_request' || steps.plan.outputs.release == 'true'
+        run: |
+          set -euo pipefail
+          apk=(app/build/outputs/apk/release/*.apk)
+          for platform in psp psvita switch; do
+            unzip -p "${apk[0]}" "assets/cover-index/$platform.idx" | gzip -t
+          done
+
       # Room rewrites app/schemas when it compiles: it must still be what is committed, and what the last release has.
       - name: Check the Room schemas
         if: github.event_name == 'pull_request' || steps.plan.outputs.release == 'true'

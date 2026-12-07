@@ -39,7 +39,8 @@ def key(title):
 
 def write(platform, rows):
     assert rows
-    with (ASSETS / (platform + ".tsv.gz")).open("wb") as file:
+    # AAPT unpacks assets named *.gz and removes that suffix inside the APK.
+    with (ASSETS / (platform + ".idx")).open("wb") as file:
         with gzip.GzipFile(filename="", mode="wb", fileobj=file, mtime=0) as gz:
             for name, art in sorted(rows.items()):
                 gz.write(f"{name}\t{art}\n".encode())
