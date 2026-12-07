@@ -1,5 +1,6 @@
 package com.santiifm.milou.data.service
 
+import com.santiifm.milou.store.abandonware.AbandonwarePages
 import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.store.abandonware.ClassicFilesActivity
 import android.content.Intent
@@ -65,6 +66,7 @@ class DownloadService @Inject constructor(
     private val browseDao: BrowseDao,
     private val libraryRemover: LibraryRemover, // Milou r: removals from the library
     private val vita: VitaInstaller? = null, // Milou r: PS Vita games go into Vita3K (null in tests of other consoles)
+    private val classicPages: AbandonwarePages? = null,
 ) {
     val downloads: StateFlow<List<DownloadItemModel>> = downloadProgressTracker.downloads
 
@@ -363,6 +365,12 @@ class DownloadService @Inject constructor(
         }
     }
 
+    private suspend fun remoteUrl(file: DownloadableFileEntity): String {
+        if (file.consoleId !in AbandonwareCatalog.editions) return file.downloadUrl
+        return classicPages?.transfer(file.nameKey, file.downloadUrl)?.url
+            ?: throw java.io.IOException("The edition’s file is currently unavailable on My Abandonware")
+    }
+
     private suspend fun performHttpDownload(file: DownloadableFileEntity) {
         repeat(3) { attempt ->
             try {
@@ -387,7 +395,7 @@ class DownloadService @Inject constructor(
     private suspend fun performHttpDownloadToLibrary(file: DownloadableFileEntity) {
         // NoPayStation's list has most PS Vita PKGs' SHA-256; the other catalogs have no hashes.
         val expected = RangeDownload.Expected(file.fileSize, vita?.sha256Of(file))
-        val part = rangeDownload.fetch(file.downloadUrl, httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
+        val part = rangeDownload.fetch(remoteUrl(file), httpPartials.of(file.downloadUrl, file.leafName), expected) { input, output, offset, total ->
             // The speed limit is the shared budget's (streamWithProgress): no limit of this download's own.
             streamWithProgress(input, output, file, Float.POSITIVE_INFINITY, total, offset)
         }
@@ -409,7 +417,7 @@ class DownloadService @Inject constructor(
         var documentFile: DocumentFile? = null
 
         try {
-            val connection = downloadHttpClient.createConnection(file.downloadUrl)
+            val connection = downloadHttpClient.createConnection(remoteUrl(file))
             val contentLength = connection.contentLengthLong
             inputStream = connection.inputStream
 

@@ -64,7 +64,7 @@ class ClassicFilesActivity : ComponentActivity() {
         lifecycleScope.launch {
             val progress = AlertDialog.Builder(this@ClassicFilesActivity, android.R.style.Theme_Material_Dialog_Alert)
                 .setMessage("Opening the selected file…").setOnCancelListener { finish() }.show()
-            val ext = try { pages.extension(option) } catch (_: IOException) { null }
+            val ext = try { pages.transfer(file.nameKey, option.url)?.extension } catch (_: IOException) { null }
             if (isFinishing) return@launch
             progress.dismiss()
             if (ext == null) {

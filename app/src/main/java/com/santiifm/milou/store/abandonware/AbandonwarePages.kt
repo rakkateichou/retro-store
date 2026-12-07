@@ -15,6 +15,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Cookie
+import okhttp3.CookieJar
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.jsoup.Jsoup
@@ -25,6 +28,8 @@ import java.io.StringReader
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class ClassicTransfer(val url: String, val extension: String)
 
 @androidx.annotation.Keep
 data class ClassicDownload(val title: String, val url: String, val size: Long)
@@ -88,17 +93,31 @@ class AbandonwarePages @Inject constructor(@param:ApplicationContext private val
         }
     }
 
-    suspend fun extension(file: ClassicDownload): String? = withContext(Dispatchers.IO) {
-        client.newCall(Request.Builder().url(file.url).head().build()).execute().use { response ->
-            if (!response.isSuccessful || response.header("Content-Type").orEmpty().contains("text/html")) return@use null
-            val filename = response.header("Content-Disposition")?.let { FILENAME.find(it)?.groupValues?.get(1) }
-            val extension = (filename ?: response.request.url.pathSegments.last()).substringAfterLast('.', "").trim().lowercase()
-            extension.takeIf { it in setOf("zip", "7z", "rar", "iso", "exe", "msi", "img", "bin", "gz") }
+
+    /** A fresh visit with the publisher's anonymous session yields a short-lived file link. The queue keeps the original link. */
+    suspend fun transfer(slug: String, source: String): ClassicTransfer? = withContext(Dispatchers.IO) {
+        if (!SLUG.matches(slug) || !source.startsWith(AbandonwareCatalog.HOST + "/download/")) return@withContext null
+        val cookies = mutableMapOf<Triple<String, String, String>, Cookie>()
+        val session = client.newBuilder().followRedirects(false).cookieJar(object : CookieJar {
+            override fun saveFromResponse(url: HttpUrl, received: List<Cookie>) {
+                for (c in received) cookies[Triple(c.name, c.domain, c.path)] = c
+            }
+            override fun loadForRequest(url: HttpUrl) = cookies.values.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+        }).build()
+        val page = AbandonwareCatalog.page(slug)
+        session.newCall(Request.Builder().url(page).build()).execute().use {
+            if (!it.isSuccessful) return@withContext null
+        }
+        session.newCall(Request.Builder().url(source).header("Referer", page).build()).execute().use { response ->
+            val link = response.header("Location")?.let { response.request.url.resolve(it) } ?: return@use null
+            if (!response.isRedirect || !link.isHttps || !link.host.endsWith(".myabandonware.com")) return@use null
+            val ext = link.pathSegments.last().substringAfterLast('.', "").lowercase()
+            if (ext in EXTENSIONS) ClassicTransfer(link.toString(), ext) else null
         }
     }
 
     companion object {
-        private val FILENAME = Regex("""filename="?([^";]+)""", RegexOption.IGNORE_CASE)
+        private val EXTENSIONS = setOf("zip", "7z", "rar", "iso", "exe", "msi", "img", "bin", "gz", "dosz", "com")
         private val SLUG = Regex("[a-z0-9-]+")
         private const val TTL = 14L * 24 * 60 * 60 * 1000
 
