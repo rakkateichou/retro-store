@@ -45,6 +45,7 @@ class CaseMediaMotionTest {
             r.set(ObjLook(ObjState.OPEN), t0 - 2000 * ms)
             val lifted = pose(r, t0 - 1000 * ms)
             assertTrue(lifted.mediumShown && lifted.mz > r.d / 2)
+            assertTrue("floppy floats near the middle of the opened box", lifted.my in -r.h * 0.1f..0f)
             assertEquals(1f, lifted.mediumTurn, 0.001f)
             r.set(ObjLook(ObjState.FOCUS), t0 - 900 * ms)
 

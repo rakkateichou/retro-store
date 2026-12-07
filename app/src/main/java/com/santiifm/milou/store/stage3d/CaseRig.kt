@@ -359,7 +359,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                     }
                     MediumKind.UMD -> floatArrayOf(w * 0.12f, -h * 0.22f, d / 2 + h * 0.16f, -6f, if (dl) 196f else 16f)
                     MediumKind.CARD -> if (format.kind == ObjectKind.BOX)
-                        floatArrayOf(w * 0.10f, h * 0.22f, d / 2 + h * 0.42f, -8f, 16f)
+                        floatArrayOf(w * 0.10f, -h * 0.045f, d / 2 + h * 0.42f, -8f, 16f)
                     else if (s.zoom > 0f) floatArrayOf(w * 0.2f, -h * 0.34f, d / 2 + h * 0.4f, -10f, 20f)
                     else floatArrayOf(w * 0.02f, -h * 0.1f, d / 2 + h * 0.55f, -12f, 24f)
                     MediumKind.NONE -> m
