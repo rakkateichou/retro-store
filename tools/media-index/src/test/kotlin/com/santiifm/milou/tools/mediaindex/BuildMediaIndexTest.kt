@@ -1,5 +1,7 @@
 package com.santiifm.milou.tools.mediaindex
 
+import com.santiifm.milou.tools.mediaindex.BuildMediaIndex.TitleOverride
+
 import com.google.gson.JsonParser
 import com.santiifm.milou.core.media.MediaIndexFile
 import com.santiifm.milou.core.media.MediaKey
@@ -28,11 +30,11 @@ class BuildMediaIndexTest {
     )
 
     private fun data(source: File = xml) = LaunchBoxData.read(source, platforms)
-    private fun built(overrides: Map<String, Map<String, Long>> = emptyMap()) =
+    private fun built(overrides: Map<String, Map<String, TitleOverride>> = emptyMap()) =
         BuildMediaIndex.build(data(), overrides).associateBy { it.platform }
 
     /** Writes the index into a new folder and reads [platform]'s file back the way the app does. */
-    private fun published(platform: String, overrides: Map<String, Map<String, Long>> = emptyMap()): MediaIndexFile {
+    private fun published(platform: String, overrides: Map<String, Map<String, TitleOverride>> = emptyMap()): MediaIndexFile {
         val out = tmp.newFolder()
         BuildMediaIndex.write(BuildMediaIndex.build(data(), overrides), out, "2026-12-06")
         return File(out, "$platform.json.gz").inputStream().use { MediaIndexFile.readGz(it) }
@@ -107,16 +109,30 @@ class BuildMediaIndexTest {
 
     @Test
     fun `overrides are applied, checked and NO_MATCH switches a title off`() {
-        val nes = published("nes", mapOf("nes" to mapOf("Tetris" to 2004L, "Punch-Out!!" to MediaKey.NO_MATCH)))
+        val nes = published("nes", mapOf("nes" to mapOf("Tetris" to TitleOverride(2004), "Punch-Out!!" to TitleOverride(MediaKey.NO_MATCH))))
         assertEquals(2004L, nes.find("Tetris")?.id)
         assertNull(nes.find("Punch-Out!!"))
-        assertThrows(IllegalArgumentException::class.java) { built(mapOf("nes" to mapOf("Tetris" to 1001L))) }
-        assertThrows(IllegalArgumentException::class.java) { built(mapOf("xbox" to mapOf("Halo" to 1004L))) }
+        assertThrows(IllegalArgumentException::class.java) { built(mapOf("nes" to mapOf("Tetris" to TitleOverride(1001)))) }
+        assertThrows(IllegalArgumentException::class.java) { built(mapOf("xbox" to mapOf("Halo" to TitleOverride(1004)))) }
         assertEquals(
-            mapOf("nes" to mapOf("Tetris" to 2004L, "Nothing" to 0L)),
+            mapOf("nes" to mapOf("Tetris" to TitleOverride(2004), "Nothing" to TitleOverride(0))),
             BuildMediaIndex.readOverrides("""{"nes": {"Tetris": 2004, "Nothing": 0}}"""),
         )
-        assertEquals(emptyMap<String, Any>(), BuildMediaIndex.readOverrides(File("overrides.json").readText()))
+    }
+
+    @Test
+    fun `Extra Tidy Edition shares the Switch game's media and keeps the physical release year`() {
+        val name = "A Little to the Left"
+        val game = LaunchBoxData.Game(438181, mapOf("Name" to name, "Platform" to "Nintendo Switch", "ReleaseDate" to "2022-11-09"))
+        val data = LaunchBoxData(listOf(game), emptyMap(), emptyMap())
+        val overrides = BuildMediaIndex.readOverrides(File("overrides.json").readText())
+        val index = BuildMediaIndex.build(data, mapOf("switch" to overrides.getValue("switch")), mapOf("switch" to listOf("Nintendo Switch"))).single()
+        val out = tmp.newFolder()
+        BuildMediaIndex.write(listOf(index), out, "2026-12-07")
+        val read = File(out, "switch.json.gz").inputStream().use { MediaIndexFile.readGz(it) }
+        val base = read.find(name)!!
+        assertEquals(2022, base.year)
+        assertEquals(base.copy(year = 2024), read.find("$name Extra Tidy Edition"))
     }
 
     @Test

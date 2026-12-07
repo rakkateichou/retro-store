@@ -39,9 +39,15 @@ data class MediaIndexFile(
     /** Title key ([MediaKey.overrideKey]) to LaunchBox id, [MediaKey.NO_MATCH] for "none". */
     val overrides: Map<String, Long>,
     val games: Map<Long, MediaRecord>,
+    /** Catalog editions that shipped in a different year from the game whose media they share. */
+    val editionYears: Map<String, Int> = emptyMap(),
 ) {
     /** The game of a catalog title ([MediaKey.find]), or null. */
-    fun find(title: String): MediaRecord? = idOf(title)?.let { games[it] }
+    fun find(title: String): MediaRecord? {
+        val game = games[idOf(title)] ?: return null
+        val year = editionYears[MediaKey.overrideKey(title)] ?: return game
+        return game.copy(year = year)
+    }
 
     /** The LaunchBox id of a catalog title ([MediaKey.find]), or null: also in an index read without its games. */
     fun idOf(title: String): Long? = MediaKey.find(title, keys, overrides)
@@ -56,6 +62,11 @@ data class MediaIndexFile(
         w.name("keys").beginObject().also { keys.toSortedMap().forEach { (k, id) -> w.name(k).value(id) } }.endObject()
         w.name("overrides").beginObject()
             .also { overrides.toSortedMap().forEach { (k, id) -> w.name(k).value(id) } }.endObject()
+        if (editionYears.isNotEmpty()) {
+            w.name("editionYears").beginObject()
+            editionYears.toSortedMap().forEach { (title, year) -> w.name(title).value(year.toLong()) }
+            w.endObject()
+        }
         w.name("games").beginObject()
         for ((id, g) in games.toSortedMap()) {
             w.name(id.toString()).beginObject()
@@ -105,6 +116,7 @@ data class MediaIndexFile(
             var imageBase = IMAGE_BASE
             var keys = emptyMap<String, Long>()
             var overrides = emptyMap<String, Long>()
+            var editionYears = emptyMap<String, Int>()
             var games = emptyMap<Long, MediaRecord>()
             try {
                 r.beginObject()
@@ -116,6 +128,7 @@ data class MediaIndexFile(
                         "img" -> imageBase = r.nextString()
                         "keys" -> keys = r.ids()
                         "overrides" -> overrides = r.ids()
+                        "editionYears" -> if (withGames) editionYears = r.ids().mapValues { it.value.toInt() } else r.skipValue()
                         "games" -> if (withGames) games = r.games() else r.skipValue()
                         else -> r.skipValue()
                     }
@@ -127,7 +140,7 @@ data class MediaIndexFile(
                 throw IOException("not a media index: ${e.message}", e)
             }
             if (version < 1 || platform == null) throw IOException("not a media index (no version or platform)")
-            return MediaIndexFile(platform, launchBox, imageBase, keys, overrides, games)
+            return MediaIndexFile(platform, launchBox, imageBase, keys, overrides, games, editionYears)
         }
 
         private fun JsonReader.strings(): List<String> = buildList {

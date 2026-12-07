@@ -92,6 +92,8 @@ commit to this repository's `media-data` branch, only from the default branch an
 fetches a console's file from `https://raw.githubusercontent.com/rakkateichou/retro-store/media-data/` the first time
 the store needs it, asks again a week later with its ETag, and imports it into `game_meta`. Until a console's file is
 published its games have no facts. `tools/media-index/overrides.json` pins a title to a LaunchBox id (or to none).
+An edition can specify its own release year alongside the id. The Switch entry for A Little to the Left uses the
+game's media and the [2024 release year of the Extra Tidy Edition](https://www.wearesecretmode.com/news/a-little-to-the-left-extra-tidy-edition-out-now-in-europe).
 
 Trailers play in YouTube's IFrame player (android-youtube-player) from the privacy-enhanced host, with the app's id
 as the origin, only when A starts them; YouTube's oEmbed is asked first whether a video still plays embedded.

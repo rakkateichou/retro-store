@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.santiifm.milou.core.platform.PlatformCatalog
 import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.data.library.LibraryScanner
 import com.santiifm.milou.store.audio.StoreMusicHost
@@ -105,7 +106,14 @@ abstract class StoreActivity : ComponentActivity() {
             override fun handleOnBackPressed() = vm.dispatch(StoreInput.Press(Button.B, atMs = android.os.SystemClock.uptimeMillis()))
         })
         val coverSource = object : CoverSource {
-            override suspend fun url(consoleId: String, name: String) = covers.coverUrl(consoleId, name)
+            override suspend fun url(consoleId: String, name: String): String? {
+                covers.coverUrl(consoleId, name)?.let { return it }
+                val platform = PlatformCatalog.forConsole(consoleId) ?: return null
+                // A Switch box comes from the media index. Search can ask for it before its shelf has imported.
+                if (platform.libretroSystem != null || platform.id !in PlatformCatalog.LAUNCHBOX) return null
+                if (!media.get().ensure(consoleId)) return null
+                return covers.coverUrl(consoleId, name)
+            }
             override fun known(consoleId: String, name: String) = covers.knownUrl(consoleId, name)
         }
         setContent {

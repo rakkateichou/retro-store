@@ -70,8 +70,10 @@ class CoverRepository @Inject constructor(
         val url = CoverPick.pick(libretro?.url, libretro?.fits == true, box)
         // Remember misses only when the lists were there to say so.
         if (imported && (libretro == null || libretro.indexed)) {
-            urls[key] = url ?: ""
-            if (url != null) withContext(Dispatchers.IO) { saved.put(key, url) }
+            if (url != null) {
+                urls[key] = url
+                withContext(Dispatchers.IO) { saved.put(key, url) }
+            } else if (libretro != null) urls[key] = ""
         }
         return url
     }

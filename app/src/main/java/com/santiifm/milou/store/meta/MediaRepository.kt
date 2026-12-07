@@ -190,7 +190,9 @@ class MediaRepository internal constructor(
         // Read before the titles: if the games are built again meanwhile, the next ensure imports again.
         val builtAt = dao.storeBuiltAt(consoleId) ?: 0L
         val last = dao.importOf(consoleId)
-        if (last != null && last.platformId == platform && last.indexSha256 == state.sha256 && last.storeBuiltAt == builtAt) {
+        // A device can already have the new file from a weekly refresh under an older reader.
+        val fingerprint = "${state.sha256}:$READS"
+        if (last != null && last.platformId == platform && last.indexSha256 == fingerprint && last.storeBuiltAt == builtAt) {
             return true
         }
         val index = try {
@@ -211,7 +213,7 @@ class MediaRepository internal constructor(
         }
         dao.replaceConsole(
             consoleId, rows,
-            GameMetaImportEntity(consoleId, platform, state.sha256, builtAt, index.imageBase, rows.size, now()),
+            GameMetaImportEntity(consoleId, platform, fingerprint, builtAt, index.imageBase, rows.size, now()),
         )
         Log.i(TAG, "Matched ${rows.size} of $consoleId's ${titles.size} games in the media index of $platform")
         return true
@@ -275,10 +277,10 @@ class MediaRepository internal constructor(
         const val REFRESH_MS = 7L * 24 * 60 * 60 * 1000
 
         /**
-         * What this app reads of an index file: 2 since the posters ([MediaRecord.poster]). A file last checked by an
+         * What this app reads of an index file: 2 added posters, 3 reads edition release years. A file last checked by an
          * app that read less is asked about again at once, not a week later: the server's may have what it now reads.
          */
-        const val READS = 2
+        const val READS = 3
 
         /** After a failed fetch, the platform isn't asked about again for this long. */
         const val RETRY_MS = 15L * 60 * 1000

@@ -61,6 +61,7 @@ data class GameMetaImportEntity(
     @PrimaryKey val consoleId: String,
     /** The library platform whose index it came from ("psp"). */
     val platformId: String,
+    /** The file's SHA-256 and the reader revision that produced these rows (older imports stored just the hash). */
     val indexSha256: String,
     /** `store_builds.builtAt` of the games it matched, 0 when the console had none built. */
     val storeBuiltAt: Long,

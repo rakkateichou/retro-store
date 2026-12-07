@@ -176,6 +176,23 @@ class MediaRepositoryTest {
     }
 
     @Test
+    fun `an index fetched by an older app is reimported even when its ETag is unchanged`() = runBlocking {
+        val title = "Unknown Homebrew"
+        val edition = v1.copy(overrides = mapOf(title.lowercase() to dante.id), editionYears = mapOf(title.lowercase() to 2024))
+        server.serve("psp.json.gz", gz(edition), "\"edition\"")
+        media.ensure(PSP)
+        val dao = db.gameMetaDao()
+        val imported = dao.importOf(PSP)!!
+        // The old reader used the bare digest and didn't import the edition year.
+        dao.replaceConsole(PSP, emptyList(), imported.copy(indexSha256 = imported.indexSha256.substringBefore(':')))
+        val state = File(dir, "psp.state")
+        state.writeText(state.readText().replace("reads=${MediaRepository.READS}", "reads=2"))
+        assertTrue(media.ensure(PSP))
+        assertEquals(304, server.answers.last())
+        assertEquals(2024, media.meta(GameKey(PSP, title.lowercase()))?.year)
+    }
+
+    @Test
     fun `a changed file is imported again`() = runBlocking {
         media.ensure(PSP)
         now += MediaRepository.REFRESH_MS

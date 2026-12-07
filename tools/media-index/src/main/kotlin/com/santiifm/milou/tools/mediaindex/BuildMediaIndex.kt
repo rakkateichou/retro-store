@@ -29,7 +29,8 @@ import kotlin.system.exitProcess
  *
  * `overrides.json` is kept by hand, for the titles the keys get wrong: `{"<platform id>": {"<catalog title>": <id>}}`,
  * the title as the catalog has it without its groups ("Legend of Zelda, The - Majora's Mask 3D"), the id LaunchBox's
- * DatabaseID, or 0 for "this title has no LaunchBox game". An id that isn't a game of that platform fails the build.
+ * DatabaseID, or 0 for "this title has no LaunchBox game". A retail edition can use {"id": ..., "year": ...}
+ * to share the game's media while keeping its own release year. An id outside that platform fails the build.
  *
  * A platform with no games fails the build too: LaunchBox renamed it, and publishing an empty index would take the
  * facts away from every device; the last index stays published instead.
@@ -88,7 +89,7 @@ object BuildMediaIndex {
      */
     fun build(
         data: LaunchBoxData,
-        overrides: Map<String, Map<String, Long>> = emptyMap(),
+        overrides: Map<String, Map<String, TitleOverride>> = emptyMap(),
         platforms: Map<String, List<String>> = PlatformCatalog.LAUNCHBOX,
     ): List<MediaIndexFile> {
         val unknown = overrides.keys - platforms.keys
@@ -99,10 +100,12 @@ object BuildMediaIndex {
             val keys = MediaKey.index(games.map { g ->
                 MediaKey.Candidate(g.id, listOf(g.name) + data.alternateNames[g.id].orEmpty(), g.isReleased, data.images[g.id]?.size ?: 0)
             })
-            val own = overrides[platform].orEmpty().entries.associate { (title, id) -> MediaKey.overrideKey(title) to id }
-            val missing = own.filterValues { it != MediaKey.NO_MATCH && it !in records }
+            val own = overrides[platform].orEmpty().mapKeys { MediaKey.overrideKey(it.key) }
+            val ids = own.mapValues { it.value.id }
+            val missing = ids.filterValues { it != MediaKey.NO_MATCH && it !in records }
             require(missing.isEmpty()) { "overrides for $platform name games it doesn't have: $missing" }
-            MediaIndexFile(platform, launchBox, MediaIndexFile.IMAGE_BASE, keys, own, records)
+            val years = own.mapNotNull { (title, entry) -> entry.year?.let { title to it } }.toMap()
+            MediaIndexFile(platform, launchBox, MediaIndexFile.IMAGE_BASE, keys, ids, records, years)
         }
     }
 
@@ -140,12 +143,19 @@ object BuildMediaIndex {
         return t.take(OVERVIEW).substringBeforeLast(' ').trimEnd() + "…"
     }
 
-    fun readOverrides(json: String): Map<String, Map<String, Long>> {
+    data class TitleOverride(val id: Long, val year: Int? = null)
+
+    fun readOverrides(json: String): Map<String, Map<String, TitleOverride>> {
         val root = JsonParser.parseString(json)
         require(root.isJsonObject) { "overrides.json isn't a JSON object" }
         return root.asJsonObject.entrySet().associate { (platform, titles) ->
             require(titles.isJsonObject) { "overrides.json: $platform isn't an object of titles" }
-            platform to titles.asJsonObject.entrySet().associate { (title, id) -> title to id.asLong }
+            platform to titles.asJsonObject.entrySet().associate { (title, value) ->
+                val entry = if (value.isJsonObject) value.asJsonObject.let {
+                    TitleOverride(it.get("id").asLong, it.get("year")?.asInt)
+                } else TitleOverride(value.asLong)
+                title to entry
+            }
         }
     }
 
