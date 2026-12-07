@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
 import com.santiifm.milou.store.model.ObjectFormat
@@ -11,6 +12,7 @@ import com.santiifm.milou.store.stage.SceneLayout.TILE_W
 import com.santiifm.milou.store.stage.SceneLayout.W
 import kotlin.math.min
 import com.santiifm.milou.store.stage.StageScene
+import com.santiifm.milou.store.stage.World
 import com.santiifm.milou.store.stage3d.Animated
 import com.santiifm.milou.store.stage3d.Ease
 import com.santiifm.milou.store.stage3d.Glide
@@ -43,11 +45,12 @@ class Room3d(
     private val scope: CoroutineScope,
     /** Pixels per dp of the flat prints. */
     private val scale: Float,
+    resources: Resources,
     /** The posters the store's walls hang (none: box art printed as posters). */
     private val posterSource: PosterSource = PosterSource { null },
 ) : Animated {
     private val core = screen.core
-    val kit = RoomKit(core)
+    val kit = RoomKit(core, resources)
     private val engine = core.engine
     private val tm = kit.tm
     val scene = screen.scene
@@ -124,7 +127,7 @@ class Room3d(
         if (cur != null && cur.key == s.worldKey) {
             if (!cur.apply(planner.plan(s, cur.glideNow(now)), now, instant = false)) return
         } else {
-            val target = worlds.getOrPut(s.worldKey) { World3d(s.worldKey) }
+            val target = worlds.getOrPut(s.worldKey) { World3d(s.worldKey, s.world) }
             target.apply(planner.plan(s, target.glideNow(now)), now, instant = true)
             covering.switchTo(target.key)
             val veilNow = switch?.veil(now) ?: 0f
@@ -257,9 +260,10 @@ class Room3d(
 
     // ---------- a world ----------
 
-    inner class World3d(val key: String) {
+    inner class World3d(val key: String, val kind: World) {
         val root = kit.node(0)
         private val cam = kit.node(root)
+        private val wallpaper = if (kind == World.LIBRARY) kit.wallpaper(root).also(scene::addEntity) else null
         private val camGlide = Glide(0f)
         val rows = LinkedHashMap<String, Row3d>()
         var tiles: List<Tile3d>? = null
@@ -312,7 +316,10 @@ class Room3d(
 
         fun advance(now: Long): Boolean {
             var moving = camGlide.running(now)
-            kit.setTransform(cam, m.identity().translate(0f, camGlide.value(now), 0f))
+            val cameraY = camGlide.value(now)
+            kit.setTransform(cam, m.identity().translate(0f, cameraY, 0f))
+            wallpaper?.let { kit.setTransform(it, m.identity().translate(LibraryFurniture.WALL_X,
+                LibraryFurniture.wallY(cameraY), LibraryFurniture.WALL_Z)) }
             for (r in rows.values) if (r.advance(now)) moving = true
             return moving
         }
@@ -320,6 +327,7 @@ class Room3d(
         fun show(on: Boolean, force: Boolean = false) {
             if (on == shown && !force) return
             shown = on
+            wallpaper?.let { if (on) scene.addEntity(it) else scene.removeEntity(it) }
             rows.values.forEach { it.show(on) }
             tiles?.forEach { it.show(on) }
             heading?.show(on)
@@ -333,6 +341,7 @@ class Room3d(
             tiles?.forEach { it.destroy() }
             heading?.destroy()
             empty?.destroy()
+            wallpaper?.let { kit.destroyNode(it, scene) }
             kit.destroyNode(cam, null)
             kit.destroyNode(root, null)
         }
@@ -440,9 +449,11 @@ class Room3d(
         private var lastMode = MotionMode.FULL
 
         init {
-            plank = kit.plank(node, Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f), PLANK_W, depth, LIP)
+            val at = Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f)
+            plank = if (world.kind == World.LIBRARY) kit.oakShelf(node, at, PLANK_W, depth, LIP)
+                else kit.plank(node, at, PLANK_W, depth, LIP)
             scene.addEntity(plank)
-            if (first.back > 0f) {
+            if (first.back > 0f && world.kind != World.LIBRARY) {
                 back = kit.back(node, Mat4().translate(BACK_X, -(line0 - first.back), -depth / 2), BACK_W, first.back)
                 scene.addEntity(back)
             }

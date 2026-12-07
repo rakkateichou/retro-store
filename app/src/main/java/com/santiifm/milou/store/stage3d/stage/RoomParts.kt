@@ -1,10 +1,14 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import android.content.res.Resources
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import com.google.android.filament.EntityManager
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Scene
 import com.google.android.filament.Texture
+import com.google.android.filament.TextureSampler
+import com.santiifm.milou.R
 import com.santiifm.milou.store.stage3d.GpuMesh
 import com.santiifm.milou.store.stage3d.Mat4
 import com.santiifm.milou.store.stage3d.MeshData
@@ -22,7 +26,7 @@ import kotlinx.coroutines.withContext
  * What the room's parts share (main thread): one unit quad mesh for every flat print, the furniture's meshes and
  * materials (a plank of each size, a back panel of each height), and the pool of the flat prints' textures.
  */
-class RoomKit(val core: Store3dCore) {
+class RoomKit(val core: Store3dCore, private val resources: Resources) {
     val engine = core.engine
     val tm = engine.transformManager
     val rm = engine.renderableManager
@@ -39,7 +43,26 @@ class RoomKit(val core: Store3dCore) {
     private val meshes = HashMap<String, GpuMesh>()
     private val plankMi: MaterialInstance = core.material(Store3dCore.Finish.PLASTIC, null)
     private val backMi: MaterialInstance = core.material(Store3dCore.Finish.MATTE_PRINT, null)
+    private val finishes = mutableMapOf<Int, Pair<MaterialInstance, Texture>>()
 
+    private fun finish(drawable: Int): MaterialInstance = finishes.getOrPut(drawable) {
+        val texture = PrintShop.upload(core, BitmapFactory.decodeResource(resources, drawable), recycle = true)
+        val sampler = TextureSampler(TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+            TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.REPEAT).apply { anisotropy = 8f }
+        core.material(Store3dCore.Finish.MATTE_PRINT, texture).apply {
+            setParameter("baseColorMap", texture, sampler)
+        } to texture
+    }.first
+
+    fun wallpaper(parent: Int): Int {
+        val mesh = meshes.getOrPut("library-wall") { GpuMesh.upload(engine, LibraryFurniture.wallpaper()) }
+        return furniture(parent, Mat4(), mesh, finish(R.drawable.library_wallpaper), shadows = false)
+    }
+
+    fun oakShelf(parent: Int, at: Mat4, width: Float, depth: Float, lip: Float): Int {
+        val mesh = meshes.getOrPut("oak:$width:$depth:$lip") { GpuMesh.upload(engine, LibraryFurniture.shelf(width, depth, lip)) }
+        return furniture(parent, at, mesh, finish(R.drawable.library_oak), shadows = true, trim = backMi)
+    }
 
     /** A node under [parent] (0: none) at [at]. */
     fun node(parent: Int, at: Mat4 = Mat4()): Int {
@@ -79,9 +102,9 @@ class RoomKit(val core: Store3dCore) {
         return furniture(parent, at, mesh, backMi, shadows = false)
     }
 
-    private fun furniture(parent: Int, at: Mat4, mesh: GpuMesh, mi: MaterialInstance, shadows: Boolean): Int {
+    private fun furniture(parent: Int, at: Mat4, mesh: GpuMesh, mi: MaterialInstance, shadows: Boolean, trim: MaterialInstance = mi): Int {
         val e = node(parent, at)
-        mesh.renderable(engine, e, (0 until MeshData.MAX_GROUPS).associateWith { mi }, blended = false, shadows = false)
+        mesh.renderable(engine, e, mapOf(0 to mi, 1 to trim), blended = false, shadows = false)
         rm.setReceiveShadows(rm.getInstance(e), shadows)
         return e
     }
@@ -110,6 +133,11 @@ class RoomKit(val core: Store3dCore) {
         unit.destroy(engine)
         engine.destroyMaterialInstance(plankMi)
         engine.destroyMaterialInstance(backMi)
+        for ((material, texture) in finishes.values) {
+            engine.destroyMaterialInstance(material)
+            engine.destroyTexture(texture)
+        }
+        finishes.clear()
     }
 
     companion object {

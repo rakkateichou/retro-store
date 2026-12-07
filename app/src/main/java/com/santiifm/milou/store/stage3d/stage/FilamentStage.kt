@@ -166,7 +166,7 @@ class FilamentStage(
             screen = s
             val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope, facts)
             val density = context.resources.displayMetrics.density
-            val r = Room3d(s, loader, scope, density.coerceAtMost(3f), posters)
+            val r = Room3d(s, loader, scope, density.coerceAtMost(3f), context.resources, posters)
             room = r
             val dm = context.resources.displayMetrics
             page = PageStage3d(s, r, loader, shots, scope, density.coerceAtMost(3f), HandUp.mmPerDp(dm.xdpi, dm.density))

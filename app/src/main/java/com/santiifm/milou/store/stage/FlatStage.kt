@@ -46,15 +46,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.santiifm.milou.R
 import com.santiifm.milou.store.stage.SceneLayout.BAY
 import com.santiifm.milou.store.stage.SceneLayout.H
 import com.santiifm.milou.store.stage.SceneLayout.LINE
@@ -179,6 +191,22 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
     val cam = rememberGlide(
         camTarget, if (s.fast) SceneLayout.CAMERA_FAST_MS else SceneLayout.CAMERA_MS, SceneLayout.CAMERA_LAG, still,
     )
+    val paper = ImageBitmap.imageResource(R.drawable.library_wallpaper)
+    val oak = ImageBitmap.imageResource(R.drawable.library_oak)
+    Box(Modifier.fillMaxSize().drawWithCache {
+        val tile = SceneLayout.LIB_BAY.dp.toPx()
+        val scale = tile / paper.width
+        val brush = ShaderBrush(ImageShader(paper, TileMode.Repeated, TileMode.Repeated))
+        val extent = Size(size.width / scale, (size.height + tile) / scale)
+        onDrawBehind {
+            val scroll = cam.value.dp.toPx() % tile
+            withTransform({
+                translate(0f, -scroll)
+                scale(scale, scale, Offset.Zero)
+            }) { drawRect(brush, size = extent) }
+            drawRect(Color(0x990E180F))
+        }
+    })
     Box(Modifier.fillMaxSize().graphicsLayer { translationY = -cam.value * density }) {
         pack.planks.forEachIndexed { p, plank ->
             val top = SceneLayout.plankTop(p)
@@ -188,10 +216,23 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
             val focus = if (active) at?.second ?: -1 else -1
             val pulled = LibraryShelf.pull(plank, focus)
             val shade = if (active) 1f else 0.55f
-            Box(
-                Modifier.offset(0.dp, line.dp).size(W.dp, LIP.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF6A4A31), Color(0xFF180F0A)))),
-            )
+            Box(Modifier.offset(0.dp, line.dp).size(W.dp, (LIP + 31f).dp).drawWithCache {
+                val lip = LIP.dp.toPx()
+                val front = IntSize(size.width.toInt(), lip.toInt())
+                val shade = Brush.verticalGradient(
+                    listOf(Color(0x40FFF2D8), Color.Transparent, Color(0x660E0904)), endY = lip,
+                )
+                onDrawBehind {
+                    for (x in listOf(size.width * 0.12f, size.width * 0.88f)) {
+                        drawRect(Color(0xFF665037), Offset(x, lip), Size(5.dp.toPx(), 31.dp.toPx()))
+                        drawLine(Color(0xFFAD8D57), Offset(x, lip + 27.dp.toPx()),
+                            Offset(x + 10.dp.toPx(), lip), 2.5.dp.toPx())
+                    }
+                    drawImage(oak, srcOffset = IntOffset(0, oak.height * 4 / 5),
+                        srcSize = IntSize(oak.width, oak.height / 8), dstSize = front)
+                    drawRect(shade, size = Size(size.width, lip))
+                }
+            })
             plank.ends.forEachIndexed { i, e ->
                 Box(
                     Modifier.offset((PX + e.x + pulled.endShift[i]).dp, (line - e.h).dp).size(LibraryShelf.BOOKEND_T.dp, e.h.dp)
