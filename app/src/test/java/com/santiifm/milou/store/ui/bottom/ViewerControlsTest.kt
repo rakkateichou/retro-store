@@ -64,8 +64,10 @@ class ViewerControlsTest {
         rule.setContent {
             RetroStoreTheme {
                 StoreBottomScreen(state) { input ->
-                    sent += input
-                    if (input !is MediaInput.ImageFailed) state = StoreReducer.reduce(state, input).state
+                    if (input !is MediaInput.ImageFailed) {
+                        sent += input
+                        state = StoreReducer.reduce(state, input).state
+                    }
                 }
             }
         }

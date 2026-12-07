@@ -80,6 +80,17 @@ class MediaStripModelTest {
     }
 
     @Test
+    fun `shelf pictures can load before a trailer check including the libretro fallback`() = runBlocking {
+        index(PSP, row("locoroco", video = VIDEO, shots = listOf("a.png")))
+        boxes["LocoRoco (USA)"] = BOX
+        val key = StoreFixtures.game(PSP, "LocoRoco").key
+        val pictures = source.pictures(key, "LocoRoco (USA)")!!
+        assertNull(pictures.video)
+        assertEquals(listOf("$IMAGES/a.png", BOX.replace("/Named_Boxarts/", "/Named_Snaps/")), pictures.shots)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
     fun `the video first, then up to six gameplay shots, then the title screen`() = runBlocking {
         index(PSP, row("locoroco", video = VIDEO, shots = (1..8).map { "s$it.png" }, title = "t.png"))
         val m = strip(PSP, "LocoRoco")!!

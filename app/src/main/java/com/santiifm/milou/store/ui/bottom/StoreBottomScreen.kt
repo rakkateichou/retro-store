@@ -239,7 +239,7 @@ private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput)
         item, media, loaded,
         onTile = { i ->
             dispatch(StoreInput.Tap(TapTarget.OpenGame(item.id)))
-            dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true)))
+            dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true, itemId = media[i].id)))
         },
         onFailed = { dispatch(MediaInput.ImageFailed(it)) },
         onPull = { dispatch(StoreInput.Inspect(item.id, on = true)) },

@@ -19,7 +19,9 @@ object TurntablePrints {
      * while it downloads or is queued).
      */
     fun keys(game: TurntableGame, full: Boolean = true, grey: Boolean = false): List<PrintKey> =
-        ObjectPrints.keys(game.id, game.format, TIER, full = full, grey = grey).map { if (it.kind == PrintKind.BACK) back(game) else it }
+        ObjectPrints.keys(game.id, game.format, TIER, full = full, grey = grey).map {
+            if (it.kind == PrintKind.BACK) back(game) else ObjectPrints.withNoteFacts(it, game.facts)
+        }
 
     /** The grey copies, for a download that starts ([com.santiifm.milou.store.stage3d.KitObject3d.onNeedGrey]). */
     fun greyKeys(game: TurntableGame, full: Boolean): List<PrintKey> = ObjectPrints.greyKeys(game.id, game.format, TIER, full)

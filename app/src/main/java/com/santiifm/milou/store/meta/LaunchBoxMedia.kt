@@ -32,10 +32,15 @@ class LaunchBoxMedia internal constructor(
         dao, videos, covers::libretroUrl, db.invalidationTracker.createFlow(GAME_META).map { },
     )
 
-    override suspend fun media(key: GameKey, coverName: String): GameMedia? {
+    override suspend fun media(key: GameKey, coverName: String) = resolve(key, coverName, checkVideo = true)
+
+    /** The shelf can load pictures ahead of the cursor without making a trailer availability request. */
+    suspend fun pictures(key: GameKey, coverName: String) = resolve(key, coverName, checkVideo = false)
+
+    private suspend fun resolve(key: GameKey, coverName: String, checkVideo: Boolean): GameMedia? {
         if (dao.importOf(key.consoleId) == null) return null
         val meta = dao.meta(key.consoleId, key.titleKey)?.toMeta()
-        val playable = meta?.videoId?.let { videos.playable(it) } == true
+        val playable = checkVideo && meta?.videoId?.let { videos.playable(it) } == true
         val libretro = if (MediaPick.wantsLibretro(meta)) libretroBox(key.consoleId, coverName)?.let { LibretroShots.of(it) } else null
         return MediaPick.media(meta, playable, libretro)
     }

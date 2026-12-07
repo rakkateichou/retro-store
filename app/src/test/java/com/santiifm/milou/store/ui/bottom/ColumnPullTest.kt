@@ -1,5 +1,9 @@
 package com.santiifm.milou.store.ui.bottom
 
+import com.santiifm.milou.store.stage3d.KitFormats
+import com.santiifm.milou.store.stage3d.kit.CartKind
+import com.santiifm.milou.store.stage3d.kit.KitShapes
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,9 +23,11 @@ class ColumnPullTest {
 
     @Test
     fun `its picture is what the game is on`() {
-        assertEquals(PullMedium.DISC, ColumnPull.medium("sony_playstation_portable"))
-        assertEquals(PullMedium.DISC, ColumnPull.medium("sony_playstation_2"))
-        assertEquals(PullMedium.CART, ColumnPull.medium("nintendo_super_nintendo_entertainment_system"))
-        assertEquals(PullMedium.CARD, ColumnPull.medium("nintendo_nintendo_ds"))
+        assertEquals(null, ColumnPull.outline(KitFormats.PSP))
+        assertEquals(null, ColumnPull.outline(KitFormats.PS2))
+        assertEquals(CartKind.SNES.outline(), ColumnPull.outline(KitFormats.SNES))
+        assertEquals(CartKind.GBA.outline(), ColumnPull.outline(KitFormats.GBA))
+        assertEquals(KitShapes.dsCard(), ColumnPull.outline(KitFormats.NDS))
+        assertEquals(KitShapes.switchCard(), ColumnPull.outline(KitFormats.NSW))
     }
 }

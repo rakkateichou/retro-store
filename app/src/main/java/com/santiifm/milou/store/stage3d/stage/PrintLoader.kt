@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.stage3d.PrintKind
 import com.santiifm.milou.store.stage3d.CoverTones
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.ObjectPrints
@@ -45,6 +47,7 @@ class PrintLoader(
     private val covers: CoverSource,
     private val tones: CoverTones,
     private val scope: CoroutineScope,
+    private val facts: (StoreItem) -> GameMeta,
 ) {
     // A few arts in flight or just loaded: the drawn prints are pooled, the art itself is the image loader's to cache.
     private val arts = object : LinkedHashMap<String, Deferred<Bitmap?>>(16, 0.75f, true) {
@@ -82,13 +85,18 @@ class PrintLoader(
     }
 
     fun load(obj: KitObject3d, item: StoreItem, keys: List<PrintKey>) {
-        ObjectPrints.load(core, obj, keys) { missing, show ->
+        val noteFacts = if (keys.any { it.kind == PrintKind.LID }) {
+            val meta = facts(item)
+            BackFacts(item.parts.full, genre = meta.genre, year = meta.year?.toIntOrNull())
+        } else null
+        val prints = if (noteFacts == null) keys else keys.map { ObjectPrints.withNoteFacts(it, noteFacts) }
+        ObjectPrints.load(core, obj, prints) { missing, show ->
             scope.launch {
                 // As large as the prints' tier needs: a big-tier print is the turntable's too, whichever screen draws it.
                 val art = art(item, PrintLayout.artPx(missing.maxOfOrNull { it.tier } ?: 0)).await()
                 val drawn = withContext(Dispatchers.Default) {
                     ObjectPrints.draw(missing, art, item.parts.full, obj.format, tonesOf(item), obj.w, obj.h, obj.d, obj.px,
-                        obj.mz, BackFacts(item.parts.full))
+                        obj.mz, noteFacts = noteFacts)
                 }
                 if (obj.destroyed) drawn.values.forEach { it.recycle() }
                 else show(drawn).forEach { Log.w(TAG, "${item.id}: no print for ${it.kind} (tier ${it.tier})") }

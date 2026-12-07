@@ -22,6 +22,33 @@ class WearTest {
     private val titles = (1..400).map { "Game number $it" }
 
     @Test
+    fun `a dated loan or receipt follows the game and hardware and stays in the past`() {
+        fun notes(year: Int?, current: Int = 2026) =
+            CaseNotes(KitFormats.NSW, BackFacts("A game", year = year), 6, current)
+        assertEquals("lent to Robin\nsummer '22", notes(2021).sticky)
+        assertEquals(2022, notes(2021).year)
+        for (year in listOf(null, 2003, 2025, 2026, 2027)) {
+            assertEquals(null, notes(year).year)
+            assertEquals("lent to Robin\nback by Sunday", notes(year).sticky)
+        }
+        assertEquals("lent to Robin\nsummer '04",
+            CaseNotes(KitFormats.GC, BackFacts("A game", year = 2003), 6, 2026).sticky)
+    }
+
+    @Test
+    fun `the slips suit the console and the kind of game`() {
+        assertTrue("dock" in CaseNotes(KitFormats.NSW, null, 4).sticky)
+        assertTrue("stylus" in CaseNotes(KitFormats.NDS, null, 4).sticky)
+        assertTrue("memory card" in CaseNotes(KitFormats.GC, null, 4).sticky)
+        assertEquals("BEST LAPS", CaseNotes(KitFormats.GC, BackFacts("Racer", genre = "Racing"), 2).scoreHeading)
+        assertEquals("PLAY TIME", CaseNotes(KitFormats.GC, null, 2).scoreHeading)
+        val farm = BackFacts("Harvest Moon: A Wonderful Life", year = 2003)
+        val copy = Wear.of(farm.title)
+        assertEquals(Wear.Note.STICKY, copy.note)
+        assertEquals("water the crops\nbefore town", CaseNotes(KitFormats.GC, farm, copy.noteVariant).sticky)
+    }
+
+    @Test
     fun `the same game wears the same way, and about the chosen share of boxes has a note`() {
         assertEquals(Wear.of("Some Game"), Wear.of("Some Game"))
         val notes = titles.count { Wear.of(it).note != null } / titles.size.toFloat()

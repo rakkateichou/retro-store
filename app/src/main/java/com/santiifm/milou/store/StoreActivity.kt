@@ -25,7 +25,9 @@ import com.santiifm.milou.store.media.MusicDuck
 import com.santiifm.milou.store.screen2.CompanionPrefs
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.meta.MediaRepository
+import com.santiifm.milou.store.meta.LaunchBoxMedia
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.stage3d.stage.FilamentStage
 import com.santiifm.milou.store.stage3d.stage.PosterSource
 import com.santiifm.milou.store.stage3d.stage.ShotSource
@@ -52,6 +54,7 @@ abstract class StoreActivity : ComponentActivity() {
     /** The 3D stage (the flat one where Filament can't start); [EXTRA_SCREENSHOTS] shows every change at once. */
     private val stage: Stage by lazy {
         FilamentStage(
+            facts = { item -> vm.state.value.data.metaOf(item.gameKey) },
             screenshots = intent?.getBooleanExtra(EXTRA_SCREENSHOTS, false) == true,
             // A game page's backdrop: its screenshots from the media index.
             shots = ShotSource { item -> (item as? StoreItem.OfGame)?.let { media.get().meta(it.game.key)?.shots }.orEmpty() },
@@ -64,6 +67,9 @@ abstract class StoreActivity : ComponentActivity() {
 
     @Inject
     lateinit var media: dagger.Lazy<MediaRepository>
+
+    @Inject
+    lateinit var shelfMedia: dagger.Lazy<LaunchBoxMedia>
 
     @Inject
     lateinit var covers: CoverRepository
@@ -110,7 +116,9 @@ abstract class StoreActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.CREATED) { vm.leave.collect { finish() } }
         }
-        StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, vm::dispatch)
+        StoreBottom.attach(this, screenPrefs.enabled, vm.state, coverSource, { game ->
+            shelfMedia.get().pictures(game.game.key, game.coverName)
+        }, vm::dispatch)
         SettingsAsks.attach(this, vm.settingsAsks, vm::dispatch) // Start's settings: the folder picker, all files access
     }
 

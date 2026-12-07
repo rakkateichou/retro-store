@@ -28,6 +28,23 @@ class ViewerReducerTest {
     private val shots = (1..3).map { "https://images.launchbox-app.com/shot$it.png" }
     private val title = "https://images.launchbox-app.com/title.png"
 
+    @Test
+    fun `a trailer arriving during a shelf tap keeps the tapped screenshot and supersedes the preview`() {
+        val shelf = StoreFixtures.loaded()
+        val item = StoreReducer.current(shelf)!!
+        val key = item.gameKey!!
+        val pictures = MediaInput.PicturesReady(key, GameMedia(shots = shots))
+        var state = shelf.input(pictures)
+        assertTrue(state.data.media.games.getValue(key).picturesOnly)
+        state = state.input(StoreInput.Tap(TapTarget.OpenGame(item.id)))
+            .input(MediaInput.Loaded(key, GameMedia(VIDEO, shots)))
+            .input(pictures)
+            .input(MediaInput.Tap(MediaTap.Tile(0, leavesPage = true, itemId = shots[0])))
+        assertEquals(shots[0], state.media.tileId)
+        assertEquals(1, state.media.tile)
+        assertEquals(VIDEO, state.data.media.games.getValue(key).video)
+    }
+
     /** The featured game's page, its media loaded: the video, three shots, the title screen. */
     private fun page(media: GameMedia = GameMedia(VIDEO, shots, title)): StoreState {
         val s = StoreFixtures.loaded().go(Button.A)

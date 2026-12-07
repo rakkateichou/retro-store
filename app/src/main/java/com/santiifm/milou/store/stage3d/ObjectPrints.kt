@@ -50,6 +50,11 @@ object ObjectPrints {
 
     private const val WORN = ":worn"
 
+    fun withNoteFacts(key: PrintKey, facts: BackFacts): PrintKey =
+        if (key.kind == PrintKind.LID && (facts.year != null || facts.genre != null))
+            key.copy(gameId = "${key.gameId}#note:${facts.year}:${facts.genre.orEmpty()}")
+        else key
+
     /**
      * The prints an object of [format] shows at [tier]: the front set (cover, spine; a jewel case's hinge strip), and
      * with [full] what an object that opens or turns round also shows (d-kit.js `tier` 2: the back, the inside, the
@@ -116,6 +121,7 @@ object ObjectPrints {
         mz: Float = 1f,
         facts: BackFacts? = null,
         shot: Bitmap? = null,
+        noteFacts: BackFacts? = facts,
     ): Map<PrintKey, Bitmap> {
         if (keys.isEmpty()) return emptyMap()
         if (format.kind == ObjectKind.CART) return CartridgePrints.draw(keys, art, title, format, tones, px, facts?.region)
@@ -145,7 +151,7 @@ object ObjectPrints {
                     val layout = BackPrint.layout(facts ?: BackFacts(title), format, w, h, big, hasShot = shot != null)
                     BackPrint.draw(layout, tones, shot, it[0], it[1])
                 }
-                PrintKind.LID -> PrintLayout.textureSize(w, h, k.tier).let { CasePrints.lidInside(art, title, format, tones, it[0], it[1]) }
+                PrintKind.LID -> PrintLayout.textureSize(w, h, k.tier).let { CasePrints.lidInside(art, title, format, tones, it[0], it[1], noteFacts) }
                 PrintKind.LABEL -> when (format.medium) {
                     MediumKind.DISC -> {
                         val dia = format.discMm * mpx
@@ -204,7 +210,7 @@ object ObjectPrints {
      */
     fun load(
         core: Store3dCore,
-        obj: KitObject3d,
+        obj: PrintTarget<PrintKey>,
         keys: List<PrintKey>,
         draw: (missing: List<PrintKey>, show: (Map<PrintKey, Bitmap>) -> List<PrintKey>) -> Unit,
     ) = load(core.prints, obj, keys, upload = { bmp ->

@@ -10,8 +10,11 @@ import com.santiifm.milou.store.screen2.CompanionSource
 import com.santiifm.milou.store.stage3d.turntable.Turntable3d
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
+import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.ui.bottom.LocalTurntable
 import com.santiifm.milou.store.ui.bottom.StoreBottomScreen
+import com.santiifm.milou.store.ui.bottom.PreloadStoreShots
 import com.santiifm.milou.store.ui.theme.CoverSource
 import com.santiifm.milou.store.ui.theme.Retro
 import com.santiifm.milou.store.ui.theme.RetroStoreTheme
@@ -29,12 +32,14 @@ object StoreBottom {
         enabled: StateFlow<Boolean>,
         state: StateFlow<StoreState>,
         covers: CoverSource?,
+        pictures: (suspend (StoreItem.OfGame) -> GameMedia?)? = null,
         dispatch: (StoreInput) -> Unit,
     ): CompanionHost {
         // The details panel's turntable in 3D (the box art when Filament can't start).
         val turntable = Turntable3d.Factory(covers ?: CoverSource { _, _ -> null })
         return CompanionHost.attach(activity, Source(enabled), backgroundArgb = Retro.bg.toArgb()) {
             val s by state.collectAsStateWithLifecycle()
+            if (pictures != null) PreloadStoreShots(s, pictures, dispatch)
             RetroStoreTheme(covers) {
                 CompositionLocalProvider(LocalTurntable provides turntable) { StoreBottomScreen(s, dispatch) }
             }

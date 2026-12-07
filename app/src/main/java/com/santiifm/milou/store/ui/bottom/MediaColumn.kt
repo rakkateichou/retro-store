@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -52,6 +54,7 @@ import com.santiifm.milou.store.model.ScreenShape
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.turntable.TurntableZoom
 import com.santiifm.milou.store.state.MediaItem
+import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.ui.parts.CoverArt
 import com.santiifm.milou.store.ui.parts.Icon
 import com.santiifm.milou.store.ui.theme.MediaIcons
@@ -112,7 +115,7 @@ fun MediaColumn(
                 }
             }
         }
-        val medium = remember(item.consoleId) { ColumnPull.medium(item.consoleId) }
+        val format = remember(item.consoleId) { ObjectFormat.of(item.consoleId) }
         Box(modifier.fillMaxSize().nestedScroll(connection)) {
         Column(
             // It runs from the screen's top edge to its bottom one: at rest its first tile lines up with the details'
@@ -130,18 +133,27 @@ fun MediaColumn(
             val pixel = remember(item.consoleId) { ObjectFormat.isPixelArt(item.consoleId) }
             media.forEachIndexed { i, m -> ColumnTile(m, if (m is MediaItem.Video) VIDEO_SHAPE else shape, pixel && m !is MediaItem.Video, { onTile(i) }, onFailed) }
         }
-        PullPicture(medium, { pull.floatValue }, Modifier.align(Alignment.TopCenter))
+        PullPicture(format, { pull.floatValue }, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
 /**
- * The pull's picture in the gap it opens over the first tile: the game's [medium] growing as the column is pulled
+ * The pull's picture in the gap it opens over the first tile: the medium in [format] growing as the column is pulled
  * ([pull], dp) and turning with it, ringed in the accent once letting go will send it down. Read as it draws: a pull
  * redraws it, nothing recomposes.
  */
 @Composable
-private fun PullPicture(medium: PullMedium, pull: () -> Float, modifier: Modifier) {
+private fun PullPicture(format: KitFormat, pull: () -> Float, modifier: Modifier) {
+    val shell = remember(format) {
+        ColumnPull.outline(format)?.let { points ->
+            Path().apply {
+                moveTo(points.first().x, points.first().y)
+                for (i in 1 until points.size) lineTo(points[i].x, points[i].y)
+                close()
+            }
+        }
+    }
     Canvas(modifier.size(PULL_BOX.dp).testTag("bottom:media:pull")) {
         val p = pull()
         if (p <= 0f) return@Canvas
@@ -151,33 +163,28 @@ private fun PullPicture(medium: PullMedium, pull: () -> Float, modifier: Modifie
         val c = Offset(size.width / 2f, cy)
         val r = (PULL_BOX / 2f - 3f).dp.toPx() * (0.35f + 0.65f * k)
         val alpha = (k * 1.6f).coerceIn(0f, 1f)
-        if (ColumnPull.armed(p)) drawCircle(Retro.accent.copy(alpha = 0.9f), r + 3.dp.toPx(), c, style = Stroke(2.dp.toPx()))
         rotate(ColumnPull.turn(p), c) {
-            when (medium) {
-                PullMedium.DISC -> {
-                    drawCircle(Brush.sweepGradient(DISC_SHEEN, c), r, c, alpha = alpha)
-                    drawCircle(Color(0x33000000), r, c, alpha = alpha, style = Stroke(0.8.dp.toPx()))
-                    drawCircle(Color(0xFFB8BCC4), r * 0.34f, c, alpha = alpha)
-                    drawCircle(Retro.bg, r * 0.15f, c, alpha = alpha)
-                }
-                PullMedium.CART -> {
-                    val w = r * 1.6f
-                    val h = r * 1.8f
-                    val tl = Offset(c.x - w / 2, c.y - h / 2)
-                    drawRoundRect(Color(0xFF8E9098), tl, Size(w, h), CornerRadius(r * 0.18f), alpha = alpha)
-                    for (i in 0 until 3) {
-                        val y = tl.y + h * (0.06f + 0.06f * i)
-                        drawRect(Color(0xFF6E7078), Offset(tl.x + w * 0.18f, y), Size(w * 0.64f, h * 0.025f), alpha = alpha)
-                    }
-                    drawRoundRect(Retro.accent, Offset(tl.x + w * 0.14f, tl.y + h * 0.3f), Size(w * 0.72f, h * 0.52f), CornerRadius(r * 0.08f), alpha = alpha)
-                }
-                PullMedium.CARD -> {
-                    val w = r * 1.3f
-                    val h = r * 1.7f
-                    val tl = Offset(c.x - w / 2, c.y - h / 2)
-                    drawRoundRect(Color(0xFF3A3A42), tl, Size(w, h), CornerRadius(r * 0.14f), alpha = alpha)
-                    drawRoundRect(Retro.accent, Offset(tl.x + w * 0.12f, tl.y + h * 0.1f), Size(w * 0.76f, h * 0.62f), CornerRadius(r * 0.06f), alpha = alpha)
-                    for (i in 0 until 5) drawRect(Color(0xFFC9A54A), Offset(tl.x + w * (0.14f + 0.15f * i), tl.y + h * 0.82f), Size(w * 0.09f, h * 0.12f), alpha = alpha)
+            if (shell == null) {
+                if (ColumnPull.armed(p)) drawCircle(Retro.accent.copy(alpha = 0.9f), r + 3.dp.toPx(), c, style = Stroke(2.dp.toPx()))
+                drawCircle(Brush.sweepGradient(DISC_SHEEN, c), r, c, alpha = alpha)
+                drawCircle(Color(0x33000000), r, c, alpha = alpha, style = Stroke(0.8.dp.toPx()))
+                drawCircle(Color(0xFFB8BCC4), r * 0.34f, c, alpha = alpha)
+                drawCircle(Retro.bg, r * 0.15f, c, alpha = alpha)
+            } else {
+                val w = format.card?.w ?: format.w
+                val h = format.card?.h ?: format.h
+                val scale = 2f * r / kotlin.math.hypot(w, h)
+                withTransform({
+                    translate(c.x - w * scale / 2, c.y - h * scale / 2)
+                    scale(scale, scale, Offset.Zero)
+                }) {
+                    drawPath(shell, Color(format.card?.top ?: format.shell), alpha = alpha)
+                    val armed = ColumnPull.armed(p)
+                    drawPath(shell, if (armed) Retro.accent else Retro.text2, alpha = alpha,
+                        style = Stroke((if (armed) 2.dp else 1.dp).toPx() / scale))
+                    val label = format.cart?.label ?: format.card!!.label
+                    drawRoundRect(Retro.accent, Offset(label[0], label[1]), Size(label[2], label[3]),
+                        CornerRadius(w * 0.04f), alpha = alpha * 0.7f)
                 }
             }
         }
@@ -197,7 +204,7 @@ private fun ColumnTile(m: MediaItem, shape: Float, pixel: Boolean, onTap: () -> 
     ) {
         AsyncImage(
             // A trailer's without its black bars (TrailerThumbs).
-            model = if (video) TrailerThumbs.model(m.image) else m.image, contentDescription = null,
+            model = if (video) TrailerThumbs.model(m.image) else shotRequest(m.image, shape), contentDescription = null,
             contentScale = if (video) ContentScale.Crop else ContentScale.FillBounds,
             filterQuality = if (pixel) FilterQuality.None else FilterQuality.Low,
             onError = { onFailed(m.image) },

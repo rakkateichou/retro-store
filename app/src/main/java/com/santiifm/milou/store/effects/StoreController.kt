@@ -233,7 +233,8 @@ class StoreController(
                 val now = StoreReducer.current(state()) ?: item
                 val key = now?.gameKey ?: return@launch
                 // Milou r: the bottom screen shows the game's media where the turntable stood.
-                if (key !in state().data.media.games) media.run(MediaEffect.Load(key, now.coverName))
+                val known = state().data.media.games[key]
+                if (known == null || known.picturesOnly) media.run(MediaEffect.Load(key, now.coverName))
                 if (key !in state().data.versions) loadVersions(key)
             }
         }

@@ -228,7 +228,7 @@ object CasePrints {
      * art fitted, or the placeholder cover), and a keep case's two clips by the hinge. As laid out on the face, seen
      * from inside the case.
      */
-    fun lidInside(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int): Bitmap {
+    fun lidInside(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int, facts: BackFacts? = null): Bitmap {
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
@@ -264,7 +264,7 @@ object CasePrints {
             }
         }
         // Sometimes something left in the box by whoever had it before.
-        Wear.note(c, Wear.of(title), man, mm)
+        Wear.note(c, Wear.of(title), man, mm, f, facts ?: BackFacts(title))
         return bmp
     }
 

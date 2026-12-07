@@ -29,6 +29,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.santiifm.milou.store.input.HandUp
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.FlatStage
 import com.santiifm.milou.store.stage.Stage
 import com.santiifm.milou.store.stage.PullGesture
@@ -59,6 +61,7 @@ class FilamentStage(
     private val screenshots: Boolean = false,
     private val shots: ShotSource = ShotSource { emptyList() },
     private val posters: PosterSource = PosterSource { null },
+    private val facts: (StoreItem) -> GameMeta = { GameMeta.NONE },
 ) : Stage {
     private val flat = FlatStage()
     private var failed by mutableStateOf(false)
@@ -90,7 +93,7 @@ class FilamentStage(
         }
         val context = LocalContext.current
         val covers = LocalCoverSource.current
-        val host = remember { Host.start(context, covers, shots, posters) }
+        val host = remember { Host.start(context, covers, shots, posters, facts) }
         if (host == null) {
             flat.Content(scene, onTap, modifier)
             LaunchedEffect(Unit) { failed = true }
@@ -146,6 +149,7 @@ class FilamentStage(
         private val covers: CoverSource,
         private val shots: ShotSource,
         private val posters: PosterSource,
+        private val facts: (StoreItem) -> GameMeta,
     ) {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var screen: ScreenRenderer? = null
@@ -160,7 +164,7 @@ class FilamentStage(
             // The core's clock: one Choreographer callback draws both screens' frames (the turntable's is on it too).
             val s = ScreenRenderer(core, core.clock, sv)
             screen = s
-            val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope)
+            val loader = PrintLoader(context, core, covers, CoverTones.of(context), scope, facts)
             val density = context.resources.displayMetrics.density
             val r = Room3d(s, loader, scope, density.coerceAtMost(3f), posters)
             room = r
@@ -241,8 +245,8 @@ class FilamentStage(
 
         companion object {
             /** A host on the shared engine; null when Filament can't load (the JVM tests). */
-            fun start(context: Context, covers: CoverSource, shots: ShotSource, posters: PosterSource): Host? = try {
-                Host(context, Store3dCore.acquire(), covers, shots, posters)
+            fun start(context: Context, covers: CoverSource, shots: ShotSource, posters: PosterSource, facts: (StoreItem) -> GameMeta): Host? = try {
+                Host(context, Store3dCore.acquire(), covers, shots, posters, facts)
             } catch (t: Throwable) {
                 Log.w(TAG, "No Filament: the flat stage stands in", t)
                 null

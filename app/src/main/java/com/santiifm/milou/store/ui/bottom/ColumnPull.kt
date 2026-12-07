@@ -1,14 +1,13 @@
 package com.santiifm.milou.store.ui.bottom
 
-import com.santiifm.milou.store.model.ObjectFormat
-import com.santiifm.milou.store.stage3d.MediumKind
-import com.santiifm.milou.store.stage3d.ObjectKind
+import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.stage3d.kit.KitShapes
 
 /**
  * Milou r: the media column pulled down from its top, as a list is pulled to refresh: past [ARM_DP] the game's medium
  * is sent down to be looked at ([com.santiifm.milou.store.state.StoreInput.Inspect]), as a pull on the top screen's
  * game does. The finger's travel counts for [RESIST] of it, up to [MAX_DP]; over the pull the medium's little picture
- * grows and turns ([PullMedium]). Pure; distances in dp.
+ * grows and turns. Distances are in dp.
  */
 object ColumnPull {
     /** The column pulled [pull] dp moves [dy] dp more with the finger (up is less): how far it is pulled now. */
@@ -23,21 +22,11 @@ object ColumnPull {
     /** The picture's turn, degrees: it spins as the finger pulls. */
     fun turn(pull: Float): Float = pull * TURN_PER_DP
 
-    /** The picture of what the game's on: its disc, its cartridge, its card. */
-    fun medium(consoleId: String): PullMedium {
-        val f = ObjectFormat.of(consoleId)
-        return when {
-            f.kind == ObjectKind.CART -> PullMedium.CART
-            f.medium == MediumKind.DISC || f.medium == MediumKind.UMD -> PullMedium.DISC
-            else -> PullMedium.CARD
-        }
-    }
+    /** The same outline as the medium in the case. Discs and UMDs use the round indicator. */
+    fun outline(format: KitFormat) = format.cart?.outline() ?: format.card?.let(KitShapes::card)
 
     const val ARM_DP = 84f
     const val MAX_DP = 128f
     const val RESIST = 0.5f
     const val TURN_PER_DP = 4.2f
 }
-
-/** The little medium the column's pull shows. */
-enum class PullMedium { DISC, CART, CARD }

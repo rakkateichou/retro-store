@@ -13,6 +13,8 @@ data class GameMedia(
     val shots: List<String> = emptyList(),
     /** The title screen. */
     val titleShot: String? = null,
+    /** Shelf pictures are ready, but the selected game's trailer still needs its normal availability check. */
+    val picturesOnly: Boolean = false,
 )
 
 /** Something on a game page's media strip, and in the viewer. */
@@ -129,7 +131,7 @@ sealed interface MediaTap {
      * A tile of the strip: shows it in the viewer. [leavesPage]: a tile of the media beside a shelf, whose page opened
      * only to show it: closing the viewer goes back to the shelf ([Viewer.leavesPage]).
      */
-    data class Tile(val index: Int, val leavesPage: Boolean = false) : MediaTap
+    data class Tile(val index: Int, val leavesPage: Boolean = false, val itemId: String? = null) : MediaTap
 
     data object PlayPause : MediaTap
 
@@ -145,6 +147,8 @@ sealed interface MediaTap {
 
 /** The media strip's and the viewer's inputs. */
 sealed interface MediaInput : StoreInput {
+    data class PicturesReady(val key: GameKey, val pictures: GameMedia) : MediaInput
+
     /** [key]'s media came (or came again, after a media index import); null: it has none. */
     data class Loaded(val key: GameKey, val media: GameMedia?) : MediaInput
 

@@ -16,6 +16,7 @@ import com.santiifm.milou.store.stage3d.PrintKey
 import com.santiifm.milou.store.stage3d.PrintKind
 import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.PrintShop
+import com.santiifm.milou.store.stage3d.PrintTarget
 import com.santiifm.milou.store.stage3d.ScreenRenderer
 import com.santiifm.milou.store.stage3d.StageSet
 import com.santiifm.milou.store.stage3d.Store3dCore
@@ -67,12 +68,22 @@ class Turntable3d private constructor(
 
 
     /** The game on the platter: its object, the look it was given, and the loads of its prints ([job]). */
-    private inner class Shown(var game: TurntableGame, val obj: KitObject3d) {
+    private inner class Shown(var game: TurntableGame, val obj: KitObject3d) : PrintTarget<PrintKey> {
         val job = Job(scope.coroutineContext[Job])
         var look: ObjLook? = null
 
         /** Prints being drawn now: a later load (the other sides after the front) doesn't draw them again. */
         val drawing = HashSet<PrintKey>()
+
+        // An older print can finish after the media index has supplied the release year or genre.
+        override fun attach(key: PrintKey): Boolean {
+            val wanted = when (key.kind) {
+                PrintKind.BACK -> TurntablePrints.back(game)
+                PrintKind.LID -> ObjectPrints.withNoteFacts(PrintKey(game.id, key.kind, key.tier), game.facts)
+                else -> key
+            }
+            return key != wanted || obj.attach(key)
+        }
 
         /** The box art (Coil's cached bitmap: never recycled) and the in-game screenshot for the back, when asked. */
         val art: Deferred<Bitmap?> = scope.async(job, CoroutineStart.LAZY) { coverUrl()?.let { PrintShop.loadArt(context, it, ART_PX) } }
@@ -102,10 +113,11 @@ class Turntable3d private constructor(
                 s.look = game.look(turn - SWING)
             }
         } else if (s.game != game) {
-            val backBefore = TurntablePrints.back(s.game)
+            val previous = s.game
             s.game = game
-            // New facts (the media index came in): the back is drawn again with them.
-            if (TurntablePrints.back(game) != backBefore && s.obj.full) load(s, game, listOf(TurntablePrints.back(game)))
+            if (s.obj.full && previous.facts != game.facts) {
+                load(s, game, TurntablePrints.keys(game) - TurntablePrints.keys(previous).toSet())
+            }
         }
         s.obj.rig.reduced = reduced
         val look = game.look(turn, inspect = inspect != null)
@@ -157,8 +169,7 @@ class Turntable3d private constructor(
 
     /** Puts [keys] of [game] on the object: those the pool has at once, the rest once drawn (dropped if the game leaves). */
     private fun load(s: Shown, game: TurntableGame, keys: List<PrintKey>) {
-        val o = s.obj
-        ObjectPrints.load(core, o, keys.filterNot { it in s.drawing }) { missing, show ->
+        ObjectPrints.load(core, s, keys.filterNot { it in s.drawing }) { missing, show ->
             s.drawing += missing
             scope.launch(s.job) {
                 try {

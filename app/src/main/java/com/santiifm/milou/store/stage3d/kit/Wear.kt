@@ -11,6 +11,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import com.santiifm.milou.store.stage3d.KitFormat
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -23,12 +24,12 @@ import kotlin.random.Random
  * label (a cartridge's label sometimes torn at the corner fingers pull it by), a case's sleeve rubbed pale and nicked
  * at its edges, its spine faded by the sun, often a shop's sticker on its front (a price, a red USED dot, or what is
  * left of one peeled off), a disc's data side scratched, sometimes a name in marker, and sometimes a note left in the
- * box (a sticky note, a shop's receipt, a page of codes, a strip of tape with an owner's name, an index card of best
+ * box (a sticky note, a shop's receipt, a handwritten checklist, a strip of tape with an owner's name, an index card of best
  * times). Drawn over the kit's prints at sizes in millimetres, so they read at a shelf's scale as well as up close;
  * the words are made up. [of] and [dataWear] are pure; the draw functions paint on a print's canvas.
  */
 object Wear {
-    enum class Note { STICKY, RECEIPT, CODES, TAPE, SCORES }
+    enum class Note { STICKY, RECEIPT, CHECKLIST, TAPE, SCORES }
 
     /** A shop's sticker on a case's front: a price tag, a red USED dot, or the paper and glue left of one peeled off. */
     enum class Sticker { PRICE, USED, RESIDUE }
@@ -65,7 +66,8 @@ object Wear {
             st < PRICE_CHANCE + USED_CHANCE + RESIDUE_CHANCE -> Sticker.RESIDUE
             else -> null
         }
-        return Spec(seed, note, scuff, marker, variant, sticker, r.nextInt(4))
+        val slip = if (CaseNotes.reminder(title) != null) Note.STICKY else note
+        return Spec(seed, slip, scuff, marker, variant, sticker, r.nextInt(4))
     }
 
     /**
@@ -420,10 +422,11 @@ object Wear {
      * The note left in a box ([Spec.note]) on the inside of its lid, over the manual's area [man] (pixels), [mm]
      * pixels per millimetre of the lid.
      */
-    fun note(c: Canvas, s: Spec, man: RectF, mm: Float) {
+    fun note(c: Canvas, s: Spec, man: RectF, mm: Float, format: KitFormat, facts: BackFacts?) {
         val note = s.note ?: return
         val rnd = Random(s.seed xor 0x6E07)
         val v = s.noteVariant
+        val words = CaseNotes(format, facts, v)
         c.save()
         when (note) {
             Note.STICKY -> {
@@ -435,7 +438,7 @@ object Wear {
                 paper(c, r, STICKY[v % STICKY.size], curl = true)
                 // The glue strip along the top, a shade deeper.
                 c.drawRect(r.left, r.top, r.right, r.top + side * 0.12f, Paint().apply { color = 0x14000000 })
-                hand(c, STICKY_WORDS[v % STICKY_WORDS.size], r, side * 0.14f, 0xFF1B2A6E.toInt())
+                hand(c, words.sticky, r, side * 0.14f, 0xFF1B2A6E.toInt())
             }
             Note.RECEIPT -> {
                 val w = man.width() * 0.42f
@@ -445,9 +448,9 @@ object Wear {
                 c.rotate(-7f + rnd.nextFloat() * 14f, x + w / 2, y + h / 2)
                 val r = RectF(x, y, x + w, y + h)
                 paper(c, r, 0xFFF2F0EA.toInt(), curl = false)
-                receipt(c, r, v)
+                receipt(c, r, v, words.year)
             }
-            Note.CODES -> {
+            Note.CHECKLIST -> {
                 val w = man.width() * 0.62f
                 val h = man.height() * 0.5f
                 val x = man.left + (man.width() - w) * (0.2f + 0.6f * rnd.nextFloat())
@@ -460,7 +463,7 @@ object Wear {
                 var ly = r.top + h * 0.2f
                 while (ly < r.bottom - 2f) { c.drawLine(r.left, ly, r.right, ly, line); ly += h * 0.15f }
                 c.drawLine(r.left + w * 0.12f, r.top, r.left + w * 0.12f, r.bottom, Paint().apply { color = 0x66E04848; strokeWidth = max(1f, mm * 0.12f) })
-                val lines = CODES[v % CODES.size]
+                val lines = words.checklist
                 val t = hand(min(h * 0.12f, w * 0.11f), 0xFF1B2A6E.toInt())
                 lines.forEachIndexed { i, s2 -> fit(c, s2, r.left + w * 0.16f, r.top + h * 0.18f + i * h * 0.15f, w * 0.8f, t) }
             }
@@ -490,11 +493,15 @@ object Wear {
                 paper(c, r, 0xFFFBFAF4.toInt(), curl = false)
                 c.drawLine(r.left, r.top + h * 0.24f, r.right, r.top + h * 0.24f, Paint().apply { color = 0x88E04848.toInt(); strokeWidth = max(1f, mm * 0.14f) })
                 val t = hand(h * 0.13f, 0xFF15151A.toInt())
-                fit(c, SCORE_HEADS[v % SCORE_HEADS.size], r.left + w * 0.07f, r.top + h * 0.19f, w * 0.86f, t)
+                fit(c, words.scoreHeading, r.left + w * 0.07f, r.top + h * 0.19f, w * 0.86f, t)
                 val rows = 4
                 val rr = Random(s.seed xor 0x5C0)
                 repeat(rows) { i ->
-                    val score = if (v % 2 == 0) "%d:%02d.%02d".format(1 + rr.nextInt(2), rr.nextInt(60), rr.nextInt(100)) else "%,d".format((rows - i) * (8000 + rr.nextInt(4000)) * 10)
+                    val score = when {
+                        words.laps -> "1:%02d.%02d".format(12 + i * 8 + rr.nextInt(8), rr.nextInt(100))
+                        words.points -> "%,d".format((rows - i) * 10000 + rr.nextInt(1000) * 10)
+                        else -> "${20 + rr.nextInt(65)} min"
+                    }
                     val who = INITIALS[(v + i * 3) % INITIALS.size]
                     val ly = r.top + h * (0.4f + i * 0.17f)
                     fit(c, "${i + 1}. $who", r.left + w * 0.07f, ly, w * 0.4f, t)
@@ -567,7 +574,7 @@ object Wear {
 
     private fun priceOf(variant: Int) = 9 + variant % 21
 
-    private fun receipt(c: Canvas, r: RectF, v: Int) {
+    private fun receipt(c: Canvas, r: RectF, v: Int, year: Int?) {
         val t = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = 0xFF55555C.toInt()
             typeface = Typeface.MONOSPACE
@@ -583,7 +590,7 @@ object Wear {
             "       -\$${2 + v % 6}.00",
             "",
             "THANK YOU!",
-            "%02d/%02d/%02d".format(1 + v % 12, 1 + v % 28, 1 + v % 9),
+            year?.let { "%02d/%02d/%04d".format(1 + v % 12, 1 + v % 28, it) } ?: "KEEP THIS SLIP",
         )
         val lh = r.height() / (lines.size + 1.5f)
         lines.forEachIndexed { i, s ->
@@ -637,20 +644,4 @@ object Wear {
     private val INITIALS = listOf("AAA", "JMS", "KIM", "RJ", "MAX", "SAM", "ACE", "LOL", "ZZZ", "BOB")
     private val MARKER_INKS = listOf(0xD0161616.toInt(), 0xC81E3A8A.toInt(), 0xC8B01E2A.toInt())
     private val STICKY = listOf(0xFFFFF07A.toInt(), 0xFFFFB0CF.toInt(), 0xFFB8F0A0.toInt(), 0xFFA8DCFF.toInt(), 0xFFFFC98A.toInt())
-    private val STICKY_WORDS = listOf(
-        "beat it\n6/14/03!!",
-        "slot 2 = mine\nDON'T\noverwrite",
-        "boss is weak\nto ice",
-        "give this\nback Sam!",
-        "secret door\nbehind the\nwaterfall",
-        "100% except\n1 star >:(",
-        "lent to Robin\nsummer '04",
-        "best game\never",
-    )
-    private val CODES = listOf(
-        listOf("CODES:", "lvl 4 - 2817", "lives: L L R A", "warp: hold Z"),
-        listOf("passwords", "W2 - BXQ7", "W3 - TRMN", "W4 - 9KDF"),
-        listOf("cheats!!", "all cars: ↑↑↓B", "big heads: L+R", "moon jump X X"),
-    )
-    private val SCORE_HEADS = listOf("BEST TIMES", "HIGH SCORES", "TIME TRIALS", "TOP 4")
 }

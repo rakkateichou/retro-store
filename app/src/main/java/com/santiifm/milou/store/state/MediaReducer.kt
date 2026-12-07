@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.StoreReducer.Result
 import kotlin.math.min
@@ -97,7 +98,10 @@ internal object MediaReducer {
         val page = state.gamePage ?: return Result(state)
         val items = items(state, page)
         val button = when (t) {
-            is MediaTap.Tile -> return if (t.index in items.indices) Result(view(state, page, items, t.index, t.leavesPage)) else Result(state)
+            is MediaTap.Tile -> {
+                val index = t.itemId?.let { id -> items.indexOfFirst { it.id == id } } ?: t.index
+                return if (index in items.indices) Result(view(state, page, items, index, t.leavesPage)) else Result(state)
+            }
             MediaTap.PlayPause -> Button.A
             MediaTap.SeekBack -> Button.L1
             MediaTap.SeekForward -> Button.R1
@@ -111,10 +115,16 @@ internal object MediaReducer {
     // ---------- inputs ----------
 
     fun reduce(state: StoreState, input: MediaInput): Result = when (input) {
+        is MediaInput.PicturesReady -> {
+            val existing = state.data.media.games[input.key]
+            val pictures = input.pictures
+            if (existing != null && existing != GameMedia()) Result(state)
+            else if (pictures.shots.isEmpty() && pictures.titleShot == null) Result(state)
+            else storeMedia(state, input.key, pictures.copy(picturesOnly = true))
+        }
         is MediaInput.Loaded -> {
-            val media = state.data.media
-            val games = media.games + (input.key to (input.media ?: GameMedia()))
-            Result(settle(state.copy(data = state.data.copy(media = media.copy(games = games)))))
+            val preview = state.data.media.games[input.key]?.takeIf { it.picturesOnly }
+            storeMedia(state, input.key, input.media ?: preview ?: GameMedia())
         }
         is MediaInput.ImageFailed -> {
             val media = state.data.media
@@ -123,6 +133,12 @@ internal object MediaReducer {
         }
         is MediaInput.Player -> player(state, input.videoId, input.event)
         is MediaInput.Tap -> tap(state, input.target)
+    }
+
+    private fun storeMedia(state: StoreState, key: GameKey, value: GameMedia): Result {
+        val media = state.data.media
+        val updated = media.copy(games = media.games + (key to value))
+        return Result(settle(state.copy(data = state.data.copy(media = updated))))
     }
 
     private fun player(state: StoreState, videoId: String, event: PlayerEvent): Result {
