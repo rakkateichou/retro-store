@@ -1,0 +1,145 @@
+{
+  "v": 1,
+  "built": "2026-12-07",
+  "source": "https://gamesdb.launchbox-app.com/Metadata.zip",
+  "files": {
+    "dreamcast": {
+      "file": "dreamcast.json.gz",
+      "games": 916,
+      "bytes": 280280,
+      "sha256": "c1760ed1cba43cc97268f5fd58cc99a181ac9b86b2e69c2f2aca3ab023130c3e"
+    },
+    "gamegear": {
+      "file": "gamegear.json.gz",
+      "games": 406,
+      "bytes": 142938,
+      "sha256": "2024852452a5b6caaec9264ed4169168ca367983131f6af44d9361b28e1c1c6b"
+    },
+    "gb": {
+      "file": "gb.json.gz",
+      "games": 1516,
+      "bytes": 456094,
+      "sha256": "40f4629950df6420b5c3ac91c40520afac7a906964cb693433e4f62c8cc8956a"
+    },
+    "gba": {
+      "file": "gba.json.gz",
+      "games": 1895,
+      "bytes": 618693,
+      "sha256": "748a2bfb0e83b795ce9b8e0f02904ad9a920e654dbc900af98990249ce6cb231"
+    },
+    "gbc": {
+      "file": "gbc.json.gz",
+      "games": 1423,
+      "bytes": 451784,
+      "sha256": "ecc02f5f610969e241d9fa7a00983a7c50f053d167c495d1741fa630a1e39ad1"
+    },
+    "gc": {
+      "file": "gc.json.gz",
+      "games": 730,
+      "bytes": 249115,
+      "sha256": "94a5e81a252980bb14ed9ff2bbedc19d7d8be750da348e128f98199565497778"
+    },
+    "genesis": {
+      "file": "genesis.json.gz",
+      "games": 1888,
+      "bytes": 620843,
+      "sha256": "194397986e02598e6ce6ae85e86a0cf667acf431237d62233e454418489fe376"
+    },
+    "mastersystem": {
+      "file": "mastersystem.json.gz",
+      "games": 522,
+      "bytes": 168421,
+      "sha256": "151b8a1ae9e09c58005d0ace87878d8ecc88a020a37c747ccf1fdf8094af0961"
+    },
+    "n3ds": {
+      "file": "n3ds.json.gz",
+      "games": 1690,
+      "bytes": 561234,
+      "sha256": "726f638ac2f09b2e5877297b2818bfd0b4249993a169845b26f0947be3992d23"
+    },
+    "n64": {
+      "file": "n64.json.gz",
+      "games": 442,
+      "bytes": 175964,
+      "sha256": "660b8f56d38db5d03722d031c846113ecc3a579bd1b1cab9973f0608cf5d10aa"
+    },
+    "nds": {
+      "file": "nds.json.gz",
+      "games": 4478,
+      "bytes": 1358485,
+      "sha256": "5a5fb14bbe810a93a09d7d5df11a6f324a8ceff52f0445891b26e917e4c345d4"
+    },
+    "nes": {
+      "file": "nes.json.gz",
+      "games": 3078,
+      "bytes": 1038245,
+      "sha256": "27e896e05c139c67f94c59deb34ece8ae5863880c909c43d61b964cc69b32fe3"
+    },
+    "pcengine": {
+      "file": "pcengine.json.gz",
+      "games": 341,
+      "bytes": 126210,
+      "sha256": "b8ac31a623307f4c6edb1925780bbc6be13d6078d997282b634e07ab057fabb5"
+    },
+    "pcenginecd": {
+      "file": "pcenginecd.json.gz",
+      "games": 447,
+      "bytes": 162359,
+      "sha256": "400fa134b48316a6085eb197baca2125b7d424119314140d093ce4537872ac09"
+    },
+    "ps2": {
+      "file": "ps2.json.gz",
+      "games": 4728,
+      "bytes": 1564199,
+      "sha256": "d481d67fb0f19611712ba1e1e765f5603de52958a0be46898cf6666d18c34e16"
+    },
+    "psp": {
+      "file": "psp.json.gz",
+      "games": 2346,
+      "bytes": 746608,
+      "sha256": "a4e252bfa8815d8bf38a5b2e9a767ac1297a577053e5827d5a049bfd091d7d58"
+    },
+    "psvita": {
+      "file": "psvita.json.gz",
+      "games": 1190,
+      "bytes": 361224,
+      "sha256": "43cc06f9ae25ad22a32fe213b51d6cd48df7c27ed75b6faf6247a871e25141f7"
+    },
+    "psx": {
+      "file": "psx.json.gz",
+      "games": 4588,
+      "bytes": 1594043,
+      "sha256": "93065323d4dc0ed39339ff1862f23a45ba52a11b40448a9d306150b1535d6150"
+    },
+    "saturn": {
+      "file": "saturn.json.gz",
+      "games": 1190,
+      "bytes": 450513,
+      "sha256": "6acb8c296d3a720d5d96f30ea6363838b843e5790146d314d57115bf4e23c4a3"
+    },
+    "segacd": {
+      "file": "segacd.json.gz",
+      "games": 229,
+      "bytes": 110457,
+      "sha256": "65db9c207d5017d858b94154d9aa8e7b584ad781706106527935d2df3287943a"
+    },
+    "snes": {
+      "file": "snes.json.gz",
+      "games": 2017,
+      "bytes": 801914,
+      "sha256": "1b6238c07da95f90051b0311506486b9cea2000d3d64be56f6ea38365ca88635"
+    },
+    "switch": {
+      "file": "switch.json.gz",
+      "games": 8917,
+      "bytes": 3009840,
+      "sha256": "7a3b8c8fa6c2520bb004a22f3b3b3ba34dc8106717cde0be5e72208d4aa95313"
+    },
+    "wii": {
+      "file": "wii.json.gz",
+      "games": 2190,
+      "bytes": 803313,
+      "sha256": "29499c730738bc332f9c61b79562c9fe3f0b9b7f72e0e078841fa21f05284418"
+    }
+  }
+}
