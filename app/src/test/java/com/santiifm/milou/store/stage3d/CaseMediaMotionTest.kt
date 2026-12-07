@@ -21,7 +21,7 @@ class CaseMediaMotionTest {
     private fun pose(r: CaseRig, at: Long) = RigPose().also { r.sample(at, it) }
 
     @Test
-    fun `the loose floppy rests on the manual and lifts clear before it turns`() {
+    fun `opening the box lifts the loose floppy off the manual before rotation`() {
         for (zoom in listOf(1f, 2f)) {
             val r = rig(KitFormats.PC_FLOPPY, mz = zoom)
             val geo = CaseGeometry(r.format, r.px, zoom)
@@ -39,10 +39,13 @@ class CaseMediaMotionTest {
             val back = com.santiifm.milou.store.stage3d.kit.FloppyHardware.mesh(geo.mpx, geo.cardThickness()).boundsMin()[2]
             val gap = (seat[2] + back / zoom - manualZ) / r.px
             assertTrue("metal hub rests on the paper: $gap mm", gap in 0f..0.1f)
-            r.set(ObjLook(ObjState.OPEN), t0 - 2000 * ms)
-            val resting = pose(r, t0 - 1000 * ms)
+            val resting = pose(r, t0 - 3000 * ms)
             assertEquals(seat[2], resting.mz, .001f)
             assertEquals(0f, resting.mediumTurn, 0f)
+            r.set(ObjLook(ObjState.OPEN), t0 - 2000 * ms)
+            val lifted = pose(r, t0 - 1000 * ms)
+            assertTrue(lifted.mediumShown && lifted.mz > r.d / 2)
+            assertEquals(1f, lifted.mediumTurn, 0.001f)
             r.set(ObjLook(ObjState.FOCUS), t0 - 900 * ms)
 
             val open = ObjLook(ObjState.OPEN, turnable = true, zoom = zoom)
