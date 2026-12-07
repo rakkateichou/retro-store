@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.room.withTransaction
 import com.santiifm.milou.data.library.FrontendNotifier
 import com.santiifm.milou.data.library.LibraryLocator
+import com.santiifm.milou.data.library.SteamArtwork
 import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
@@ -41,6 +42,7 @@ class SteamLibrary @Inject constructor(
     private val locator: LibraryLocator,
     private val notifier: FrontendNotifier,
     private val prefs: StorePrefs,
+    private val artwork: SteamArtwork,
 ) {
     private val lock = Mutex()
 
@@ -68,6 +70,7 @@ class SteamLibrary @Inject constructor(
                         }
                     }
                 } else emptyList()
+                artwork.prefetch(shared.associate { it.appId to it.name })
                 val filters = prefs.steamFilters.value
                 val games = shared.filter { filters.show(it, listings[it.appId]?.flags ?: 0) }
                 if (games.isEmpty() && db.consoleDao().getConsoleById(PLATFORM) == null) return@withLock

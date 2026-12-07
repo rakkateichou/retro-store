@@ -123,6 +123,8 @@ Two Catalog settings control which Steam games appear across search and shelves.
 
 Steam cards show the published release year alongside the platform. GameNative supplies it from your Steam library, with the local Steam listing as a fallback. Browse by console also uses the year for **Newest** sorting.
 
+Steam shelves use the artwork paths published by Steam and cache them locally. Older titles can use their store banner. A demo or beta without its own art can use the cover of its base game in your library.
+
 Retro Store checks these flags on the device using a bundled index derived from public Steam listings in [frankjc2022/steam-dataset](https://huggingface.co/datasets/frankjc2022/steam-dataset). The source revision and rebuild command are in [the index generator](tools/steam-filters/build.py).
 
 **Get** opens the selected game’s install prompt in GameNative. GameNative manages the download and game files. With Retro Store’s library mode and storage access enabled, completed installations get a Cocoon shortcut in the `steam` folder under your ROM library. Existing shortcuts are preserved. Reopen **Steam library** to disconnect or to share a different account.

@@ -132,7 +132,11 @@ object ObjectPrints {
         val cover = if (coverKey != null) {
             val r = geo.coverRect()
             val (cw, ch) = PrintLayout.textureSize(r[2], r[3], coverKey.tier).let { it[0] to it[1] }
-            (if (art != null) PrintShop.cover(art, cw, ch) else PrintShop.placeholder(title, format.band, tones, cw, ch)).also {
+            (when {
+                art == null -> PrintShop.placeholder(title, format.band, tones, cw, ch)
+                coverKey.gameId.startsWith("game:steam/") && art.width > art.height * 1.35f -> PrintShop.bannerCover(art, cw, ch)
+                else -> PrintShop.cover(art, cw, ch)
+            }).also {
                 // Its sleeve rubbed, a shop's sticker on it: on its grey copy too.
                 Wear.cover(it, Wear.of(title), cw * px / r[2])
             }

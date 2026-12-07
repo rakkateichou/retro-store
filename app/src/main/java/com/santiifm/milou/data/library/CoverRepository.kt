@@ -40,6 +40,7 @@ class CoverRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val locator: LibraryLocator,
     private val meta: GameMetaDao,
+    private val steam: SteamArtwork,
 ) {
     private val indexes = ConcurrentHashMap<String, ThumbnailIndex>()
     private val failedAt = ConcurrentHashMap<String, Long>()
@@ -59,7 +60,7 @@ class CoverRepository @Inject constructor(
      * none. Custom local fronts take precedence over prior lookups and remote artwork.
      */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
-        if (consoleId == "steam") return steamCover(baseName)
+        if (consoleId == "steam") return baseName.toIntOrNull()?.takeIf { it > 0 }?.let { steam.url(it) }
         val key = "$consoleId/$baseName"
         urls[key]?.let { return it }
         if (!LibretroThumbnails.wantsCover(baseName)) return null
@@ -122,11 +123,7 @@ class CoverRepository @Inject constructor(
     }
 
     /** Milou r: [coverUrl] when this run has worked it out already (null when it hasn't, or there is none): at once. */
-    private fun steamCover(id: String) = id.toIntOrNull()?.takeIf { it > 0 }?.let {
-        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$it/library_600x900_2x.jpg"
-    }
-
-    fun knownUrl(consoleId: String, baseName: String): String? = if (consoleId == "steam") steamCover(baseName)
+    fun knownUrl(consoleId: String, baseName: String): String? = if (consoleId == "steam") baseName.toIntOrNull()?.let(steam::known)
         else urls["$consoleId/$baseName"]?.ifEmpty { null }
 
     /** libretro's box art URL for [baseName] alone, whatever its region (its snap and title screen share its name). */

@@ -102,6 +102,15 @@ object PrintShop {
         return bmp
     }
 
+    /** Steam sometimes publishes only a wide header. Keep its title and edges in frame on a portrait case. */
+    fun bannerCover(art: Bitmap, w: Int, h: Int): Bitmap = cover(art, w, h).also { front ->
+        val canvas = Canvas(front)
+        canvas.drawColor(0xc8000000.toInt())
+        val bannerHeight = w * art.height.toFloat() / art.width
+        val top = (h - bannerHeight) / 2f
+        canvas.drawBitmap(art, null, RectF(0f, top, w.toFloat(), top + bannerHeight), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
+
     /** CSS `grayscale(1) brightness(.5)`: the part of a print still downloading (d-kit.css `.is-dl`). */
     fun grey(src: Bitmap): Bitmap {
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)

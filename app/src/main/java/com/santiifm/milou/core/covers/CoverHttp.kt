@@ -9,7 +9,23 @@ import okhttp3.Response
 object CoverHttp {
     fun client(): OkHttpClient = OkHttpClient.Builder()
         .addInterceptor(LibretroSymlinkInterceptor())
+        .addInterceptor(SteamCapsuleInterceptor())
         .build()
+}
+
+/** Some Steam listings advertise a high-resolution capsule that the CDN has already removed. */
+internal class SteamCapsuleInterceptor : Interceptor {
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val response = chain.proceed(request)
+        val url = request.url
+        val name = url.pathSegments.last()
+        if (response.code !in listOf(404, 410) || url.host != "shared.fastly.steamstatic.com" ||
+            !url.encodedPath.startsWith("/store_item_assets/steam/") || !name.endsWith("_2x.jpg")) return response
+        response.close()
+        val regular = url.newBuilder().setPathSegment(url.pathSegments.lastIndex, name.removeSuffix("_2x.jpg") + ".jpg").build()
+        return chain.proceed(request.newBuilder().url(regular).build())
+    }
 }
 
 /**
