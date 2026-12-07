@@ -72,7 +72,7 @@ def build(platform, cache):
             if i % 100 == 0:
                 print(f"{platform}: {i}/{last} pages", flush=True)
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    path = OUTPUT / f"{platform}.json.gz"
+    path = OUTPUT / f"{platform}.idx"
     data = json.dumps(sorted(games.values()), separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     path.write_bytes(gzip.compress(data, compresslevel=9, mtime=0))
     print(f"{platform}: {len(games)} games from {last} pages", flush=True)

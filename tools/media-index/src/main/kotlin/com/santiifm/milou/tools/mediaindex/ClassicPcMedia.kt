@@ -10,7 +10,7 @@ internal fun classicPcMedia(source: File, listings: File) {
     val platforms = mapOf("dos" to listOf("MS-DOS"), "windows" to listOf("Windows"))
     val data = LaunchBoxData.read(source, platforms.values.flatten().toSet())
     for (index in BuildMediaIndex.build(data, platforms = platforms)) {
-        val titles = GZIPInputStream(File(listings, "${index.platform}.json.gz").inputStream()).bufferedReader().use {
+        val titles = GZIPInputStream(File(listings, "${index.platform}.idx").inputStream()).bufferedReader().use {
             JsonParser.parseReader(it).asJsonArray
         }
         val matched = titles.mapNotNull { entry ->
@@ -23,7 +23,7 @@ internal fun classicPcMedia(source: File, listings: File) {
         require(matched.isNotEmpty()) { "No matches for ${index.platform}" }
         val ids = matched.values.toSet()
         val result = index.copy(keys = matched, games = index.games.filterKeys { it in ids })
-        File(listings, "${index.platform}-media.json.gz").outputStream().use { result.writeGz(it) }
+        File(listings, "${index.platform}-media.idx").outputStream().use { result.writeGz(it) }
         println("${index.platform}: ${matched.size} of ${titles.size()} titles matched")
     }
 }

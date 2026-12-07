@@ -44,8 +44,8 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
     private suspend fun import(console: String, name: String) {
         val platform = console.substringAfter('_')
         val prefix = "abandonware/$platform"
-        val media = context.assets.open("$prefix-media.json.gz").use { MediaIndexFile.readGz(it) }
-        val listing = GZIPInputStream(context.assets.open("$prefix.json.gz")).bufferedReader().use { JsonParser.parseReader(it).asJsonArray }
+        val media = context.assets.open("$prefix-media.idx").use { MediaIndexFile.readGz(it) }
+        val listing = GZIPInputStream(context.assets.open("$prefix.idx")).bufferedReader().use { JsonParser.parseReader(it).asJsonArray }
         val files = ArrayList<DownloadableFileEntity>(listing.size())
         val rows = ArrayList<StoreGameEntity>(listing.size())
         val facts = ArrayList<GameMetaEntity>(listing.size())
