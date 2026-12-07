@@ -71,35 +71,19 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         if (carton) boxContents(this)
     }
 
-    /** The folded manual and the floppy's open-topped card insert occupy separate halves of the tray. */
+    /** A printed manual lies flat in the plain carton. The loose disk sits directly on its cover. */
     private fun boxContents(mesh: MeshData) = with(mesh) {
         val paper = linearRgba(0xFFE5DAC6.toInt())
         val edge = linearRgba(0xFFB8A98F.toInt())
-        fun point(x: Float, y: Float, z: Float) = V3(x * px, y * px, floorZ + z * px)
-        val a = point(-75f, 102f, 4f); val b = point(69f, 106f, 4f)
-        val c = point(71f, 20f, 4f); val e = point(-73f, 16f, 4f)
+        fun corner(x: Float, y: Float) = V3(x * px, y * px, floorZ + BOX_MANUAL_TOP * px)
+        val a = corner(-82f, 101f); val b = corner(73f, 106f)
+        val c = corner(79f, -98f); val e = corner(-76f, -103f)
         fun foot(p: V3) = V3(p.x, p.y, floorZ + 0.3f * px)
+        quad(G_PAPER, a, e, foot(e), foot(a), color = paper)
         quad(G_PAPER, e, c, foot(c), foot(e), color = paper)
         quad(G_PAPER, c, b, foot(b), foot(c), color = edge)
+        quad(G_PAPER, b, a, foot(a), foot(b), color = edge)
         quad(G_BOOKLET, a, b, c, e)
-
-        fun at(x: Float, y: Float, z: Float) = point(BOX_DISK_X + x, BOX_DISK_Y + y, z)
-        val kraft = linearRgba(0xFFD3B383.toInt())
-        val fold = linearRgba(0xFFB59165.toInt())
-        val rest = BOX_INSERT_TOP
-        quad(G_PAPER, at(-57f, 56f, rest), at(57f, 56f, rest), at(57f, -56f, rest), at(-57f, -56f, rest), color = kraft)
-        // Folded side rails sit outside the disk, with a gap for fingers at either end.
-        for (side in listOf(-1f, 1f)) {
-            val outside = side * 56f
-            val ridge = side * 52f
-            val inside = side * 48f
-            for ((left, right) in listOf(outside to ridge, ridge to inside)) {
-                val x0 = minOf(left, right); val x1 = maxOf(left, right)
-                val z0 = if (x0 == ridge) 7f else rest
-                val z1 = if (x1 == ridge) 7f else rest
-                quad(G_PAPER, at(x0, 50f, z0), at(x1, 50f, z1), at(x1, -50f, z1), at(x0, -50f, z0), color = fold)
-            }
-        }
     }
 
     /** d-kit.css `.d3-wall`: the shell, 18 % darker (the white 3DS case's walls a mid grey). */
@@ -431,10 +415,10 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         fun ringRadius(r: Float, off: Float, gap: Float): Float =
             if (r > 0f) r + off else max(0.5f, off - (gap + HALO_LINE) + gap + 1f)
 
-        // Disk bay in millimetres, y up from the centre of the carton.
-        const val BOX_DISK_X = 4f
-        const val BOX_DISK_Y = -55f
-        const val BOX_INSERT_TOP = 2f
+        // Loose floppy on the lower half of the manual, y up from the centre of the carton.
+        const val BOX_DISK_X = 11f
+        const val BOX_DISK_Y = -34f
+        const val BOX_MANUAL_TOP = 4f
 
         // Exterior groups.
         const val G_SHELL = 0

@@ -23,6 +23,7 @@ import com.santiifm.milou.store.stage3d.Ease
 import com.santiifm.milou.store.stage3d.KitObject3d
 import com.santiifm.milou.store.stage3d.Mat4
 import com.santiifm.milou.store.stage3d.ObjLook
+import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.stage3d.ObjState
 import com.santiifm.milou.store.stage3d.P2
 import com.santiifm.milou.store.stage3d.RigPose
@@ -148,7 +149,8 @@ class PageStage3d(
     }
 
     private fun openLook(page: SceneObject) =
-        ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED, turnable = true)
+        ObjLook(state = ObjState.OPEN, progress = page.progress, queued = page.mark == ObjMark.QUEUED,
+            turnable = page.format.kind != ObjectKind.BOX || !turn.orient.identity)
 
     /** The open game's turn ([RightStick], a finger, its own; a case turns its medium). */
     private val turn = PageTurn()
@@ -160,14 +162,19 @@ class PageStage3d(
 
     /** The turn this frame: whether the game still turns. */
     private fun turnFrame(o: Open, now: Long): Boolean {
-        val was = turn.orient
         val moving = turn.frame(now, RightStick.x, RightStick.y, mode.motion)
-        if (turn.orient != was) o.obj.orient(turn.orient, now, instant = true)
+        val look = o.look
+        if (look?.turnable == false && !turn.orient.identity) {
+            val lifted = look.copy(turnable = true)
+            o.look = lifted
+            o.obj.set(lifted, now, instant = !mode.motion)
+        }
+        o.obj.orient(turn.orient, now, instant = true)
         return moving
     }
 
     private fun start(page: SceneObject, now: Long) {
-        turn.open(now, spin = mode.motion)
+        turn.open(now, spin = mode.motion && page.format.kind != ObjectKind.BOX)
         val item = page.item
         val format = page.format
         val px = SceneLayout.pxFor(format, SizeMode.PAGE)
@@ -216,7 +223,7 @@ class PageStage3d(
 
     private fun reopen(o: Open, page: SceneObject, now: Long) {
         o.closing = false
-        turn.open(now, spin = mode.motion)
+        turn.open(now, spin = mode.motion && page.format.kind != ObjectKind.BOX)
         o.landPose = null
         o.finishAt = Long.MAX_VALUE
         o.finishing = false

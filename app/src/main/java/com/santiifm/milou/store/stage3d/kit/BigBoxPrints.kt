@@ -18,10 +18,10 @@ internal object BigBoxPrints {
     private val cream = 0xFFF1E4C8.toInt()
     private val ink = 0xFF302C28.toInt()
 
-    private fun sheet(w: Int, h: Int, pageHeight: Float = 241f, draw: (Canvas, Paint) -> Unit): Bitmap =
+    private fun sheet(w: Int, h: Int, draw: (Canvas, Paint) -> Unit): Bitmap =
         Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
             val canvas = Canvas(it)
-            canvas.scale(w / 190f, h / pageHeight)
+            canvas.scale(w / 190f, h / 241f)
             draw(canvas, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
         }
 
@@ -64,20 +64,20 @@ internal object BigBoxPrints {
         }
     }
 
-    fun booklet(name: String, tones: Tones, w: Int, h: Int): Bitmap = sheet(w, h, 114f) { c, p ->
+    fun booklet(name: String, tones: Tones, w: Int, h: Int): Bitmap = sheet(w, h) { c, p ->
         c.drawColor(cream)
         p.color = tones.spine
-        c.drawRect(0f, 0f, 8f, 114f, p)
-        c.drawRect(16f, 31f, 175f, 32f, p)
+        c.drawRect(0f, 0f, 8f, 241f, p)
+        c.drawRect(16f, 56f, 175f, 58f, p)
         p.color = ink
         p.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         p.textSize = 14f
-        c.drawText("PLAYER’S MANUAL", 16f, 25f, p)
-        title(c, name, 16f, 38f, 15f, ink, 156)
+        c.drawText("PLAYER’S MANUAL", 16f, 46f, p)
+        title(c, name, 16f, 66f, 17f, ink, 156)
         p.textSize = 5.6f
-        c.drawText("REFERENCE & INSTALLATION", 16f, 105f, p)
+        c.drawText("REFERENCE & INSTALLATION", 16f, 223f, p)
         p.color = 0xFF837C70.toInt()
-        for (y in listOf(24f, 81f)) c.drawRect(3f, y, 4.1f, y + 9f, p)
+        for (y in listOf(54f, 184f)) c.drawRect(3f, y, 4.1f, y + 9f, p)
     }
 
     fun liner(w: Int, h: Int): Bitmap = sheet(w, h) { c, p ->

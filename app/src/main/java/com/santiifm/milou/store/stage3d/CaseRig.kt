@@ -96,7 +96,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     private val floppy = CardKind.FLOPPY
     private val floppyRadius = kotlin.math.hypot(floppy.w / 2, floppy.h / 2) * px * mz + max(1.6f, floppy.t * px * mz)
 
-    private val floppySeatZ = -d / 2 + 0.7f + (CaseGeometry.BOX_INSERT_TOP + 0.65f) * px + max(1.6f / mz, floppy.t * px) / 2
+    private val floppySeatZ = -d / 2 + 0.7f + (CaseGeometry.BOX_MANUAL_TOP + 0.46f) * px + max(1.6f / mz, floppy.t * px) / 2
 
     private fun flatDiscClearZ(scale: Float) = d / 2 + discBack * scale + 1f
 
@@ -263,7 +263,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         }
         out.mediumTurn = 1f
         if (format.kind == ObjectKind.BOX) {
-            // The lid first lifts and slides to the left. Keep the disk flat in its own bay until the lid clears it.
+            // The lid first lifts and slides to the left. Keep the disk flat on the manual until the lid clears it.
             val lidClear = ((-out.lid / 150f - .70f) / .18f).coerceIn(0f, 1f)
             out.mz = floppySeatZ + (out.mz - floppySeatZ) * lidClear
             // Once the centre clears the rim by a full diagonal radius, any orientation fits.
@@ -339,6 +339,8 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         }
         if (!(s.inspect && s.state == ObjState.OPEN)) pry += s.turn
         var m = floatArrayOf(0f, 0f, 0f, 0f, 0f)
+        val restingFloppy = format.kind == ObjectKind.BOX && !s.turnable && !s.inspect && !s.sent &&
+            s.progress == null && !s.queued && s.spin != true
         if (!cart) {
             val r = medRest()
             m = floatArrayOf(r[0], r[1], r[2], 0f, 0f)
@@ -348,7 +350,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 // its case's height (a tall case had put it near the top), [INSPECT_DISC_UP] over the object's base.
                 val up = if (format.medium == MediumKind.DISC) h / 2f - INSPECT_DISC_UP else -h * INSPECT_LIFT
                 m = floatArrayOf(-ptx, -pty + up, -ptz + h * INSPECT_FRONT, 0f, 0f)
-            } else if (s.state == ObjState.OPEN || s.sent) {
+            } else if ((s.state == ObjState.OPEN || s.sent) && !restingFloppy) {
                 val dl = s.progress != null
                 m = when (format.medium) {
                     // A CD in a jewel case nearly fills its width: it rises rather than out to the side.
@@ -369,14 +371,14 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         var sc = 1f / mz
         if (!cart && s.state == ObjState.OPEN && s.inspect && format.medium != MediumKind.NONE) {
             sc = inspectScale() / mz
-        } else if (!cart && s.state == ObjState.OPEN && s.zoom > 0f) {
+        } else if (!cart && !restingFloppy && s.state == ObjState.OPEN && s.zoom > 0f) {
             val k = when (format.medium) { MediumKind.CARD -> if (format.card == CardKind.FLOPPY) 1f else 2f; MediumKind.UMD -> 1.3f; else -> 1f }
             sc = k * s.zoom / mz
         }
         if (format.medium == MediumKind.DISC && !s.inspect && (s.state == ObjState.OPEN || s.sent)) {
             m[2] = max(m[2], flatDiscClearZ(sc) + discSwing * sc)
         }
-        if (format.kind == ObjectKind.BOX && (s.state == ObjState.OPEN || s.sent)) {
+        if (format.kind == ObjectKind.BOX && !restingFloppy && (s.state == ObjState.OPEN || s.sent)) {
             m[2] = max(m[2], d / 2 + floppyRadius * sc + 12f * px)
         }
         if (!cart && s.turnable && s.state == ObjState.OPEN && !s.inspect && turnLift > 0f) {

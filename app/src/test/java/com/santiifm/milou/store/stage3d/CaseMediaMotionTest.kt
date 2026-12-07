@@ -21,19 +21,29 @@ class CaseMediaMotionTest {
     private fun pose(r: CaseRig, at: Long) = RigPose().also { r.sample(at, it) }
 
     @Test
-    fun `the floppy bay clears the manual and lifts flat before the disk turns`() {
+    fun `the loose floppy rests on the manual and lifts clear before it turns`() {
         for (zoom in listOf(1f, 2f)) {
             val r = rig(KitFormats.PC_FLOPPY, mz = zoom)
             val geo = CaseGeometry(r.format, r.px, zoom)
             val inside = geo.interior()
             val points = inside.positions()
-            val manualBottom = inside.indices(CaseGeometry.G_BOOKLET).minOf { points[3 * it + 1] }
+            val cover = inside.indices(CaseGeometry.G_BOOKLET)
+            val manualZ = cover.map { points[3 * it + 2] }.distinct().single()
             val card = CardKind.FLOPPY
             val seat = r.medRest()
-            assertTrue(-seat[1] + card.h * r.px / 2 < manualBottom)
-            assertTrue((CaseGeometry.BOX_DISK_Y + 56f) * r.px < manualBottom)
+            // Even the widest disk corners lie within the narrowest margins of the slightly angled cover.
+            val x = cover.map { points[3 * it] }.distinct().sorted()
+            val y = cover.map { points[3 * it + 1] }.distinct().sorted()
+            assertTrue(seat[0] - card.w * r.px / 2 > x[1] && seat[0] + card.w * r.px / 2 < x[2])
+            assertTrue(-seat[1] - card.h * r.px / 2 > y[1] && -seat[1] + card.h * r.px / 2 < y[2])
             val back = com.santiifm.milou.store.stage3d.kit.FloppyHardware.mesh(geo.mpx, geo.cardThickness()).boundsMin()[2]
-            assertTrue(seat[2] + back / zoom > geo.floorZ + CaseGeometry.BOX_INSERT_TOP * r.px)
+            val gap = (seat[2] + back / zoom - manualZ) / r.px
+            assertTrue("metal hub rests on the paper: $gap mm", gap in 0f..0.1f)
+            r.set(ObjLook(ObjState.OPEN), t0 - 2000 * ms)
+            val resting = pose(r, t0 - 1000 * ms)
+            assertEquals(seat[2], resting.mz, .001f)
+            assertEquals(0f, resting.mediumTurn, 0f)
+            r.set(ObjLook(ObjState.FOCUS), t0 - 900 * ms)
 
             val open = ObjLook(ObjState.OPEN, turnable = true, zoom = zoom)
             for ((at, state) in listOf(0 to open, 350 to ObjLook(ObjState.FOCUS), 430 to open, 1500 to ObjLook(ObjState.FOCUS))) {
