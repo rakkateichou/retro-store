@@ -363,7 +363,8 @@ class GameObject3d(
         tm.setTransform(tm.getInstance(lid), m.m)
         if (full) {
             if (medium != 0) {
-                val o = orientAt(frameTimeNanos)
+                val turn = orientAt(frameTimeNanos)
+                val o = if (p.mediumTurn < 1f) Orient.slerp(Orient.IDENTITY, turn, p.mediumTurn) else turn
                 // Only as much as the turn needs beyond the room it already has over its seat: out in front of the
                 // case (inspected on the bottom screen) that is none, so it only turns there.
                 val rise = max(0f, (lift?.of(o) ?: 0f) * p.msc - (p.mz - seatZ))

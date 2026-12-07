@@ -70,6 +70,7 @@ class RigPose {
     var interior = false
     var mediumShown = false
     var ringClearsTray = true
+    var mediumTurn = 1f
 }
 
 /**
@@ -91,6 +92,11 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     // Bound the depth swept by the tilted disc, including the wider progress ring.
     private val discSwing = ProgressRing.radiusFor(format.discMm * px * mz, CaseGeometry.DISC_RING_EXTRA) * DISC_TILT_RADIANS
     private val discBack = max(CaseGeometry.RING_Z, 0.6f * px * mz)
+
+    private val floppy = CardKind.FLOPPY
+    private val floppyRadius = kotlin.math.hypot(floppy.w / 2, floppy.h / 2) * px * mz + max(1.6f, floppy.t * px * mz)
+
+    private val floppySeatZ = -d / 2 + 0.7f + (CaseGeometry.BOX_INSERT_TOP + 0.65f) * px + max(1.6f / mz, floppy.t * px) / 2
 
     private fun flatDiscClearZ(scale: Float) = d / 2 + discBack * scale + 1f
 
@@ -255,6 +261,22 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             out.mshX += dx; out.mshY += dy
             out.mrx *= tilt; out.mry *= tilt
         }
+        out.mediumTurn = 1f
+        if (format.kind == ObjectKind.BOX) {
+            // The lid first lifts and slides to the left. Keep the disk flat in its own bay until the lid clears it.
+            val lidClear = ((-out.lid / 150f - .70f) / .18f).coerceIn(0f, 1f)
+            out.mz = floppySeatZ + (out.mz - floppySeatZ) * lidClear
+            // Once the centre clears the rim by a full diagonal radius, any orientation fits.
+            val room = out.mz - d / 2 - floppyRadius * out.msc
+            val free = (room / (12f * px)).coerceIn(0f, 1f)
+            val dx = (CaseGeometry.BOX_DISK_X * px - out.mx) * (1f - free)
+            val dy = (-CaseGeometry.BOX_DISK_Y * px - out.my) * (1f - free)
+            out.mx += dx; out.my += dy
+            out.mshX += dx; out.mshY += dy
+            out.mrx *= free; out.mry *= free
+            out.msc = 1f / mz + (out.msc - 1f / mz) * free
+            out.mediumTurn = free
+        }
         val outNow = isOut(nowNanos)
         out.mediumOut = outNow
         out.mediumShown = outNow && nowNanos >= shownFrom
@@ -337,7 +359,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                     }
                     MediumKind.UMD -> floatArrayOf(w * 0.12f, -h * 0.22f, d / 2 + h * 0.16f, -6f, if (dl) 196f else 16f)
                     MediumKind.CARD -> if (format.kind == ObjectKind.BOX)
-                        floatArrayOf(w * 0.10f, -h * 0.04f, d / 2 + h * 0.42f, -8f, 16f)
+                        floatArrayOf(w * 0.10f, h * 0.22f, d / 2 + h * 0.42f, -8f, 16f)
                     else if (s.zoom > 0f) floatArrayOf(w * 0.2f, -h * 0.34f, d / 2 + h * 0.4f, -10f, 20f)
                     else floatArrayOf(w * 0.02f, -h * 0.1f, d / 2 + h * 0.55f, -12f, 24f)
                     MediumKind.NONE -> m
@@ -353,6 +375,9 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         }
         if (format.medium == MediumKind.DISC && !s.inspect && (s.state == ObjState.OPEN || s.sent)) {
             m[2] = max(m[2], flatDiscClearZ(sc) + discSwing * sc)
+        }
+        if (format.kind == ObjectKind.BOX && (s.state == ObjState.OPEN || s.sent)) {
+            m[2] = max(m[2], d / 2 + floppyRadius * sc + 12f * px)
         }
         if (!cart && s.turnable && s.state == ObjState.OPEN && !s.inspect && turnLift > 0f) {
             // The page's medium: out of its seat as far as any turn needs, as the case opens; a turn only turns it.
@@ -391,7 +416,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         MediumKind.DISC -> floatArrayOf(discSeatX, 0f, -d / 2 + 1.9f)
         MediumKind.UMD -> floatArrayOf(3f * px, 0f, -d / 2 + 0.7f + max(1.2f, 2.1f * px))
         // A keep case holds its card high (the manual's slot below); a jewel case in the middle (CasePrints.floor).
-        MediumKind.CARD -> if (format.kind == ObjectKind.BOX) floatArrayOf(19f * px, 12f * px, -d / 2 + 0.7f + 7.5f * px)
+        MediumKind.CARD -> if (format.kind == ObjectKind.BOX) floatArrayOf(CaseGeometry.BOX_DISK_X * px, -CaseGeometry.BOX_DISK_Y * px, floppySeatZ)
         else floatArrayOf(w * 0.2f, if (format.kind == ObjectKind.JEWEL) 0f else -h * 0.14f, -d / 2 + 0.7f + max(1f, 1.9f * px))
         MediumKind.NONE -> floatArrayOf(0f, 0f, 0f)
     }

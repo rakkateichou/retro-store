@@ -71,34 +71,34 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         if (carton) boxContents(this)
     }
 
-    /** A loose manual with a paper block and a folded disk wallet on top, all inside the carton walls. */
+    /** The folded manual and the floppy's open-topped card insert occupy separate halves of the tray. */
     private fun boxContents(mesh: MeshData) = with(mesh) {
         val paper = linearRgba(0xFFE5DAC6.toInt())
         val edge = linearRgba(0xFFB8A98F.toInt())
-        fun point(x: Float, y: Float, above: Float) = V3(x * px, y * px, floorZ + above * px)
-        // The booklet is slightly askew. Its cover has its own planar UVs for legible type.
-        val a = point(-81f, 97f, 4f); val b = point(64f, 102f, 4f)
-        val c = point(71f, -91f, 4f); val e = point(-74f, -96f, 4f)
+        fun point(x: Float, y: Float, z: Float) = V3(x * px, y * px, floorZ + z * px)
+        val a = point(-75f, 102f, 4f); val b = point(69f, 106f, 4f)
+        val c = point(71f, 20f, 4f); val e = point(-73f, 16f, 4f)
         fun foot(p: V3) = V3(p.x, p.y, floorZ + 0.3f * px)
         quad(G_PAPER, e, c, foot(c), foot(e), color = paper)
         quad(G_PAPER, c, b, foot(b), foot(c), color = edge)
         quad(G_BOOKLET, a, b, c, e)
 
-        val x = 19f; val y = -12f
-        fun at(dx: Float, dy: Float, z: Float) = point(x + dx, y + dy, z)
-        quad(G_PAPER, at(-50f, 52f, 5f), at(50f, 52f, 5f), at(50f, -53f, 5f), at(-50f, -53f, 5f), color = paper)
-        // Wallet front with a die-cut thumb notch and two corner folds. The floppy rests behind this lip.
-        val left = -50f; val right = 50f; val top = 12f; val low = -53f
-        val coords = listOf(P2(left, top), P2(-13f, top), P2(-9f, 6f), P2(-5f, 4f), P2(5f, 4f),
-            P2(9f, 6f), P2(13f, top), P2(right, top), P2(right, low), P2(left, low))
-        val wallet = coords.map { P2(w / 2 + (x + it.x) * px, h / 2 - (y + it.y) * px) }
-        cap(G_PAPER, wallet, w, h, floorZ + 10.5f * px, front = true, color = linearRgba(0xFFDBBE89.toInt()))
-        val fold = linearRgba(0xFFC4A878.toInt())
-        for (sign in listOf(-1f, 1f)) {
-            val x0 = sign * 50f
-            val x1 = sign * 29f
-            quad(G_PAPER, at(x0, top, 10.6f), at(x0 + 0.6f, top, 10.6f),
-                at(x1 + 0.6f, low, 10.6f), at(x1, low, 10.6f), color = fold)
+        fun at(x: Float, y: Float, z: Float) = point(BOX_DISK_X + x, BOX_DISK_Y + y, z)
+        val kraft = linearRgba(0xFFD3B383.toInt())
+        val fold = linearRgba(0xFFB59165.toInt())
+        val rest = BOX_INSERT_TOP
+        quad(G_PAPER, at(-57f, 56f, rest), at(57f, 56f, rest), at(57f, -56f, rest), at(-57f, -56f, rest), color = kraft)
+        // Folded side rails sit outside the disk, with a gap for fingers at either end.
+        for (side in listOf(-1f, 1f)) {
+            val outside = side * 56f
+            val ridge = side * 52f
+            val inside = side * 48f
+            for ((left, right) in listOf(outside to ridge, ridge to inside)) {
+                val x0 = minOf(left, right); val x1 = maxOf(left, right)
+                val z0 = if (x0 == ridge) 7f else rest
+                val z1 = if (x1 == ridge) 7f else rest
+                quad(G_PAPER, at(x0, 50f, z0), at(x1, 50f, z1), at(x1, -50f, z1), at(x0, -50f, z0), color = fold)
+            }
         }
     }
 
@@ -430,6 +430,11 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
          */
         fun ringRadius(r: Float, off: Float, gap: Float): Float =
             if (r > 0f) r + off else max(0.5f, off - (gap + HALO_LINE) + gap + 1f)
+
+        // Disk bay in millimetres, y up from the centre of the carton.
+        const val BOX_DISK_X = 4f
+        const val BOX_DISK_Y = -55f
+        const val BOX_INSERT_TOP = 2f
 
         // Exterior groups.
         const val G_SHELL = 0

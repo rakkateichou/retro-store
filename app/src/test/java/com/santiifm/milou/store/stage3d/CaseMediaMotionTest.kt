@@ -21,6 +21,43 @@ class CaseMediaMotionTest {
     private fun pose(r: CaseRig, at: Long) = RigPose().also { r.sample(at, it) }
 
     @Test
+    fun `the floppy bay clears the manual and lifts flat before the disk turns`() {
+        for (zoom in listOf(1f, 2f)) {
+            val r = rig(KitFormats.PC_FLOPPY, mz = zoom)
+            val geo = CaseGeometry(r.format, r.px, zoom)
+            val inside = geo.interior()
+            val points = inside.positions()
+            val manualBottom = inside.indices(CaseGeometry.G_BOOKLET).minOf { points[3 * it + 1] }
+            val card = CardKind.FLOPPY
+            val seat = r.medRest()
+            assertTrue(-seat[1] + card.h * r.px / 2 < manualBottom)
+            assertTrue((CaseGeometry.BOX_DISK_Y + 56f) * r.px < manualBottom)
+            val back = com.santiifm.milou.store.stage3d.kit.FloppyHardware.mesh(geo.mpx, geo.cardThickness()).boundsMin()[2]
+            assertTrue(seat[2] + back / zoom > geo.floorZ + CaseGeometry.BOX_INSERT_TOP * r.px)
+
+            val open = ObjLook(ObjState.OPEN, turnable = true, zoom = zoom)
+            for ((at, state) in listOf(0 to open, 350 to ObjLook(ObjState.FOCUS), 430 to open, 1500 to ObjLook(ObjState.FOCUS))) {
+                val start = t0 + at * ms
+                r.set(state, start)
+                val until = when (at) { 0 -> 350; 350 -> 80; else -> 1000 }
+                for (dt in 0 until until step 5) {
+                    val p = pose(r, start + dt * ms)
+                    if (p.mediumTurn == 0f) {
+                        assertEquals(seat[0], p.mx, 0.001f)
+                        assertEquals(seat[1], p.my, 0.001f)
+                        assertEquals(0f, p.mrx, 0f)
+                        assertEquals(0f, p.mry, 0f)
+                    } else {
+                        val radius = kotlin.math.hypot(card.w / 2, card.h / 2) * geo.mpx + geo.cardThickness()
+                        assertTrue(p.mz - radius * p.msc >= r.d / 2)
+                    }
+                }
+                if (at == 430) assertEquals(1f, pose(r, start + 1000 * ms).mediumTurn, .001f)
+            }
+        }
+    }
+
+    @Test
     fun `the inside shows from the open, the medium once the lid swings`() {
         val r = rig(KitFormats.PS2)
         assertFalse(pose(r, t0).interior)
