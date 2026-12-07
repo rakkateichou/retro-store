@@ -135,6 +135,7 @@ class GameObject3d(
 
     private var interiorOn = false
     private var mediumOn = false
+    private var ringClearsTray = true
     private var mshOn = false
 
     init {
@@ -277,7 +278,7 @@ class GameObject3d(
 
     /** The rings' split and whether they show ([ObjAppearance.ringsOn]: downloading or queued, the medium drawn). */
     private fun applyRings() {
-        val on = appearance.ringsOn(mediumOn)
+        val on = appearance.ringsOn(mediumOn) && ringClearsTray
         val p = appearance.ringPart
         rings.forEach { it.update(p, on) }
     }
@@ -362,10 +363,14 @@ class GameObject3d(
                 interiorOn = p.interior
                 interiorParts.forEach { setVisible(it, interiorOn) }
             }
+            val updateRings = p.mediumShown != mediumOn || p.ringClearsTray != ringClearsTray
             if (p.mediumShown != mediumOn) {
                 mediumOn = p.mediumShown
                 mediumParts.forEach { setVisible(it, mediumOn) }
                 if (cardFace != 0) { setVisible(cardFace, mediumOn); setVisible(cardEdge, mediumOn) }
+            }
+            if (updateRings) {
+                ringClearsTray = p.ringClearsTray
                 applyRings()
             }
             if (msh != 0) {

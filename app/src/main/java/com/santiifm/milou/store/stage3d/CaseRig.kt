@@ -1,6 +1,8 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.kit.CaseGeometry
 import com.santiifm.milou.store.stage3d.kit.KitShapes
+import com.santiifm.milou.store.stage3d.kit.ProgressRing
 import kotlin.math.max
 import kotlin.math.min
 
@@ -65,6 +67,7 @@ class RigPose {
     var mshX = 0f; var mshY = 0f; var mshScale = 1f; var mshOpacity = 0f
     var interior = false
     var mediumShown = false
+    var ringClearsTray = true
 }
 
 /**
@@ -82,6 +85,12 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     val h: Float = format.h * px
     val d: Float = max(2.5f, format.d * px)
     private val cart = format.kind == ObjectKind.CART
+    private val discSeatX = (if (format.kind == ObjectKind.JEWEL) 7f else 2.5f) * px
+    // Bound the depth swept by the tilted disc, including the wider progress ring.
+    private val discSwing = ProgressRing.radiusFor(format.discMm * px * mz, CaseGeometry.DISC_RING_EXTRA) * DISC_TILT_RADIANS
+    private val discBack = max(CaseGeometry.RING_Z, 0.6f * px * mz)
+
+    private fun flatDiscClearZ(scale: Float) = d / 2 + discBack * scale + 1f
 
     var look = ObjLook()
         private set
@@ -231,6 +240,18 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         out.ringFront = ringF.value(nowNanos); out.ringSpine = ringS.value(nowNanos)
         out.mshX = mshX.value(nowNanos); out.mshY = mshY.value(nowNanos)
         out.mshScale = mshS.value(nowNanos); out.mshOpacity = mshO.value(nowNanos)
+        out.ringClearsTray = true
+        if (format.medium == MediumKind.DISC) {
+            // Lift straight off the hub before sliding or tilting over a wall. The same path seats a closing disc.
+            val clearance = out.mz - flatDiscClearZ(out.msc)
+            out.ringClearsTray = clearance >= 0f
+            val tilt = (clearance / (discSwing * out.msc)).coerceIn(0f, 1f)
+            val dx = (discSeatX - out.mx) * (1 - tilt)
+            val dy = -out.my * (1 - tilt)
+            out.mx += dx; out.my += dy
+            out.mshX += dx; out.mshY += dy
+            out.mrx *= tilt; out.mry *= tilt
+        }
         val outNow = isOut(nowNanos)
         out.mediumOut = outNow
         out.mediumShown = outNow && nowNanos >= shownFrom
@@ -298,8 +319,16 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
                 val dl = s.progress != null
                 m = when (format.medium) {
                     // A CD in a jewel case nearly fills its width: it rises rather than out to the side.
-                    MediumKind.DISC -> if (format.kind == ObjectKind.JEWEL) floatArrayOf(w * 0.07f, -h * 0.3f, d / 2 + h * 0.12f, -6f, 16f)
-                    else floatArrayOf(w * 0.2f, -h * 0.2f, d / 2 + h * 0.12f, -6f, 16f)
+                    MediumKind.DISC -> {
+                        val jewel = format.kind == ObjectKind.JEWEL
+                        // On the download shelf the spinning CD rises far enough to reveal its hub.
+                        val up = when {
+                            jewel && dl && !s.turnable -> max(h * 0.3f, format.discMm * px / 2)
+                            jewel -> h * 0.3f
+                            else -> h * 0.2f
+                        }
+                        floatArrayOf(if (jewel) w * 0.07f else w * 0.2f, -up, d / 2 + h * 0.12f, DISC_RX, DISC_RY)
+                    }
                     MediumKind.UMD -> floatArrayOf(w * 0.12f, -h * 0.22f, d / 2 + h * 0.16f, -6f, if (dl) 196f else 16f)
                     MediumKind.CARD -> if (s.zoom > 0f) floatArrayOf(w * 0.2f, -h * 0.34f, d / 2 + h * 0.4f, -10f, 20f)
                     else floatArrayOf(w * 0.02f, -h * 0.1f, d / 2 + h * 0.55f, -12f, 24f)
@@ -313,6 +342,9 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         } else if (!cart && s.state == ObjState.OPEN && s.zoom > 0f) {
             val k = when (format.medium) { MediumKind.CARD -> 2f; MediumKind.UMD -> 1.3f; else -> 1f }
             sc = k * s.zoom / mz
+        }
+        if (format.medium == MediumKind.DISC && !s.inspect && (s.state == ObjState.OPEN || s.sent)) {
+            m[2] = max(m[2], flatDiscClearZ(sc) + discSwing * sc)
         }
         if (!cart && s.turnable && s.state == ObjState.OPEN && !s.inspect && turnLift > 0f) {
             // The page's medium: out of its seat as far as any turn needs, as the case opens; a turn only turns it.
@@ -348,7 +380,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
     /** d-kit.js `medRest()`: where the medium sits in the closed case (dp from the case centre, CSS axes). */
     fun medRest(): FloatArray = when (format.medium) {
-        MediumKind.DISC -> floatArrayOf((if (format.kind == ObjectKind.JEWEL) 7f else 2.5f) * px, 0f, -d / 2 + 1.9f)
+        MediumKind.DISC -> floatArrayOf(discSeatX, 0f, -d / 2 + 1.9f)
         MediumKind.UMD -> floatArrayOf(3f * px, 0f, -d / 2 + 0.7f + max(1.2f, 2.1f * px))
         // A keep case holds its card high (the manual's slot below); a jewel case in the middle (CasePrints.floor).
         MediumKind.CARD -> floatArrayOf(w * 0.2f, if (format.kind == ObjectKind.JEWEL) 0f else -h * 0.14f, -d / 2 + 0.7f + max(1f, 1.9f * px))
@@ -359,6 +391,9 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         private const val MS = 1_000_000L
         const val RING_FADE_MS = 170L
         const val SPIN_TURN_NANOS = 1.5e9f
+        private const val DISC_RX = -6f
+        private const val DISC_RY = 16f
+        private val DISC_TILT_RADIANS = Math.toRadians(kotlin.math.hypot(DISC_RX, DISC_RY).toDouble()).toFloat()
 
         // d-kit.js LIGHT = normalize(-0.3, -0.78, 0.55): a shadow falls -L.x / L.z right and -L.y / L.z down per dp of
         // height, times .45.

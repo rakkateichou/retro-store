@@ -282,7 +282,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
      */
     fun rings(): Rings? = when (format.medium) {
         MediumKind.DISC -> {
-            val r = ProgressRing.radiusFor(format.discMm * mpx, 8f)
+            val r = ProgressRing.radiusFor(format.discMm * mpx, DISC_RING_EXTRA)
             Rings(r, r, V3(0f, 0f, RING_Z), V3(0f, 0f, -RING_Z))
         }
         MediumKind.UMD -> {
@@ -318,6 +318,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         const val HINGE_Z = 0.45f
         const val COVER_Z = 0.5f
         const val RING_Z = 1.6f
+        const val DISC_RING_EXTRA = 8f
 
         /** d-kit.css `--accent`, the fill edge's colour; its line and glow in dp. */
         const val EDGE_ARGB = 0xFFFFB547.toInt()

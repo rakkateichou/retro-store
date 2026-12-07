@@ -68,6 +68,25 @@ class KitPrintsTest {
     }
 
     @Test
+    fun `a lifted disc reveals a recessed seat with a lit lower lip`() {
+        for (f in listOf(KitFormats.PS1, KitFormats.GC)) {
+            val mm = 2f
+            val floor = CasePrints.floor(f, (f.w * mm).toInt(), (f.h * mm).toInt())
+            val cx = f.w / 2 + if (f == KitFormats.PS1) 7f else 2.5f
+            // Sample through the lower-right arc, clear of the hub, finger notches and tray walls.
+            fun lowerArc(radius: Float): Float {
+                val offset = radius / kotlin.math.sqrt(2f)
+                return lum(floor.getPixel(((cx + offset) * mm).toInt(), ((f.h / 2 + offset) * mm).toInt()))
+            }
+            val radius = f.discMm / 2
+            val seat = lowerArc(radius - 4)
+            val lip = lowerArc(radius)
+            val surround = lowerArc(radius + 4)
+            assertTrue("${f.key}: seat $seat, lip $lip, surround $surround", lip > surround + 12 && surround > seat + 12)
+        }
+    }
+
+    @Test
     fun `a disc's data side has its sheen, its clear hub, and nothing outside the disc`() {
         val s = 240
         val b = CasePrints.discData(DiscData.BLUE, 120f, s)

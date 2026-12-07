@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.kit.CaseGeometry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,6 +57,38 @@ class CaseMediaMotionTest {
         val lying = pose(shelf, t0 + 2000 * ms)
         assertTrue(lying.mz < open.mz)
         assertTrue(rise(lying, Orient.IDENTITY.turned(90f, 0f)) > 0f)
+    }
+
+    @Test
+    fun `a downloading disc lifts clear of the tray before it tilts or travels across the rim`() {
+        for (f in listOf(KitFormats.PS1, KitFormats.PS2, KitFormats.GC)) {
+            val r = rig(f)
+            val geo = CaseGeometry(f, r.px)
+            val ring = geo.rings()!!
+            val rest = r.medRest()
+            val open = ObjLook(ObjState.OPEN, progress = 0.11f)
+            r.set(open, t0)
+            for (msInto in 0L..2000L step 5) {
+                val now = t0 + msInto * ms
+                if (msInto == 800L) r.set(ObjLook(ObjState.SHELF), now)
+                if (msInto == 915L) r.set(open, now)
+                val p = pose(r, now)
+                if (!p.ringClearsTray) {
+                    assertEquals(rest[0], p.mx, 1e-4f)
+                    assertEquals(rest[1], p.my, 1e-4f)
+                    assertEquals(0f, p.mrx, 0f)
+                    assertEquals(0f, p.mry, 0f)
+                } else {
+                    val rot = Mat4().rotateY(p.mry).rotateX(-p.mrx).m
+                    val back = maxOf(-ring.backAt.z, geo.discThickness() / 2)
+                    val dip = ring.back * kotlin.math.hypot(rot[2], rot[6]) + back * kotlin.math.abs(rot[10])
+                    assertTrue("${f.key} at $msInto ms", p.mz - dip * p.msc > r.d / 2)
+                }
+            }
+            val lifted = pose(r, t0 + 2000 * ms)
+            assertTrue(lifted.ringClearsTray && lifted.my < 0 && lifted.mry > 0)
+            if (f == KitFormats.PS1) assertTrue(-lifted.my >= f.discMm * r.px / 2)
+        }
     }
 
     @Test

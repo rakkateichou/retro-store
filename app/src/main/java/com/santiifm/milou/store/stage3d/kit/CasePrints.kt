@@ -110,7 +110,8 @@ object CasePrints {
         val w = wPx.toFloat(); val h = hPx.toFloat()
         val mm = w / f.w
         val jewel = f.kind == ObjectKind.JEWEL
-        val shell = f.shell
+        // The exposed disc tray catches light even in a black case. Its outer shell can stay nearly black.
+        val shell = if (f.medium == MediumKind.DISC && !f.light) GameObject3d.mixWhite(f.shell, 0.28f) else f.shell
         val base = Paint(Paint.ANTI_ALIAS_FLAG)
         if (f.light) {
             base.shader = RadialGradient(w * 0.52f, h * 0.44f, max(w * 0.85f, h * 0.8f),
@@ -143,6 +144,15 @@ object CasePrints {
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         when (f.medium) {
             MediumKind.DISC -> {
+                // The bevel around the recessed disc seat catches the room's light along its lower edge.
+                val r = (f.discMm / 2 + 0.8f) * mm
+                p.shader = LinearGradient(cx - r * 0.35f, cy - r, cx + r * 0.35f, cy + r,
+                    GameObject3d.mixBlack(shell, 0.65f), GameObject3d.mixWhite(shell, 0.36f), Shader.TileMode.CLAMP)
+                c.drawCircle(cx, cy, r, p)
+                p.shader = RadialGradient(cx, cy, r, GameObject3d.mixBlack(shell, 0.15f),
+                    GameObject3d.mixBlack(shell, 0.40f), Shader.TileMode.CLAMP)
+                c.drawCircle(cx, cy, r - 1.6f * mm, p)
+                p.shader = null
                 val hr = (if (f.discMm >= 100f) 18f else 15f) * mm
                 hub(c, cx, cy, hr, shell)
                 if (jewel) {
@@ -151,12 +161,6 @@ object CasePrints {
                         val r = RectF(x, cy - 9f * mm, x + 7f * mm, cy + 9f * mm)
                         c.drawRoundRect(r, 0.45f * r.width(), 0.45f * r.height() * 0.4f, p)
                     }
-                } else {
-                    // The disc's moulded ring (inset 1px white .07, outline 1px black .45).
-                    val r = f.discMm * mm / 2 + mm * 0.5f
-                    val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(1f, 0.6f * mm) }
-                    c.drawCircle(cx, cy, r + line.strokeWidth / 2, line.apply { color = Color.argb(115, 0, 0, 0) })
-                    c.drawCircle(cx, cy, r - line.strokeWidth / 2, line.apply { color = Color.argb(18, 255, 255, 255) })
                 }
             }
             MediumKind.UMD -> {

@@ -27,7 +27,7 @@ class CaseStateTest {
         assertEquals(-150f, p.lid, 1e-3f)
         assertEquals(r.w * 0.2f, p.mx, 1e-3f)
         assertEquals(-r.h * 0.2f, p.my, 1e-3f)
-        assertEquals(r.d / 2 + r.h * 0.12f, p.mz, 1e-3f)
+        assertTrue(p.mz >= r.d / 2 + r.h * 0.12f)
         assertEquals(-6f, p.mrx, 1e-3f)
         assertEquals(16f, p.mry, 1e-3f)
         assertEquals(r.w * 0.42f, p.tx, 1e-3f)
