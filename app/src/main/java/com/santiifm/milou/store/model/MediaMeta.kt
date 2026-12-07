@@ -28,4 +28,5 @@ data class MediaMeta(
     val box: String?,
     /** A poster, or the game's advertising flyer of the time: the store hangs them on its walls. */
     val poster: String? = null,
+    val trailerThumbnail: String? = null,
 )

@@ -125,6 +125,8 @@ Steam cards show the published release year alongside the platform. GameNative s
 
 Steam shelves use the artwork paths published by Steam and cache them locally. Older titles can use their store banner. A demo or beta without its own art can use the cover of its base game in your library.
 
+Steam game pages also cache the store description, genre, developer, publisher and screenshot list. The media strip shows up to six screenshots and a Steam trailer when available. Trailers play in the app with the same pause, seek and mute controls as console trailers. GameNative shows the download size in its install prompt.
+
 Retro Store checks these flags on the device using a bundled index derived from public Steam listings in [frankjc2022/steam-dataset](https://huggingface.co/datasets/frankjc2022/steam-dataset). The source revision and rebuild command are in [the index generator](tools/steam-filters/build.py).
 
 **Get** opens the selected game’s install prompt in GameNative. GameNative manages the download and game files. With Retro Store’s library mode and storage access enabled, completed installations get a Cocoon shortcut in the `steam` folder under your ROM library. Existing shortcuts are preserved. Reopen **Steam library** to disconnect or to share a different account.

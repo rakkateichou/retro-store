@@ -7,6 +7,7 @@ import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.MediaMeta
 import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.state.MediaStrip
+import com.santiifm.milou.store.steam.SteamLibrary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -40,6 +41,11 @@ class LaunchBoxMedia internal constructor(
     private suspend fun resolve(key: GameKey, coverName: String, checkVideo: Boolean): GameMedia? {
         if (dao.importOf(key.consoleId) == null) return null
         val meta = dao.meta(key.consoleId, key.titleKey)?.toMeta()
+        if (key.consoleId == SteamLibrary.PLATFORM) {
+            val preview = meta?.trailerThumbnail ?: meta?.shots?.firstOrNull() ?: meta?.box
+            return GameMedia(video = meta?.videoId?.takeIf { checkVideo && preview != null && videos.playable(it) },
+                shots = meta?.shots.orEmpty(), videoPreview = preview)
+        }
         val playable = checkVideo && meta?.videoId?.let { videos.playable(it) } == true
         val libretro = if (MediaPick.wantsLibretro(meta)) libretroBox(key.consoleId, coverName)?.let { LibretroShots.of(it) } else null
         return MediaPick.media(meta, playable, libretro)

@@ -60,6 +60,8 @@ dependencies {
     // Retro Store's background music (store/audio): ExoPlayer plays the bundled Ogg Opus tracks with a shuffled,
     // repeating playlist and handles audio focus and headphones being unplugged. No MediaSession or service.
     "implementation"("androidx.media3:media3-exoplayer:1.11.1")
+    "implementation"("androidx.media3:media3-exoplayer-hls:1.11.1")
+    "implementation"("androidx.media3:media3-ui:1.11.1")
 
     // Whether the app is in front (data/library/AppForeground.kt): the PS Vita installer starts Vita3K only then, as
     // Android blocks activity starts from the background. The version of lifecycle-runtime the app uses.

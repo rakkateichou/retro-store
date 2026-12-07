@@ -49,3 +49,12 @@ object GameMetaPosterSchema {
         }
     }
 }
+
+/** Preserve existing catalogue data when adding the published preview frame for Steam trailers. */
+object SteamTrailerSchema {
+    val MIGRATION = object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `game_meta` ADD COLUMN `trailerThumbnail` TEXT")
+        }
+    }
+}

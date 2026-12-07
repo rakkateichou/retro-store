@@ -28,13 +28,13 @@ object ScreenShape {
     fun handheld(consoleId: String): Boolean = platform(consoleId) in HANDHELD
 
     /** The shape a shot is expected to have before it has loaded: a handheld's screen, or a television's 4:3. */
-    fun of(consoleId: String): Float = platform(consoleId)?.let { HANDHELD[it] } ?: TV
+    fun of(consoleId: String): Float = if (consoleId == "steam") WIDE else platform(consoleId)?.let { HANDHELD[it] } ?: TV
 
     /** The shape a [w] x [h] px shot of [consoleId] shows at. */
     fun shot(consoleId: String, w: Int, h: Int): Float {
         if (w <= 0 || h <= 0) return of(consoleId)
         val own = w.toFloat() / h
-        if (handheld(consoleId)) return own
+        if (consoleId == "steam" || handheld(consoleId)) return own
         // Between 4:3 and 16:9 (1.56): the wider one. A PS2 capture at 640 x 224 (one field) is still 4:3.
         return if (own >= (TV + WIDE) / 2 && own < 2.2f) WIDE else TV
     }

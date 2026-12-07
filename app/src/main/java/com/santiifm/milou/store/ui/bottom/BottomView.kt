@@ -118,7 +118,7 @@ data class DetailsModel(
             val game = item.game
             val count = versions?.versions?.size ?: game?.versionCount ?: 0
             val facts = buildList {
-                add(StoreSize.text(default?.size ?: item.size))
+                (default?.size ?: item.size).takeIf { it > 0 }?.let { add(StoreSize.text(it)) }
                 if (count > 1) add("$count versions")
                 if (default?.hasAchievements ?: (game?.hasAchievements == true)) add("Achievements")
             }
@@ -208,7 +208,7 @@ data class InstallPanelModel(
                 item = item,
                 title = item.parts.full,
                 versions = loaded?.versions?.map {
-                    VersionTile(it.label, it.size, it.key == selected?.key, it.inLibrary || it.key in data.facts[item.gameKey]?.installed.orEmpty(), it.hasAchievements)
+                    VersionTile(if (item.consoleId == "steam") "Steam" else it.label, it.size, it.key == selected?.key, it.inLibrary || it.key in data.facts[item.gameKey]?.installed.orEmpty(), it.hasAchievements)
                 } ?: if (item is StoreItem.OfFile) emptyList() else null,
                 others = loaded?.others?.size ?: 0,
                 languages = selected?.languages.orEmpty(),

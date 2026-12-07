@@ -48,6 +48,7 @@ import com.santiifm.milou.store.state.MediaReducer
 import com.santiifm.milou.store.state.PlayerEvent
 import com.santiifm.milou.store.state.StoreState
 import com.santiifm.milou.store.state.VideoPlayback
+import com.santiifm.milou.store.steam.SteamPage
 import kotlinx.coroutines.delay
 import kotlin.math.floor
 import kotlin.math.min
@@ -82,7 +83,10 @@ fun MediaViewer(state: StoreState, onMedia: (MediaInput) -> Unit) {
     val item = MediaReducer.viewed(state) ?: return
     Box(Modifier.fillMaxSize().background(Color.Black).testTag("viewer"), contentAlignment = Alignment.Center) {
         when (item) {
-            is MediaItem.Video -> key(item.videoId) { VideoPlayerHost(item.videoId, viewer.playback, onMedia) }
+            is MediaItem.Video -> key(item.videoId) {
+                if (item.videoId.startsWith(SteamPage.TRAILERS)) SteamTrailerPlayer(item.videoId, viewer.playback, onMedia)
+                else VideoPlayerHost(item.videoId, viewer.playback, onMedia)
+            }
             is MediaItem.Shot -> key(item.url) { ViewerPicture(item.url, page.item.consoleId, onMedia) }
         }
     }

@@ -34,7 +34,7 @@ data class GameMetaEntity(
     val publisher: String?,
     val players: Int?,
     val overview: String?,
-    /** The YouTube id of its video ([VideoCheck] says whether it can be offered). */
+    /** A verified YouTube ID or a Steam-hosted trailer playlist. */
     val videoId: String?,
     /** Gameplay screenshots, file names on the import's image host: "|<uuid>.png|<uuid>.jpg|", or "". */
     val shots: String,
@@ -45,6 +45,7 @@ data class GameMetaEntity(
     val ratings: Int? = null,
     /** A poster or the flyer of the time (since version 10: [GameMetaPosterSchema]), for the store's walls. */
     val poster: String? = null,
+    val trailerThumbnail: String? = null,
 )
 
 /**
@@ -83,8 +84,6 @@ data class VideoCheckEntity(
 /** A store game's title, as the media index matches it. */
 data class StoreTitle(val titleKey: String, val title: String)
 
-data class TitleYear(val titleKey: String, val year: Int)
-
 /** What a store game's page says from its [GameMetaEntity]: the meta line and the description. */
 data class PageFacts(
     val consoleId: String,
@@ -117,6 +116,7 @@ data class GameMetaRow(
             titleShot = url(meta.titleShot),
             box = url(meta.box),
             poster = url(meta.poster),
+            trailerThumbnail = url(meta.trailerThumbnail),
         )
     }
 }

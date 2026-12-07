@@ -390,7 +390,7 @@ private fun VersionTileView(v: VersionTile, modifier: Modifier, onTap: () -> Uni
         Text(v.label, color = Retro.text, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (v.installed) Icon(RetroIcons.check, Retro.ok, 14.dp)
         if (v.achievements) Icon(RetroIcons.trophy, Retro.text3, 14.dp)
-        Text(StoreSize.text(v.size), style = Retro.small)
+        if (v.size > 0) Text(StoreSize.text(v.size), style = Retro.small)
     }
 }
 

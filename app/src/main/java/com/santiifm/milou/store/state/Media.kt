@@ -15,6 +15,7 @@ data class GameMedia(
     val titleShot: String? = null,
     /** Shelf pictures are ready, but the selected game's trailer still needs its normal availability check. */
     val picturesOnly: Boolean = false,
+    val videoPreview: String? = null,
 )
 
 /** Something on a game page's media strip, and in the viewer. */
@@ -25,9 +26,9 @@ sealed interface MediaItem {
     /** The picture its tile shows: a video's YouTube thumbnail, a screenshot itself. */
     val image: String
 
-    data class Video(val videoId: String) : MediaItem {
+    data class Video(val videoId: String, val preview: String? = null) : MediaItem {
         override val id: String get() = "video:$videoId"
-        override val image: String get() = thumbnail(videoId)
+        override val image: String get() = preview ?: thumbnail(videoId)
     }
 
     /** A screenshot: gameplay, or the title screen ([title]). */
@@ -59,7 +60,7 @@ object MediaStrip {
     fun items(data: StoreData, key: GameKey?): List<MediaItem> {
         val media = key?.let { data.media.games[it] } ?: return emptyList()
         val items = buildList {
-            media.video?.takeIf { it !in data.media.deadVideos }?.let { add(MediaItem.Video(it)) }
+            media.video?.takeIf { it !in data.media.deadVideos }?.let { add(MediaItem.Video(it, media.videoPreview)) }
             media.shots.take(MAX_SHOTS).forEach { add(MediaItem.Shot(it)) }
             media.titleShot?.let { add(MediaItem.Shot(it, title = true)) }
         }

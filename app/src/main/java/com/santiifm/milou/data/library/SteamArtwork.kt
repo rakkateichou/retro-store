@@ -2,9 +2,8 @@ package com.santiifm.milou.data.library
 
 import android.content.Context
 import android.util.Log
-import com.google.gson.Gson
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
+import com.santiifm.milou.store.steam.SteamStorefront
 import com.santiifm.milou.core.covers.CoverUrlCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -14,7 +13,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -26,7 +24,7 @@ import javax.inject.Singleton
 
 /** Valve publishes the current artwork paths, including their content hashes, in GetItems. */
 @Singleton
-class SteamArtwork @Inject constructor(@param:ApplicationContext private val context: Context) {
+class SteamArtwork @Inject constructor(@param:ApplicationContext private val context: Context, private val store: SteamStorefront) {
     private val cache by lazy {
         CoverUrlCache(File(context.externalCacheDir ?: context.cacheDir, "steam-covers-2.tsv"), 14L * 24 * 60 * 60 * 1000)
     }
@@ -92,29 +90,10 @@ class SteamArtwork @Inject constructor(@param:ApplicationContext private val con
         return batch[parent] ?: known(parent) ?: cache[parent.toString()] ?: fetch(listOf(parent))[parent]
     }
 
-    private fun fetch(ids: List<Int>): Map<Int, String> {
-        val input = mapOf("ids" to ids.map { mapOf("appid" to it) },
-            "context" to mapOf("language" to "english", "country_code" to "US"),
-            "data_request" to mapOf("include_assets" to true))
-        val url = "https://api.steampowered.com/IStoreBrowseService/GetItems/v1/".toHttpUrl().newBuilder()
-            .addQueryParameter("input_json", Gson().toJson(input)).build()
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("Steam returned HTTP ${response.code}")
-            val body = response.body ?: throw IOException("Empty Steam response")
-            return try {
-                val items = JsonParser.parseReader(body.charStream()).asJsonObject.getAsJsonObject("response")
-                    ?.getAsJsonArray("store_items") ?: throw IOException("Missing Steam items")
-                items.mapNotNull { element ->
-                    val item = element.asJsonObject
-                    val id = item.get("id")?.asInt ?: return@mapNotNull null
-                    val assets = item.getAsJsonObject("assets") ?: return@mapNotNull null
-                    coverUrl(assets)?.let { id to it }
-                }.toMap()
-            } catch (e: RuntimeException) {
-                throw IOException("Invalid Steam artwork response", e)
-            }
-        }
-    }
+    private fun fetch(ids: List<Int>): Map<Int, String> =
+        store.items(ids, mapOf("include_assets" to true)).mapNotNull { (id, item) ->
+            item.getAsJsonObject("assets")?.let(::coverUrl)?.let { id to it }
+        }.toMap()
 
     companion object {
         private const val CDN = "https://shared.fastly.steamstatic.com/store_item_assets/"

@@ -42,7 +42,7 @@ import com.santiifm.milou.store.meta.VideoCheckEntity
         com.santiifm.milou.data.local.entity.PsnDlcEntity::class, // Milou r: v9, PS Vita DLC (PsnContentSchema)
         // Milou r: v10, game_meta.poster (GameMetaPosterSchema)
     ],
-    version = 10,
+    version = 11,
     exportSchema = true
 )
 abstract class MilouDatabase : RoomDatabase() {

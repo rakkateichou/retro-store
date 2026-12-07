@@ -39,7 +39,9 @@ class VideoCheck internal constructor(
 
     /** Whether to show [videoId]'s tile now. */
     suspend fun playable(videoId: String): Boolean = withContext(Dispatchers.IO) {
-        if (!ID.matches(videoId) || !networkValidated()) return@withContext false
+        if (!networkValidated()) return@withContext false
+        if (videoId.startsWith(com.santiifm.milou.store.steam.SteamPage.TRAILERS)) return@withContext true
+        if (!ID.matches(videoId)) return@withContext false
         dao.videoCheck(videoId)?.let { known ->
             if (!known.playable) return@withContext false
             if (now() - known.checkedAt in 0 until TTL_MS) return@withContext true

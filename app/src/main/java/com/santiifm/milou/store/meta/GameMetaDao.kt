@@ -39,8 +39,8 @@ interface GameMetaDao {
         putImport(import)
     }
 
-    @Query("SELECT titleKey, year FROM game_meta WHERE consoleId = :consoleId AND year IS NOT NULL")
-    suspend fun years(consoleId: String): List<TitleYear>
+    @Query("SELECT * FROM game_meta WHERE consoleId = :consoleId")
+    suspend fun rows(consoleId: String): List<GameMetaEntity>
 
     // Reading
 

@@ -191,7 +191,7 @@ fun ActionPill(state: ActionState, size: ActionSize, modifier: Modifier = Modifi
             // Milou r: "Get Disc 2" and its size on one line, the size left out where the pill has no room for both.
             FitRow(10.dp) {
                 Text(state.rest?.let { "Get $it" } ?: "Get", color = Retro.onAccent, fontSize = size.text.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(StoreSize.text(state.size), color = Retro.onAccent.copy(alpha = 0.75f), fontSize = (size.text - 2).sp, maxLines = 1, softWrap = false)
+                if (state.size > 0) Text(StoreSize.text(state.size), color = Retro.onAccent.copy(alpha = 0.75f), fontSize = (size.text - 2).sp, maxLines = 1, softWrap = false)
             }
         }
         ActionState.Installed -> Row(

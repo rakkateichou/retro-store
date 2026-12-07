@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,8 +44,10 @@ class SteamLibrary @Inject constructor(
     private val notifier: FrontendNotifier,
     private val prefs: StorePrefs,
     private val artwork: SteamArtwork,
+    private val storefront: SteamStorefront,
 ) {
     private val lock = Mutex()
+    private var retryPagesAt = 0L
 
     private val listings by lazy {
         context.assets.open("steam/listings.bin").use { SteamListings(it.readBytes()) }
@@ -81,16 +84,17 @@ class SteamLibrary @Inject constructor(
                 }
                 val existing = db.storeGamesDao().consolePage(PLATFORM, 0, -1)
                     .associate { it.game.titleKey to SteamGame(it.game.titleKey.toInt(), it.game.displayTitle, it.owned) }
-                val years = db.gameMetaDao().years(PLATFORM).associate { it.titleKey to it.year }
+                val metadata = db.gameMetaDao().rows(PLATFORM).associateBy { it.titleKey }
                 val catalogChanged = games.size != existing.size || games.any {
                     val key = it.appId.toString()
-                    existing[key]?.name != it.name || years[key] != it.year
+                    existing[key]?.name != it.name || metadata[key]?.year != it.year
                 }
-                if (catalogChanged) {
-                    replace(games)
+                if (catalogChanged || (games.isNotEmpty() && db.gameMetaDao().importOf(PLATFORM) == null)) {
+                    replace(games, metadata)
                 } else if (games.any { existing[it.appId.toString()]?.installed != it.installed }) {
                     db.libraryDao().replaceConsole(PLATFORM, installedEntries(games))
                 }
+                if (games.isNotEmpty()) refreshPages(games)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -103,7 +107,46 @@ class SteamLibrary @Inject constructor(
         LibraryEntryEntity(PLATFORM, it.appId.toString(), "gamenative://run?appid=${it.appId}&gamesource=STEAM", 0, 0)
     }
 
-    private suspend fun replace(games: List<SteamGame>) = db.withTransaction {
+    /** Keep the last successful store pages usable offline, including while new pages are being fetched. */
+    private suspend fun refreshPages(games: List<SteamGame>) {
+        val meta = db.gameMetaDao()
+        val record = meta.importOf(PLATFORM) ?: return
+        val now = System.currentTimeMillis()
+        if (now < retryPagesAt) return
+        if (record.indexSha256 == PAGE_DATA && now - record.importedAt in 0 until PAGE_TTL) return
+        try {
+            val saved = meta.rows(PLATFORM).associateBy { it.titleKey }
+            val olderPages = mutableListOf<GameMetaEntity>()
+            for (batch in games.chunked(50)) {
+                val items = storefront.items(batch.map { it.appId }, SteamPage.fields)
+                val rows = batch.mapNotNull { game ->
+                    val previous = saved[game.appId.toString()]
+                    val page = items[game.appId]?.let { SteamPage.read(game, it) }
+                    val merged = page?.copy(overview = page.overview ?: previous?.overview,
+                        shots = page.shots.ifBlank { previous?.shots.orEmpty() },
+                        videoId = page.videoId ?: previous?.videoId,
+                        trailerThumbnail = page.trailerThumbnail ?: previous?.trailerThumbnail) ?: previous
+                    if (merged != null && (merged.overview == null || merged.shots.isEmpty() || merged.videoId == null)) {
+                        olderPages += merged
+                    }
+                    merged?.takeIf { it != previous }
+                }
+                if (rows.isNotEmpty()) meta.insertMeta(rows)
+            }
+            for (batch in olderPages.chunked(10)) {
+                val rows = batch.mapNotNull { page ->
+                    storefront.details(page.titleKey.toInt())?.let { SteamPage.supplement(page, it) }?.takeIf { it != page }
+                }
+                if (rows.isNotEmpty()) meta.insertMeta(rows)
+            }
+            meta.putImport(record.copy(indexSha256 = PAGE_DATA, importedAt = now))
+        } catch (e: IOException) {
+            retryPagesAt = System.currentTimeMillis() + 5 * 60_000L
+            Log.i("SteamLibrary", "Steam store pages will refresh on the next sync", e)
+        }
+    }
+
+    private suspend fun replace(games: List<SteamGame>, metadata: Map<String, GameMetaEntity>) = db.withTransaction {
         val consoles = db.consoleDao()
         val library = db.libraryDao()
         library.clearConsole(PLATFORM)
@@ -125,22 +168,22 @@ class SteamLibrary @Inject constructor(
         val builtAt = System.currentTimeMillis()
         db.storeGamesDao().replaceConsole(PLATFORM, rows, keys,
             StoreBuildEntity(PLATFORM, files.size, files.maxOf { it.id }, StoreGamesBuilder.RULES, builtAt))
-        val dated = games.mapNotNull { game ->
-            val year = game.year ?: return@mapNotNull null
-            GameMetaEntity(consoleId = PLATFORM, titleKey = game.appId.toString(), lbId = 0, genres = "", year = year,
+        val pages = games.map { game ->
+            metadata[game.appId.toString()]?.let { return@map it.copy(year = game.year) }
+            GameMetaEntity(consoleId = PLATFORM, titleKey = game.appId.toString(), lbId = 0, genres = "", year = game.year,
                 developer = null, publisher = null, players = null, overview = null, videoId = null,
                 shots = "", titleShot = null, box = null)
         }
         val meta = db.gameMetaDao()
-        if (dated.isNotEmpty()) {
-            meta.insertMeta(dated)
-            meta.putImport(GameMetaImportEntity(PLATFORM, PLATFORM, "steam", builtAt, "", dated.size, builtAt))
-        }
+        meta.insertMeta(pages)
+        meta.putImport(GameMetaImportEntity(PLATFORM, PLATFORM, "steam", builtAt, "", pages.size, builtAt))
         library.insertEntries(installedEntries(games))
         Log.i("SteamLibrary", "Imported ${games.size} Steam games (${games.count { it.installed }} installed)")
     }
 
     companion object {
+        private const val PAGE_DATA = "steam-pages-v2"
+        private const val PAGE_TTL = 14L * 24 * 60 * 60 * 1000
         const val PLATFORM = "steam"
         const val PACKAGE = "app.gamenative"
         val URI: Uri = Uri.parse("content://app.gamenative.steam-library/games")
