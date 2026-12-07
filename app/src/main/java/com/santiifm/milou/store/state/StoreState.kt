@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import com.santiifm.milou.store.model.Game
 import com.santiifm.milou.store.model.GameDlc
 import com.santiifm.milou.store.model.GameDownload
@@ -84,7 +85,7 @@ data class ShelfRow(
 )
 
 /** A console's games for its page, loaded a page at a time. */
-data class ConsoleGames(val games: List<Game>, val complete: Boolean)
+data class ConsoleGames(val games: List<Game>, val complete: Boolean, val browse: ConsoleBrowse = ConsoleBrowse())
 
 /** Search results for [query]. */
 data class SearchResults(val query: String, val items: List<StoreItem>)

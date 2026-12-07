@@ -81,6 +81,8 @@ class ControllerMapper {
             KeyEvent.KEYCODE_BUTTON_Y -> Button.Y
             KeyEvent.KEYCODE_BUTTON_L1 -> Button.L1
             KeyEvent.KEYCODE_BUTTON_R1 -> Button.R1
+            KeyEvent.KEYCODE_BUTTON_THUMBL -> Button.L3
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> Button.R3
             KeyEvent.KEYCODE_BUTTON_SELECT -> Button.SELECT
             KeyEvent.KEYCODE_BUTTON_START -> Button.START
             else -> null

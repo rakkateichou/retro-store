@@ -34,19 +34,19 @@ object Discovery {
         Genre("Construction and Management Simulation", "Build and manage"),
     )
 
-    /** The modulus of [DISCOVER][StoreGamesDao.DISCOVER]'s order: a prime, so every multiplier gives a permutation. */
+    /** The modulus of [StoreGamesDao.SHELF_SAMPLE]'s order: a prime, so every multiplier gives a permutation. */
     const val PRIME = 2_147_483_647L
 
     /** The genres whose shelves the store shows for [seed]. */
     fun genres(seed: Long, count: Int): List<Genre> = GENRES.shuffled(Random(seed)).take(count)
 
-    /** [StoreGamesDao.discover]'s multiplier and addend for [seed]. */
+    /** [StoreGamesDao.shelfSample]'s multiplier and addend for [seed]. */
     fun order(seed: Long): Pair<Long, Long> {
         val r = Random(seed xor 0x5DEECE66DL)
         return r.nextLong(1, PRIME) to r.nextLong(0, PRIME)
     }
 
-    /** [genre] as [StoreGamesDao.genrePool]'s LIKE pattern. */
+    /** [genre] as a delimited LIKE pattern. */
     fun pattern(genre: String): String =
         "%|" + genre.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "|%"
 

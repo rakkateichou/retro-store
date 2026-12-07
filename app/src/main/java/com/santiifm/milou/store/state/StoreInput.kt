@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import com.santiifm.milou.store.model.Game
 import com.santiifm.milou.store.model.GameDlc
 import com.santiifm.milou.store.model.GameDownload
@@ -13,7 +14,7 @@ import com.santiifm.milou.store.model.StoreItem
 
 /** The controller's buttons, as the store reads them (the Odin's face, shoulder and middle buttons and the D-pad). */
 enum class Button {
-    UP, DOWN, LEFT, RIGHT, A, B, X, Y, L1, R1, SELECT, START;
+    UP, DOWN, LEFT, RIGHT, A, B, X, Y, L1, R1, L3, R3, SELECT, START;
 
     val isDirection: Boolean get() = this == UP || this == DOWN || this == LEFT || this == RIGHT
 }
@@ -73,7 +74,7 @@ sealed interface StoreInput {
     /** The games like [key] ([com.santiifm.milou.store.catalog.GameCatalog.similar]). */
     data class SimilarLoaded(val key: GameKey, val games: List<Game>) : DataChanged
 
-    data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean) : DataChanged
+    data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean, val browse: ConsoleBrowse = ConsoleBrowse()) : DataChanged
 
     /** The catalog or the library changed: the games loaded for these consoles' pages are loaded again when they open. */
     data class ConsolesStale(val consoleIds: Set<String>) : DataChanged
@@ -91,6 +92,8 @@ sealed interface TapTarget {
     data class ShelfItem(val shelfKey: String, val id: String) : TapTarget
     data class LibraryItem(val rowKey: String, val id: String) : TapTarget
     data class SearchResult(val id: String) : TapTarget
+    data object CycleSort : TapTarget
+    data object CycleFilter : TapTarget
     data class ConsoleGame(val id: String) : TapTarget
     /** A download; [open]: false for the bottom strip's rows, which only move the cursor there (hold-to-Cancel's game). */
     data class DownloadItem(val id: String, val open: Boolean = true) : TapTarget

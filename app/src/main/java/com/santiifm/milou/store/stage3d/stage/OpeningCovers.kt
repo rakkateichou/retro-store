@@ -51,11 +51,20 @@ class OpeningCovers internal constructor(
 
     private val prefs = context.getSharedPreferences("opening-covers", Context.MODE_PRIVATE)
     val seed = prefs.getLong("seed", Random.nextLong())
-    private val nextSeed = Random.nextLong()
+    internal val nextSeed = Random.nextLong()
     private val previous = prefs.getStringSet("fronts", emptySet()).orEmpty().take(MAX_FRONTS)
     private val ready = ConcurrentHashMap<String, Deferred<Bitmap?>>()
     private val tones = CoverTones.of(context)
     private val disk get() = SingletonImageLoader.get(context).diskCache
+    // Read on IO at first disk access. Replacing a custom cover invalidates prints prepared on an earlier visit.
+    private val customStamp by lazy {
+        CoverRepository.customRoot(context)?.takeIf { it.isDirectory }?.walkTopDown()?.filter { it.isFile }
+            ?.sortedBy { it.path }?.fold(0L) { stamp, file ->
+                31 * stamp + file.path.hashCode() + file.length() + file.lastModified()
+            } ?: 0L
+    }
+
+    private fun diskKey(key: String) = if (customStamp == 0L) key else "$key|$customStamp"
 
     fun start(scope: CoroutineScope) {
         prefs.edit().putLong("seed", nextSeed).apply()
@@ -104,14 +113,14 @@ class OpeningCovers internal constructor(
     }
 
     private fun snapshot(key: String): DiskCache.Snapshot? {
-        val entry = disk?.openSnapshot(key) ?: return null
+        val entry = disk?.openSnapshot(diskKey(key)) ?: return null
         if (System.currentTimeMillis() - entry.data.toFile().lastModified() < MAX_AGE_MS) return entry
         entry.close()
         return null
     }
 
     private fun write(key: String, bmp: Bitmap) {
-        val editor = disk?.openEditor(key) ?: return
+        val editor = disk?.openEditor(diskKey(key)) ?: return
         try {
             editor.data.toFile().outputStream().buffered().use {
                 if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("Could not encode cover")

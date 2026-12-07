@@ -549,7 +549,7 @@ private fun ConsolePanel(
         c.game?.let { g -> MediaSide(dim, head, { media(g) }, { turntable(g) }) }
         Column(Modifier.fillMaxHeight().weight(1f).padding(top = head, bottom = foot).graphicsLayer { alpha = dim() }) {
             Text(c.name.uppercase(), style = Retro.eyebrow)
-            Text("${c.count} games", color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text(c.countLabel, color = Retro.text, fontSize = 22.sp, fontWeight = FontWeight.Bold)
             (c.game?.installsTo ?: c.folder)?.let { FactRow(RetroIcons.folder, "Installs to $it") }
             c.game?.let { g ->
                 Spacer(Modifier.height(16.dp))

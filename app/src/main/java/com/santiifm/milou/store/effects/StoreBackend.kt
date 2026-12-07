@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.data.library.RemovalResult
@@ -33,8 +34,8 @@ import javax.inject.Singleton
  * tested without a database or a download service.
  */
 interface StoreBackend {
-    /** The featured games, in order: the curated list, then the most rated (once the media index has some). */
-    suspend fun featured(): List<Game>
+    /** Featured opens with a rotating platform pick and mixes in curated and popular games. */
+    suspend fun featured(seed: Long = 0L): List<Game>
 
     /** The Store tab's shelves, the Featured shelf holding [featured]. */
     suspend fun shelves(featured: List<GameKey>, seed: Long = 0L): List<Shelf>
@@ -76,7 +77,7 @@ interface StoreBackend {
      */
     suspend fun ensureMeta(consoleId: String)
 
-    suspend fun consolePage(consoleId: String, from: Int, limit: Int): List<Game>
+    suspend fun consolePage(consoleId: String, from: Int, limit: Int, browse: ConsoleBrowse = ConsoleBrowse()): List<Game>
 
     suspend fun search(query: String): List<Game>
 
@@ -122,11 +123,12 @@ class CatalogBackend @Inject constructor(
     /** Lazily, as the downloads: PS Vita DLC reach Vita3K's storage and the download service. */
     private val dlc: dagger.Lazy<StoreDlc> = dagger.Lazy { error("no PS Vita DLC here") },
 ) : StoreBackend {
-    override suspend fun featured(): List<Game> {
-        val curated = featuredList.keys
-        // More than the room after the curated games: some are curated already, or another console's copy of a title.
-        val rated = metaSource.mostRated(FEATURED_MAX * 2)
-        return pickFeatured(catalog.games((curated + rated).distinct()))
+    override suspend fun featured(seed: Long): List<Game> {
+        val rotating = catalog.featuredSample(seed, FEATURED_MAX)
+        val curated = catalog.games(featuredList.keys)
+        val rated = catalog.games(metaSource.mostRated(FEATURED_MAX * 2))
+        val highlights = GameCatalog.interleave(listOf(curated, rated), curated.size + rated.size)
+        return pickFeatured(GameCatalog.interleave(listOf(rotating, highlights), rotating.size + highlights.size))
     }
 
     override suspend fun shelves(featured: List<GameKey>, seed: Long): List<Shelf> = catalog.shelves(featured, seed = seed)
@@ -157,8 +159,8 @@ class CatalogBackend @Inject constructor(
 
     override suspend fun ensureMeta(consoleId: String) = metaSource.ensure(consoleId)
 
-    override suspend fun consolePage(consoleId: String, from: Int, limit: Int): List<Game> =
-        catalog.consolePage(consoleId, from, limit)
+    override suspend fun consolePage(consoleId: String, from: Int, limit: Int, browse: ConsoleBrowse): List<Game> =
+        catalog.consolePage(consoleId, from, limit, browse)
 
     override suspend fun search(query: String): List<Game> = catalog.search(query)
 
@@ -183,7 +185,7 @@ class CatalogBackend @Inject constructor(
     override suspend fun startDlc(consoleId: String, contentId: String) = dlc.get().start(consoleId, contentId)
 
     companion object {
-        /** The curated sixteen ([FeaturedList]), then the most rated. */
+        /** The number of games on the Featured shelf. */
         const val FEATURED_MAX = 24
         const val META_SEARCH_MAX = 60
         const val STORE_GAMES = "store_games"
@@ -193,8 +195,7 @@ class CatalogBackend @Inject constructor(
         const val GAME_META = "game_meta"
 
         /**
-         * The featured games out of [games] (the curated ones, then the most rated, as the catalog has them): one of
-         * each title (the mockup's rule: Chrono Trigger once, the SNES one first), at most [max].
+         * Keep the first appearance of a title across its ports.
          */
         fun pickFeatured(games: List<Game>, max: Int = FEATURED_MAX): List<Game> {
             val seen = HashSet<String>()

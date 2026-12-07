@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.bottom
 
+import com.santiifm.milou.store.model.ConsoleFilter
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameVersions
 import com.santiifm.milou.store.model.ObjectFormat
@@ -365,16 +366,27 @@ data class ConsolePanelModel(
     val count: Int,
     val folder: String?,
     val game: DetailsModel?,
+    val countLabel: String = if (count == 1) "1 game" else "$count games",
 ) {
     companion object {
         fun of(state: StoreState, page: Page.ConsolePage): ConsolePanelModel {
             val data = state.data
             val console = data.console(page.consoleId)
             val item = StoreReducer.consoleGames(state, page.consoleId).getOrNull(page.cursor)
+            val loaded = data.consolePages[page.consoleId]
+            val count = console?.gameCount ?: 0
+            val countLabel = when {
+                loaded == null || loaded.browse.filter == ConsoleFilter.ALL -> if (count == 1) "1 game" else "$count games"
+                loaded.games.isEmpty() -> if (loaded.complete) "No matching games" else "Loading games…"
+                !loaded.complete -> "${loaded.games.size}+ games"
+                loaded.games.size == 1 -> "1 game"
+                else -> "${loaded.games.size} games"
+            }
             return ConsolePanelModel(
                 consoleId = page.consoleId,
                 name = console?.name ?: ObjectFormat.displayName(page.consoleId),
-                count = console?.gameCount ?: 0,
+                count = count,
+                countLabel = countLabel,
                 // The library's own folder for it once the consoles are loaded (the owner may have chosen another).
                 folder = if (console != null) console.installsTo
                 else ObjectFormat.folder(page.consoleId)?.let { "ROMs/$it" },

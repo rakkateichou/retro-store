@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
 import com.santiifm.milou.data.library.RemovalResult
@@ -39,7 +40,7 @@ class FakeBackend : StoreBackend {
     var versionLoads = 0
     var searches = ArrayList<String>()
 
-    override suspend fun featured() = featuredGames
+    override suspend fun featured(seed: Long) = featuredGames
     override suspend fun shelves(featured: List<GameKey>, seed: Long) = shelfList
     override suspend fun consoles() = consoleList
     override suspend fun library() = libraryGames
@@ -73,7 +74,7 @@ class FakeBackend : StoreBackend {
             ensuring--
         }
     }
-    override suspend fun consolePage(consoleId: String, from: Int, limit: Int) = consoleGames(consoleId).drop(from).take(limit)
+    override suspend fun consolePage(consoleId: String, from: Int, limit: Int, browse: ConsoleBrowse) = consoleGames(consoleId).drop(from).take(limit)
     override suspend fun search(query: String): List<Game> {
         searches += query
         return searchResults(query)

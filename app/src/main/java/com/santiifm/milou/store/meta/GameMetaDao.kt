@@ -41,6 +41,11 @@ interface GameMetaDao {
 
     // Reading
 
+    @Query("SELECT p.titleId FROM store_games g JOIN psn_content p ON p.fileId = g.defaultFileId " +
+        "WHERE g.consoleId = :consoleId AND g.titleKey = COALESCE((SELECT k.titleKey FROM store_game_keys k " +
+        "WHERE k.consoleId = :consoleId AND k.nameKey = :titleKey), :titleKey)")
+    suspend fun coverTitleId(consoleId: String, titleKey: String): String?
+
     @Query("SELECT m.*, i.imageBase FROM game_meta m JOIN game_meta_imports i ON i.consoleId = m.consoleId $WHERE_GAME")
     suspend fun meta(consoleId: String, titleKey: String): GameMetaRow?
 

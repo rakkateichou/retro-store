@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.catalog
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import android.os.SystemClock
 import android.util.Log
 import com.santiifm.milou.core.browse.BrowseQuery
@@ -46,9 +47,8 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
      * console, a genre, In your library (its games, then the files that aren't catalog games), a console, a genre, then
      * the other consoles. Empty shelves are left out.
      *
-     * [seed] picks what the shelves show ([Discovery]): a console's shelf, some of its best known games (the rest, A to
-     * Z with USA and World releases first, before its media index is there); Discover, rated games of every console
-     * that aren't in the library; a genre's, its best known games of every console.
+     * The session seed rotates the games and platforms represented on shared shelves. Genre and achievement
+     * shelves keep their eligibility rules. Discover can show any catalog game outside the library.
      */
     suspend fun shelves(featured: List<GameKey> = emptyList(), perShelf: Int = SHELF_SIZE, seed: Long = 0L): List<Shelf> = io {
         val start = SystemClock.elapsedRealtime()
@@ -64,8 +64,9 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
             Shelf(ShelfKind.CONSOLE, c.name, c.id, games)
         }
         val genreShelves = picks.genres.map { (genre, keys) -> Shelf(ShelfKind.GENRE, genre.title, null, shelf(keys)) }
-        val achievements = games(achievementShelf(consoles, perShelf))
-        val libraryGames = dao.owned(perShelf).map { it.toGame() }
+        val achievements = games(picks.achievements)
+        val owned = dao.owned(-1).map { it.toGame() }.shuffled(kotlin.random.Random(seed))
+        val libraryGames = interleave(owned.groupBy { it.consoleId }.values.toList(), perShelf)
         // The library's other files only fill what its games leave of the shelf: finding them reads every entry.
         val libraryFiles = if (libraryGames.size < perShelf) libraryFiles().take(perShelf - libraryGames.size) else emptyList()
         val shelves = buildList {
@@ -104,6 +105,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
     private class Picks(
         val consoles: Map<String, List<GameKey>>,
         val discover: List<GameKey>,
+        val achievements: List<GameKey>,
         val genres: List<Pair<Discovery.Genre, List<GameKey>>>,
     )
 
@@ -111,7 +113,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
 
     /**
      * The discovery shelves' games for [seed], picked again only when a console is built or its media index imported
-     * again: picking reads every rated game a few times, about as long as the rest of the shelves. Discover leaves out
+     * again. Discover leaves out
      * the games in the library when it picks, and keeps them after (a game got from it stays where it was).
      */
     private suspend fun picks(seed: Long, perShelf: Int): Picks {
@@ -119,41 +121,37 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         picked?.let { (at, picks) -> if (at == stamp) return picks }
         val consoles = Discovery.distinct(dao.ratedPools(1, CONSOLE_POOL)).groupBy { it.consoleId }
             .mapValues { (id, keys) -> Discovery.shuffled(keys, seed, id).take(perShelf) }
-        val discover = discover(seed, perShelf).map { it.key }
+        val discover = sample(seed, perShelf, "Discover", unowned = true)
+        val achievements = sample(seed, perShelf, "With achievements", achievements = true)
         val genres = Discovery.genres(seed, GENRE_SHELVES).map { genre ->
-            genre to Discovery.shuffled(Discovery.distinct(dao.genrePool(Discovery.pattern(genre.name), GENRE_POOL)), seed, genre.name)
-                .take(perShelf)
+            genre to sample(seed, perShelf, genre.name, genre = Discovery.pattern(genre.name))
         }.filter { it.second.size >= perShelf / 2 }
-        return Picks(consoles, discover, genres).also { picked = stamp to it }
+        return Picks(consoles, discover, achievements, genres).also { picked = stamp to it }
     }
 
     /** Also used to fetch the next opening shelf's covers while this store is open. */
     suspend fun discover(seed: Long, perShelf: Int = SHELF_SIZE): List<Game> = io {
-        val (mul, add) = Discovery.order(seed)
-        games(Discovery.distinct(dao.discover(DISCOVER_MIN, mul, add, perShelf * 4)))
-            .filter { !it.owned }.take(perShelf)
+        games(sample(seed, perShelf, "Discover", unowned = true))
     }
 
-    /**
-     * The achievements shelf's games, every console's in turn ([interleave]) up to [perShelf]: with 16 consoles, 2 of
-     * each at most. So each console is asked for its share first, and for a whole shelf's worth only when that leaves
-     * the shelf short and a console may have more. Each row read costs on the device.
-     */
-    private suspend fun achievementShelf(consoles: List<StoreConsole>, perShelf: Int): List<GameKey> {
-        if (consoles.isEmpty()) return emptyList()
-        suspend fun shelf(limit: Int): Pair<List<GameKey>, Boolean> {
-            val keys = dao.achievementShelves(limit).groupBy { it.consoleId }
-            return interleave(consoles.map { keys[it.id].orEmpty() }, perShelf) to keys.values.any { it.size >= limit }
-        }
-        val few = (perShelf + consoles.size - 1) / consoles.size
-        val (games, mayHaveMore) = shelf(few)
-        return if (games.size < perShelf && mayHaveMore && few < perShelf) shelf(perShelf).first else games
+    suspend fun featuredSample(seed: Long, limit: Int): List<Game> = io { games(sample(seed, limit, "Featured")) }
+
+    /** Draw from the whole catalog, then deal one game per platform per pass. The seed also rotates which
+     * platforms get the first slots when a shelf is smaller than the number of eligible platforms. */
+    private suspend fun sample(seed: Long, limit: Int, shelf: String, unowned: Boolean = false,
+                               achievements: Boolean = false, genre: String? = null): List<GameKey> {
+        val shelfSeed = seed xor shelf.hashCode().toLong()
+        val (mul, add) = Discovery.order(shelfSeed)
+        val pools = dao.shelfSample(mul, add, limit, unowned, achievements, genre).groupBy { it.consoleId }
+        return interleave(pools.values.shuffled(kotlin.random.Random(shelfSeed)), limit)
     }
 
-    /** A console's games by title, A to Z. */
-    suspend fun consolePage(consoleId: String, offset: Int = 0, limit: Int = PAGE_SIZE): List<Game> = io {
+    /** Sort and filter before paging so results cover the whole console. */
+    suspend fun consolePage(consoleId: String, offset: Int = 0, limit: Int = PAGE_SIZE, browse: ConsoleBrowse = ConsoleBrowse()): List<Game> = io {
         val start = SystemClock.elapsedRealtime()
-        dao.consolePage(consoleId, offset, limit).map { it.toGame() }
+        val rows = if (browse == ConsoleBrowse()) dao.consolePage(consoleId, offset, limit)
+        else dao.browseConsole(consoleId, offset, limit, browse.sort.name, browse.filter.name)
+        rows.map { it.toGame() }
             .also { Log.d(TAG, "console page $consoleId @$offset: ${it.size} in ${SystemClock.elapsedRealtime() - start} ms") }
     }
 
@@ -288,10 +286,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         const val SHELF_SIZE = 20
         /** A console's shelf picks from its this many best known games. */
         const val CONSOLE_POOL = 100
-        /** A genre's shelf picks from its this many best known games, of every console. */
-        const val GENRE_POOL = 150
-        /** Discover picks from the games rated at least this many times: most of the store's, not its oddities. */
-        const val DISCOVER_MIN = 30
+        /** Number of rotating genres to consider per session. */
         const val GENRE_SHELVES = 3
         /** A game's similar games: this many of its console's, and of the others. */
         const val SIMILAR_SAME = 12

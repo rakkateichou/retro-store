@@ -55,7 +55,7 @@ class CatalogBackendTest {
     @Before
     fun setUp() {
         kit = LibraryTestKit(RuntimeEnvironment.getApplication(), tmp.root)
-        kit.consoles(PSP, SNES, DS, PSX)
+        kit.consoles(PSP, SNES, DS, PSX, "future")
         val db = kit.db
         backend = CatalogBackend(
             catalog = GameCatalog(db.storeGamesDao()),
@@ -73,30 +73,23 @@ class CatalogBackendTest {
     fun tearDown() = kit.close()
 
     @Test
-    fun `Featured is the curated games the catalog has, then the most rated, one of each title`() = runBlocking {
+    fun `Featured rotates across the catalog including an unregistered platform without metadata`() = runBlocking {
         val extras = (1..30).map { "Rated %02d".format(it) }
-        storeGames(PSP, "WipEout Pure", "LocoRoco", "Patapon", "Dante's Inferno", *extras.toTypedArray())
+        storeGames(PSP, "WipEout Pure", "LocoRoco", "Patapon", *extras.toTypedArray())
         storeGames(SNES, "Chrono Trigger")
         storeGames(DS, "Chrono Trigger")
-        metaSource.rated = listOf(key(PSP, "locoroco"), key(DS, "chrono trigger"), key(PSP, "dante's inferno")) +
-            extras.map { key(PSP, it.lowercase()) }
-
-        val featured = backend.featured().map { it.key }
-
-        assertEquals(
-            "the curated ones in the list's order (Chrono Trigger once, the SNES one), then the most rated",
-            listOf(key(PSP, "wipeout pure"), key(SNES, "chrono trigger"), key(PSP, "locoroco"), key(PSP, "patapon"),
-                key(PSP, "dante's inferno")) + extras.take(19).map { key(PSP, it.lowercase()) },
-            featured,
-        )
+        storeGames("future", "Tomorrow")
+        metaSource.rated = extras.map { key(PSP, it.lowercase()) }
+        val featured = backend.featured(7).map { it.key }
+        assertTrue(key(PSP, "wipeout pure") in featured)
+        assertTrue((0L..20L).any { backend.featured(it).first().consoleId == "future" })
+        assertTrue(key("future", "tomorrow") in featured)
+        assertEquals(1, featured.count { it.titleKey == "chrono trigger" })
         assertEquals(CatalogBackend.FEATURED_MAX, featured.size)
-
+        assertEquals(featured, backend.featured(7).map { it.key })
+        assertTrue(featured != backend.featured(21).map { it.key })
         metaSource.rated = emptyList()
-        assertEquals(
-            "without the media index, the curated ones",
-            listOf(key(PSP, "wipeout pure"), key(SNES, "chrono trigger"), key(PSP, "locoroco"), key(PSP, "patapon")),
-            backend.featured().map { it.key },
-        )
+        assertTrue(key("future", "tomorrow") in backend.featured(7).map { it.key })
     }
 
     @Test

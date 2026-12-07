@@ -109,8 +109,8 @@ abstract class StoreActivity : ComponentActivity() {
             override suspend fun url(consoleId: String, name: String): String? {
                 covers.coverUrl(consoleId, name)?.let { return it }
                 val platform = PlatformCatalog.forConsole(consoleId) ?: return null
-                // A Switch box comes from the media index. Search can ask for it before its shelf has imported.
-                if (platform.libretroSystem != null || platform.id !in PlatformCatalog.LAUNCHBOX) return null
+                // Search can reach a game before its platform's media index has imported.
+                if (platform.id !in PlatformCatalog.LAUNCHBOX) return null
                 if (!media.get().ensure(consoleId)) return null
                 return covers.coverUrl(consoleId, name)
             }

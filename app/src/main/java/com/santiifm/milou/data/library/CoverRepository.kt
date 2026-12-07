@@ -1,8 +1,10 @@
 package com.santiifm.milou.data.library
 
 import android.content.Context
+import android.os.Environment
 import android.util.Log
 import com.google.gson.JsonParser
+import com.santiifm.milou.core.covers.ArtworkIndex
 import com.santiifm.milou.core.covers.CoverPick
 import com.santiifm.milou.core.covers.CoverUrlCache
 import com.santiifm.milou.core.covers.LibretroThumbnails
@@ -19,6 +21,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,39 +46,78 @@ class CoverRepository @Inject constructor(
     private val urls = ConcurrentHashMap<String, String>()
     private val locks = ConcurrentHashMap<String, Mutex>()
 
+    private val custom = ConcurrentHashMap<String, ArtworkIndex>()
+    private val cocoon = ConcurrentHashMap<String, ArtworkIndex>()
+    private val bundled = ConcurrentHashMap<String, ArtworkIndex>()
+
     // Milou r: the URLs worked out in earlier runs (CoverUrlCache), so a cold start needn't read every console's list.
     private val saved = CoverUrlCache(File(context.filesDir, CoverUrlCache.FILE), MAX_AGE_MS)
     private val dir get() = File(context.filesDir, "thumbnail-index").apply { mkdirs() }
 
     /**
      * The cover URL for a catalog file or store game ([baseName]: its name without extension), or null when there is
-     * none: libretro's box when its region suits the game, else the media index's box front, else libretro's anyway.
+     * none. Custom local fronts take precedence over prior lookups and remote artwork.
      */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
         val key = "$consoleId/$baseName"
-        urls[key]?.let { return it.ifEmpty { null } }
-        if (!saved.loaded) withContext(Dispatchers.IO) { saved.load() }
-        saved[key]?.let { urls[key] = it; return it }
+        urls[key]?.let { return it }
         if (!LibretroThumbnails.wantsCover(baseName)) return null
-        val libretro = libretro(consoleId, baseName)
-        if (libretro?.url != null && libretro.fits) {
-            urls[key] = libretro.url
-            // A name only guessed (no list to check it against) is asked again next run.
-            if (libretro.indexed) withContext(Dispatchers.IO) { saved.put(key, libretro.url) }
-            return libretro.url
+        val platform = locator.platformFor(consoleId)?.id
+        return withContext(Dispatchers.IO) {
+            val local = platform?.let { id ->
+                custom.computeIfAbsent(id) { ArtworkIndex.local(customRoot(context)?.resolve(id)) }.find(baseName)
+            }
+            if (local != null) return@withContext local.also { urls[key] = it }
+            saved[key]?.let { urls[key] = it; return@withContext it }
+
+            val titleKey = VersionGrouper.titleKey(RomName.parse("$baseName.x").title)
+            val titleId = if (platform == "psvita") meta.coverTitleId(consoleId, titleKey) else null
+            // The Vita feed carries Sony's release ID, even when its storefront title differs from the box.
+            if (platform == "psvita") {
+                bundledUrl(platform, baseName, titleId)?.let { return@withContext remember(key, it) }
+            }
+
+            val libretro = libretro(consoleId, baseName)
+            val confirmed = libretro?.takeIf { it.indexed }
+            if (confirmed?.url != null && confirmed.fits) return@withContext remember(key, confirmed.url)
+            val box = CoverPick.pick(confirmed?.url, false, meta.meta(consoleId, titleKey)?.toMeta()?.box)
+            if (box != null) return@withContext remember(key, box)
+            if (platform == "psp") {
+                bundledUrl(platform, baseName, null)?.let { return@withContext remember(key, it) }
+            }
+
+            val icon = platform?.let { id -> cocoon.computeIfAbsent(id) {
+                val folder = File(Environment.getExternalStorageDirectory(), "Cocoon/downloaded_media/$id/icon")
+                ArtworkIndex.local(folder)
+            }.find(baseName, titleId) }
+            // Leave secondary artwork eligible for a box front when a media import finishes.
+            val fallback = icon ?: if (platform == "switch") bundledUrl(platform, baseName, null) else null
+            if (fallback != null && meta.importOf(consoleId) != null) urls[key] = fallback
+            fallback ?: libretro?.url
         }
-        // Asked again until the console's media index is imported: the store imports it as its shelves show up.
-        val imported = meta.importOf(consoleId) != null
-        val box = if (imported) boxOf(consoleId, baseName) else null
-        val url = CoverPick.pick(libretro?.url, libretro?.fits == true, box)
-        // Remember misses only when the lists were there to say so.
-        if (imported && (libretro == null || libretro.indexed)) {
-            if (url != null) {
-                urls[key] = url
-                withContext(Dispatchers.IO) { saved.put(key, url) }
-            } else if (libretro != null) urls[key] = ""
-        }
+    }
+
+    private fun remember(key: String, url: String): String {
+        urls[key] = url
+        saved.put(key, url)
         return url
+    }
+
+    private fun bundledUrl(platform: String, name: String, titleId: String?): String? {
+        val index = bundled.computeIfAbsent(platform) {
+            val entries = HashMap<String, String>()
+            GZIPInputStream(context.assets.open("cover-index/$it.tsv.gz")).bufferedReader().useLines { lines ->
+                lines.forEach { line ->
+                    val split = line.indexOf('\t')
+                    entries[line.substring(0, split)] = line.substring(split + 1)
+                }
+            }
+            ArtworkIndex(entries)
+        }
+        val art = index.find(name, titleId) ?: return null
+        if (platform == "switch") return "https://img-eshop.cdn.nintendo.net/i/$art"
+        val folder = if (platform == "psvita") "PSVita" else "PSP"
+        return "https://raw.githubusercontent.com/Andiweli/HexFlow-Covers/main/Covers/$folder/$art.png"
     }
 
     /** Milou r: [coverUrl] when this run has worked it out already (null when it hasn't, or there is none): at once. */
@@ -93,12 +135,6 @@ class CoverRepository @Inject constructor(
         val name = if (index != null) LibretroThumbnails.bestMatch(baseName, index) else LibretroThumbnails.thumbnailName(baseName)
         val fits = index == null || name == null || LibretroThumbnails.regionFits(baseName, name)
         return Libretro(name?.let { LibretroThumbnails.githubUrl(system, it) }, fits, index != null)
-    }
-
-    /** The media index's box front of the game [baseName] is a version of (store games are keyed by title). */
-    private suspend fun boxOf(consoleId: String, baseName: String): String? {
-        val titleKey = VersionGrouper.titleKey(RomName.parse("$baseName.x").title)
-        return meta.meta(consoleId, titleKey)?.toMeta()?.box
     }
 
     private suspend fun index(system: String): ThumbnailIndex? {
@@ -158,6 +194,9 @@ class CoverRepository @Inject constructor(
     }
 
     companion object {
+        @Suppress("DEPRECATION") // Android/media is user-accessible on the Thor.
+        internal fun customRoot(context: Context): File? = context.externalMediaDirs.firstOrNull()?.resolve("covers")
+
         private const val TAG = "CoverRepository"
         private const val MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
         private const val RETRY_AFTER_MS = 10L * 60 * 1000

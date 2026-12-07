@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.state
 
+import com.santiifm.milou.store.model.ConsoleBrowse
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.Version
 import com.santiifm.milou.store.model.gameKey
@@ -320,6 +321,8 @@ object StoreReducer {
         val games = consoleGames(state, page.consoleId)
         return when (b) {
             Button.B -> Result(pop(state))
+            Button.L3 -> changeBrowse(state, sort = true)
+            Button.R3 -> changeBrowse(state, sort = false)
             Button.A, Button.X -> open(state, games.getOrNull(page.cursor))
             Button.LEFT, Button.RIGHT, Button.UP, Button.DOWN -> {
                 if (games.isEmpty()) return Result(state)
@@ -329,6 +332,17 @@ object StoreReducer {
             }
             else -> Result(state)
         }
+    }
+
+    private fun changeBrowse(state: StoreState, sort: Boolean): Result {
+        val page = state.top as? Page.ConsolePage ?: return Result(state)
+        if (state.turn.inspect) return Result(state)
+        val pages = state.data.consolePages
+        val current = pages[page.consoleId]?.browse ?: ConsoleBrowse()
+        val browse = if (sort) current.nextSort() else current.nextFilter()
+        val data = state.data.copy(consolePages = pages + (page.consoleId to ConsoleGames(emptyList(), false, browse)))
+        val reset = replaceTop(state.copy(data = data), page.copy(cursor = 0, cursorId = null))
+        return Result(reset, listOf(Effect.LoadConsole(page.consoleId, 0)))
     }
 
     /** The console's next games once the cursor is within two rows of the end of those loaded. */
@@ -408,6 +422,8 @@ object StoreReducer {
             if (page == null || i < 0) Result(state)
             else open(replaceTop(state, page.copy(cursor = i, cursorId = t.id)), games[i]).let { it.copy(effects = more(state, page.consoleId, i) + it.effects) }
         }
+        TapTarget.CycleSort -> changeBrowse(state, sort = true)
+        TapTarget.CycleFilter -> changeBrowse(state, sort = false)
         is TapTarget.Console -> openConsole(state, t.consoleId)
         is TapTarget.Version -> {
             val page = state.gamePage
@@ -511,9 +527,12 @@ object StoreReducer {
                 is StoreInput.MetaLoaded -> data.copy(meta = data.meta + d.meta)
                 is StoreInput.SimilarLoaded -> data.copy(similar = data.similar + (d.key to d.games))
                 is StoreInput.ConsoleLoaded -> {
-                    val had = data.consolePages[d.consoleId]?.games.orEmpty()
+                    val page = data.consolePages[d.consoleId]
+                    if (d.browse != (page?.browse ?: ConsoleBrowse())) return state
+                    val had = page?.games.orEmpty()
+                    if (d.from > 0 && d.from != had.size) return state
                     val games = if (d.from == 0) d.games else had.take(d.from) + d.games
-                    data.copy(consolePages = data.consolePages + (d.consoleId to ConsoleGames(games, d.complete)))
+                    data.copy(consolePages = data.consolePages + (d.consoleId to ConsoleGames(games, d.complete, d.browse)))
                 }
                 is StoreInput.ConsolesStale -> data.copy(consolePages = data.consolePages - d.consoleIds)
                 is StoreInput.SearchLoaded -> data.copy(search = SearchResults(d.query, d.items))

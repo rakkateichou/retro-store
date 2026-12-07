@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.ui.top
 
+import com.santiifm.milou.store.model.ConsoleFilter
+import com.santiifm.milou.store.model.ConsoleBrowse
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -94,7 +96,7 @@ fun Header(state: StoreState, onTap: (TapTarget) -> Unit, searchField: @Composab
             }
             when (mode) {
                 is HeaderMode.Search -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { searchField(mode) }
-                is HeaderMode.Console -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { ConsoleField(mode, onTap) }
+                is HeaderMode.Console -> Box(Modifier.padding(start = 154.dp).align(Alignment.CenterStart)) { ConsoleField(mode, onTap, (state.top as? Page.ConsolePage)?.let { state.data.consolePages[it.consoleId]?.browse ?: ConsoleBrowse() }) }
                 HeaderMode.Tabs -> {
                     Tabs(state, onTap, Modifier.align(Alignment.Center))
                     SearchButton(Modifier.align(Alignment.CenterEnd)) { onTap(TapTarget.Search) }
@@ -144,7 +146,7 @@ internal fun BoxScope.TabUnderline() {
 
 /** A console's page in the field's place: the console as a chip, how many games it has, and Back. */
 @Composable
-private fun ConsoleField(mode: HeaderMode.Console, onTap: (TapTarget) -> Unit) {
+private fun ConsoleField(mode: HeaderMode.Console, onTap: (TapTarget) -> Unit, browse: ConsoleBrowse?) {
     Row(
         Modifier.fillMaxWidth().height(32.dp).clip(RoundedCornerShape(16.dp)).background(Retro.s2).testTag("header:console")
             .padding(start = 13.dp, end = 6.dp),
@@ -156,7 +158,11 @@ private fun ConsoleField(mode: HeaderMode.Console, onTap: (TapTarget) -> Unit) {
             Text(mode.name, color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.align(Alignment.Center))
         }
         Spacer(Modifier.weight(1f))
-        if (mode.count > 0) Text(if (mode.count == 1) "1 game" else "${mode.count} games", color = Retro.text2, fontSize = 13.sp)
+        if (browse != null) {
+            BrowseChip("L3", browse.sort.label) { onTap(TapTarget.CycleSort) }
+            BrowseChip("R3", browse.filter.label) { onTap(TapTarget.CycleFilter) }
+        }
+        if (mode.count > 0 && (browse == null || browse.filter == ConsoleFilter.ALL)) Text(if (mode.count == 1) "1 game" else "${mode.count} games", color = Retro.text2, fontSize = 13.sp)
         Row(
             Modifier.clip(RoundedCornerShape(12.dp))
                 .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(TapTarget.Back) }
@@ -167,6 +173,15 @@ private fun ConsoleField(mode: HeaderMode.Console, onTap: (TapTarget) -> Unit) {
             Text("Back", color = Retro.text2, fontSize = 13.sp)
             KeyGlyph("B")
         }
+    }
+}
+
+@Composable
+private fun BrowseChip(key: String, label: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxHeight().clickable(onClick = onClick).padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        KeyGlyph(key)
+        Text(label, color = Retro.text, fontSize = 13.sp)
     }
 }
 

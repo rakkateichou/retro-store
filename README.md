@@ -17,6 +17,12 @@ package stays `com.santiifm.milou`. Obtainium installs its releases; there is no
   changes what the controller drives. The top screen is a Filament 3D room (`store/stage3d/`): jewel and keep cases,
   UMDs, game cards and cartridges built from the box art, a featured display and shelves per console. Where Filament
   can't start, flat box-art tiles stand in.
+- **Browse by console** opens from Search. Click the left stick (L3) or tap the sort control for A–Z, Popular or
+  Newest. Click the right stick (R3) or tap the filter for All games, Installed or Achievements. Featured and
+  Discover rotate games from across the catalog, including consoles without a media index.
+- **Local covers** can be PNG, JPEG or WebP files named after the game. Put them in
+  `Android/media/io.github.rakkateichou.retrostore/covers/<platform>/` (for example, `psvita/Gravity Rush.png`)
+  and restart the app. The store can also reuse artwork from Cocoon's `downloaded_media/<platform>/icon` folder.
 - **A game's page**: the meta line, Get with the size (or Installed, the progress, the place in line), the description
   and the media strip (a YouTube trailer, screenshots, the title screen) from the media index. X selects a version.
   The bottom screen shows the game on a turntable, its versions, languages and where it installs.
@@ -85,7 +91,7 @@ Keep the keystore off GitHub too: without it no update installs over the app. Th
 The games' facts and media come from the [LaunchBox Games Database](https://gamesdb.launchbox-app.com/): genres,
 year, developer, publisher, overview, a YouTube video, screenshots, the title screen, a poster or the advertising flyer
 of the time (the store's walls hang them; a game without one hangs as its box art printed as a poster), and how many
-users rated it (the Featured shelf's order, never shown). `tools/media-index`, a standalone Gradle build that compiles the app's
+users rated it (used for Popular sorting and Featured). `tools/media-index`, a standalone Gradle build that compiles the app's
 `core/media/` and `PlatformCatalog.kt`, turns LaunchBox's `Metadata.zip` into one gzipped JSON file per library
 platform. `.github/workflows/media-index.yml` runs it every Monday (and by hand) and force-pushes the files as one
 commit to this repository's `media-data` branch, only from the default branch and only when a file changed. The app
@@ -94,6 +100,11 @@ the store needs it, asks again a week later with its ETag, and imports it into `
 published its games have no facts. `tools/media-index/overrides.json` pins a title to a LaunchBox id (or to none).
 An edition can specify its own release year alongside the id. The Switch entry for A Little to the Left uses the
 game's media and the [2024 release year of the Extra Tidy Edition](https://www.wearesecretmode.com/news/a-little-to-the-left-extra-tidy-edition-out-now-in-europe).
+
+The bundled cover lookup uses [HexFlow Covers](https://github.com/Andiweli/HexFlow-Covers) with
+[Libretro's release names and serials](https://github.com/libretro/libretro-database) for PSP and Vita. On Switch,
+it uses official Nintendo eShop icons indexed by [TitleDB](https://github.com/blawar/titledb) when a box front is
+missing. Run `python tools/cover-index/build.py` to refresh the lookup. The images themselves load on demand.
 
 Trailers play in YouTube's IFrame player (android-youtube-player) from the privacy-enhanced host, with the app's id
 as the origin, only when A starts them; YouTube's oEmbed is asked first whether a video still plays embedded.

@@ -69,9 +69,9 @@ class StoreViewModel @Inject constructor(
         controller.start()
         settingsController.start()
         viewModelScope.launch {
-            val loaded = state.first { it.data.featured.isNotEmpty() || it.data.shelves.isNotEmpty() }
+            state.first { it.data.featured.isNotEmpty() || it.data.shelves.isNotEmpty() }
             try {
-                openingCovers.prepareNext(loaded.data.featured)
+                openingCovers.prepareNext(backend.featured(openingCovers.nextSeed))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {

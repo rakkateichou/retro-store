@@ -71,6 +71,17 @@ interface StoreGamesDao {
     @Query("SELECT g.*, $OWNED AS owned FROM store_games g WHERE g.consoleId = :consoleId ORDER BY g.titleKey LIMIT :limit OFFSET :offset")
     suspend fun consolePage(consoleId: String, offset: Int, limit: Int): List<StoreGameRow>
 
+    @Query("SELECT g.*, $OWNED AS owned FROM store_games g LEFT JOIN game_meta m " +
+        "ON m.consoleId = g.consoleId AND m.titleKey = g.titleKey WHERE g.consoleId = :consoleId " +
+        "AND (:filter != 'OWNED' OR $OWNED) AND (:filter != 'ACHIEVEMENTS' OR g.hasAchievements) " +
+        "ORDER BY CASE WHEN :sort = 'POPULAR' THEN COALESCE(m.ratings, 0) END DESC, " +
+        "CASE WHEN :sort = 'NEWEST' THEN m.year END DESC, g.titleKey LIMIT :limit OFFSET :offset")
+    suspend fun browseConsole(consoleId: String, offset: Int, limit: Int, sort: String, filter: String): List<StoreGameRow>
+
+    /** A bounded sample from each catalog, including newly added consoles with no media index. */
+    @Query(SHELF_SAMPLE)
+    suspend fun shelfSample(mul: Long, add: Long, limit: Int, unowned: Boolean, achievements: Boolean, genre: String?): List<GameKey>
+
     /** Every console's shelf, up to [limit] games each: by console, then in shelf order ([CONSOLE_SHELVES]). */
     @Query(CONSOLE_SHELVES)
     suspend fun consoleShelves(limit: Int): List<StoreGameRow>
@@ -82,23 +93,12 @@ interface StoreGamesDao {
     @Query(RATED_POOLS)
     suspend fun ratedPools(min: Int, pool: Int): List<RatedPick>
 
-    /**
-     * [limit] games rated at least [min] times, in an order a seed gives ([DISCOVER]): the lbId times [mul] plus [add],
-     * modulo a prime. A new seed, other games; the same seed, the same games.
-     */
-    @Query(DISCOVER)
-    suspend fun discover(min: Int, mul: Long, add: Long, limit: Int): List<RatedPick>
-
-    /** The [pool] games of a genre ([genre]: a LIKE pattern on "|Action|Racing|", escaped with '!') rated most. */
-    @Query(GENRE_POOL)
-    suspend fun genrePool(genre: String, pool: Int): List<RatedPick>
-
     /** A game's LaunchBox id and genres; null when the media index has no row for it. */
     @Query("SELECT lbId, genres FROM game_meta WHERE consoleId = :consoleId AND titleKey = :titleKey")
     suspend fun ownGenres(consoleId: String, titleKey: String): OwnGenres?
 
     /**
-     * The [limit] games of a genre ([genre]: as [genrePool]'s) rated most, other than the LaunchBox game [lbId]: of
+     * The [limit] games of a genre ([genre] is a delimited LIKE pattern) rated most, other than the LaunchBox game [lbId]: of
      * [consoleId] when [same], of the other consoles otherwise ([SIMILAR]).
      */
     @Query(SIMILAR)
@@ -212,16 +212,19 @@ interface StoreGamesDao {
             "(SELECT s.rowid FROM game_meta s WHERE s.consoleId = b.consoleId AND s.ratings >= :min " +
             "ORDER BY s.ratings DESC, s.titleKey LIMIT :pool))" + JOIN_GAMES + " ORDER BY m.consoleId, m.ratings DESC, m.titleKey"
 
-        const val DISCOVER = PICKED + "(SELECT * FROM game_meta WHERE ratings >= :min " +
-            "ORDER BY (lbId * :mul + :add) % 2147483647, consoleId, titleKey LIMIT :limit)" + JOIN_GAMES +
-            " ORDER BY (m.lbId * :mul + :add) % 2147483647, m.consoleId, m.titleKey"
-
-        const val GENRE_POOL = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
-            "ORDER BY ratings DESC, consoleId, titleKey LIMIT :pool)" + JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
-
         const val SIMILAR = PICKED + "(SELECT * FROM game_meta WHERE ratings > 0 AND genres LIKE :genre ESCAPE '!' " +
             "AND lbId != :lbId AND (consoleId = :consoleId) = :same ORDER BY ratings DESC, consoleId, titleKey LIMIT :limit)" +
             JOIN_GAMES + " ORDER BY m.ratings DESC, m.consoleId, m.titleKey"
+
+        const val SHELF_SAMPLE = "SELECT s.consoleId, s.titleKey FROM store_builds b CROSS JOIN store_games s ON s.rowid IN " +
+            "(SELECT g.rowid FROM store_games g WHERE g.consoleId = b.consoleId " +
+            "AND (:unowned = 0 OR (g.consoleId, g.titleKey) NOT IN (SELECT k.consoleId, k.titleKey FROM library_entries le " +
+            "CROSS JOIN store_game_keys k ON k.consoleId = le.consoleId AND k.nameKey = le.nameKey)) " +
+            "AND (:achievements = 0 OR g.hasAchievements) " +
+            "AND (:genre IS NULL OR (g.consoleId, g.titleKey) IN (SELECT m.consoleId, m.titleKey FROM game_meta m " +
+            "WHERE m.genres LIKE :genre ESCAPE '!')) " +
+            "ORDER BY (g.rowid * :mul + :add) % 2147483647 LIMIT :limit) " +
+            "ORDER BY s.consoleId, (s.rowid * :mul + :add) % 2147483647"
 
         const val META_STAMPS = "SELECT b.consoleId, b.builtAt, i.importedAt FROM store_builds b " +
             "LEFT JOIN game_meta_imports i ON i.consoleId = b.consoleId ORDER BY b.consoleId"

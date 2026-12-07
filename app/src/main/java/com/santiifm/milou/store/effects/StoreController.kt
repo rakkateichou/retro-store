@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.store.model.ConsoleSort
+import com.santiifm.milou.store.model.ConsoleBrowse
 import android.util.Log
 import com.santiifm.milou.core.install.RemovalPlan
 import com.santiifm.milou.core.install.RemovalScope
@@ -27,6 +29,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 
 /**
@@ -35,8 +39,7 @@ import kotlinx.coroutines.launch
  *
  * It also keeps the store's data current on its own: the shelves reload when the catalog or the library change, and
  * the downloads arrive folded by game a few times a second. The facts of each console whose games show are asked for
- * once ([ConsoleMetaQueue]); they come back as a facts change, which reloads only the facts of what shows (and the
- * store when the featured games, which go by rating, are others).
+ * once ([ConsoleMetaQueue]). An import refreshes the displayed facts and any shelves affected by its metadata.
  *
  * [run] is called on whichever thread reduced the input: the main thread for the pad and taps, IO for what loads.
  * Its jobs are kept under [jobs], and what they act on is read when they act, not from the effect, so effects of
@@ -55,6 +58,7 @@ class StoreController(
 ) {
     private val media = MediaEffects(mediaSource, scope, state, dispatch)
     private val jobs = Any()
+    private val catalogLock = Mutex()
     private var focusJob: Job? = null
     private var searchJob: Job? = null
     private val consoleJobs = HashMap<String, Job>()
@@ -125,45 +129,41 @@ class StoreController(
         }
     }
 
-    private suspend fun loadStore() = guard("store") {
-        val featured = backend.featured()
-        onFeatured(featured)
-        val shelves = backend.shelves(featured.map { it.key }, seed)
-        val consoles = backend.consoles()
-        val libraryGames = backend.library()
-        val libraryFiles = backend.libraryFiles()
-        dispatch(
-            StoreInput.CatalogLoaded(
-                featured = featured,
-                shelves = shelves.map { s ->
-                    ShelfRow(
-                        key = shelfKey(s.kind, s.consoleId, s.title),
-                        kind = s.kind,
-                        title = s.title,
-                        consoleId = s.consoleId,
-                        items = s.games.map { StoreItem.OfGame(it) } + s.files.map { StoreItem.OfFile(it) },
-                    )
-                },
-                consoles = consoles,
-                libraryGames = libraryGames,
-                libraryFiles = libraryFiles,
-            ),
-        )
-        // The Store tab shows every console's shelf: their facts in turn, the featured games' consoles first.
-        metaQueue.inTurn(featured.map { it.consoleId } + shelves.mapNotNull { it.consoleId } + consoles.map { it.id })
-        // Again after every change: an import's facts reach what is already on the screens.
+    private suspend fun loadStore(metadataOnly: Boolean = false) = guard("store") {
+        catalogLock.withLock {
+            val featured = backend.featured(seed)
+            onFeatured(featured)
+            val shelves = backend.shelves(featured.map { it.key }, seed).map { shelf ->
+                ShelfRow(
+                    key = shelfKey(shelf.kind, shelf.consoleId, shelf.title),
+                    kind = shelf.kind,
+                    title = shelf.title,
+                    consoleId = shelf.consoleId,
+                    items = shelf.games.map { StoreItem.OfGame(it) } + shelf.files.map { StoreItem.OfFile(it) },
+                )
+            }
+            val previous = state().data
+            if (!metadataOnly || featured != previous.featured || shelves != previous.shelves) {
+                val consoles = if (metadataOnly) previous.consoles else backend.consoles()
+                dispatch(StoreInput.CatalogLoaded(
+                    featured, shelves, consoles,
+                    if (metadataOnly) previous.libraryGames else backend.library(),
+                    if (metadataOnly) previous.libraryFiles else backend.libraryFiles(),
+                ))
+                metaQueue.inTurn(featured.map { it.consoleId } + shelves.mapNotNull { it.consoleId } + consoles.map { it.id })
+            }
+        }
         loadMeta(shownGames(state()))
-        refreshVersions()
+        if (!metadataOnly) refreshVersions()
     }
 
-    /**
-     * A media index import: the facts of the games the store shows; the store again only when the featured games
-     * (the curated, then the most rated) are others now.
-     */
+    /** An import can change popular and genre shelves, console sorting and similar titles. */
     private suspend fun metaChanged() = guard("facts") {
-        val featured = backend.featured()
-        if (featured.map { it.key } != state().data.featured.map { it.key }) loadStore()
-        else loadMeta(shownGames(state()))
+        loadStore(metadataOnly = true)
+        for (page in state().stack.filterIsInstance<Page.ConsolePage>()) {
+            val loaded = state().data.consolePages[page.consoleId] ?: continue
+            if (loaded.browse.sort != ConsoleSort.TITLE) reloadConsole(page.consoleId, loaded.games.size)
+        }
         // An open page whose console had no media index when it opened: its similar games now.
         val s = state()
         for (key in s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey }.distinct()) {
@@ -291,11 +291,13 @@ class StoreController(
 
     private fun loadConsole(consoleId: String, from: Int) {
         synchronized(jobs) {
-            if (consoleJobs[consoleId]?.isActive == true) return
+            if (from > 0 && consoleJobs[consoleId]?.isActive == true) return
+            consoleJobs[consoleId]?.cancel()
+            val browse = state().data.consolePages[consoleId]?.browse ?: ConsoleBrowse()
             consoleJobs[consoleId] = scope.launch {
                 guard("console") {
-                    val games = backend.consolePage(consoleId, from, CONSOLE_PAGE)
-                    dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE))
+                    val games = backend.consolePage(consoleId, from, CONSOLE_PAGE, browse)
+                    dispatch(StoreInput.ConsoleLoaded(consoleId, from, games, complete = games.size < CONSOLE_PAGE, browse = browse))
                     loadMeta(games.map { it.key })
                 }
             }
@@ -309,8 +311,9 @@ class StoreController(
             consoleJobs[consoleId]?.cancel()
             consoleJobs[consoleId] = scope.launch {
                 guard("console") {
-                    val games = backend.consolePage(consoleId, 0, limit)
-                    dispatch(StoreInput.ConsoleLoaded(consoleId, 0, games, complete = games.size < limit))
+                    val browse = state().data.consolePages[consoleId]?.browse ?: ConsoleBrowse()
+                    val games = backend.consolePage(consoleId, 0, limit, browse)
+                    dispatch(StoreInput.ConsoleLoaded(consoleId, 0, games, complete = games.size < limit, browse = browse))
                     val known = state().data.meta.keys
                     loadMeta(games.map { it.key }.filter { it !in known })
                 }

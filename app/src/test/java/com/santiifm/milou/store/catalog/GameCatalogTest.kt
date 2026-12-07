@@ -16,6 +16,9 @@ import com.santiifm.milou.store.catalog.CatalogFixtures.RA
 import com.santiifm.milou.store.catalog.CatalogFixtures.entity
 import com.santiifm.milou.store.meta.GameMetaEntity
 import com.santiifm.milou.store.meta.GameMetaImportEntity
+import com.santiifm.milou.store.model.ConsoleBrowse
+import com.santiifm.milou.store.model.ConsoleSort
+import com.santiifm.milou.store.model.ConsoleFilter
 import com.santiifm.milou.store.model.GameKey
 import com.santiifm.milou.store.model.LibraryFile
 import com.santiifm.milou.store.model.ShelfKind
@@ -188,6 +191,7 @@ class GameCatalogTest {
         assertEquals(
             listOf(
                 ShelfKind.FEATURED to "Featured",
+                ShelfKind.DISCOVER to "Discover",
                 ShelfKind.CONSOLE to "PlayStation", // the mockup's order: PSP, SNES, GC, PS1 ... GBA ...
                 ShelfKind.CONSOLE to "Game Boy Advance",
                 ShelfKind.ACHIEVEMENTS to "With achievements",
@@ -200,12 +204,12 @@ class GameCatalogTest {
         assertEquals(
             "USA and World releases first",
             listOf("Ape Escape", "Final Fantasy VII", "Final Fantasy VIII", "Arc the Lad"),
-            shelves[1].games.map { it.displayTitle },
+            shelves[2].games.map { it.displayTitle },
         )
         assertEquals(
             "a few of every console in turn",
-            listOf("Ape Escape", "Adventure Island", "Final Fantasy VII", "Alleyway", "Wario Land"),
-            shelves[3].games.map { it.displayTitle },
+            setOf("Ape Escape", "Adventure Island", "Final Fantasy VII", "Alleyway", "Wario Land"),
+            shelves[4].games.map { it.displayTitle }.toSet(),
         )
         val library = shelves.last()
         assertEquals(listOf("Wario Land"), library.games.map { it.displayTitle })
@@ -217,7 +221,7 @@ class GameCatalogTest {
         db.downloadableFileDao().insertAll(listOf(entity(GB, "Super Alleyway (Japan).zip", 20_000)))
         StoreGamesBuilder(db.storeGamesDao()).rebuildStale()
         library(GB, "/ROMs/gb/Wario Land (USA).zip", "wario land (usa)", 300_000)
-        assertTrue("no media index yet: no Discover", catalog.shelves(perShelf = 4).none { it.kind == ShelfKind.DISCOVER })
+        assertEquals(setOf(GB, GBA, PSX), catalog.discover(0, 4).map { it.consoleId }.toSet())
 
         meta(PSX, rated("final fantasy vii", 1, 500, "Role-Playing"), rated("final fantasy viii", 2, 400, "Role-Playing"),
             rated("ape escape", 3, 300, "Platform"), rated("arc the lad", 4, 200, "Role-Playing"))
@@ -231,18 +235,17 @@ class GameCatalogTest {
         val psx = titles(shelves, ShelfKind.CONSOLE, "PlayStation")
         assertEquals("its rated games first, the Japanese-only one after", setOf("Ape Escape", "Final Fantasy VII", "Final Fantasy VIII"), psx.take(3).toSet())
         assertEquals("Arc the Lad", psx.last())
-        assertEquals(
-            "rated at least ${GameCatalog.DISCOVER_MIN} times, not in the library, one name per game, USA and World only",
-            setOf("Final Fantasy VII", "Final Fantasy VIII", "Ape Escape", "Alleyway"),
-            titles(shelves, ShelfKind.DISCOVER).toSet(),
-        )
+        val discover = shelves.single { it.kind == ShelfKind.DISCOVER }.games
+        assertEquals(4, discover.size)
+        assertEquals(setOf(GB, GBA, PSX), discover.map { it.consoleId }.toSet())
+        assertFalse(discover.any { it.key == GameKey(GB, "wario land") })
         assertEquals("the same seed, the same shelves", shelves, catalog.shelves(perShelf = 4, seed = 7))
 
         val seeds = (0L until 40L).map { catalog.shelves(perShelf = 4, seed = it) }
         assertTrue("other seeds, other orders", seeds.map { titles(it, ShelfKind.CONSOLE, "PlayStation") }.distinct().size > 1)
         val rpg = seeds.mapNotNull { s -> s.singleOrNull { it.kind == ShelfKind.GENRE && it.title == "Role-playing" } }
         assertTrue("some seed shows role-playing games", rpg.isNotEmpty())
-        rpg.forEach { assertEquals(setOf("Final Fantasy VII", "Final Fantasy VIII"), it.games.map { g -> g.displayTitle }.toSet()) }
+        rpg.forEach { assertEquals(setOf("Final Fantasy VII", "Final Fantasy VIII", "Arc the Lad"), it.games.map { g -> g.displayTitle }.toSet()) }
         seeds.flatten().filter { it.kind == ShelfKind.GENRE }.forEach { assertTrue(it.title, it.games.size >= 2) }
     }
 
@@ -319,37 +322,37 @@ class GameCatalogTest {
         val catalog = GameCatalog(dao)
 
         val full = catalog.shelves(perShelf = 2).single { it.kind == ShelfKind.LIBRARY }
-        assertEquals(listOf("Alleyway", "Wario Land"), full.games.map { it.displayTitle })
+        assertEquals(setOf(PSX, GB), full.games.map { it.consoleId }.toSet())
         assertEquals(emptyList<LibraryFile>(), full.files)
-        assertEquals("only the shelf's games", listOf(2), dao.ownedLimits)
         assertEquals("no room for files", 0, dao.entryReads)
 
         val room = catalog.shelves(perShelf = 4).single { it.kind == ShelfKind.LIBRARY }
-        assertEquals(listOf("Alleyway", "Wario Land", "Ape Escape"), room.games.map { it.displayTitle })
+        assertEquals(setOf("Alleyway", "Wario Land", "Ape Escape"), room.games.map { it.displayTitle }.toSet())
         assertEquals(listOf("Apotris-v4.1.0GBA"), room.files.map { it.title })
         assertEquals(1, dao.entryReads)
         assertEquals("every game the library has", 3, catalog.library().size)
     }
 
     @Test
-    fun `the achievements shelf asks each console for its share, and for more only when the shelf is short`() = runBlocking {
-        // PS1 has 2 games with achievements, Game Boy 3, Game Boy Advance none: 3 consoles.
-        val dao = Counting(db.storeGamesDao())
-        val catalog = GameCatalog(dao)
-        fun achievements(perShelf: Int) = runBlocking {
-            catalog.shelves(perShelf = perShelf).single { it.kind == ShelfKind.ACHIEVEMENTS }.games.map { it.displayTitle }
-        }
+    fun `achievement shelves distribute qualifying games across consoles`() = runBlocking {
+        val shelf = catalog.shelves(perShelf = 4).single { it.kind == ShelfKind.ACHIEVEMENTS }
+        assertTrue(shelf.games.all { it.hasAchievements })
+        assertEquals(mapOf(PSX to 2, GB to 2), shelf.games.groupingBy { it.consoleId }.eachCount())
+        assertEquals(5, catalog.shelves(perShelf = 20).single { it.kind == ShelfKind.ACHIEVEMENTS }.games.size)
+    }
 
-        assertEquals(listOf("Ape Escape", "Adventure Island", "Final Fantasy VII", "Alleyway"), achievements(4))
-        assertEquals("2 of each fill a shelf of 4", listOf(2), dao.achievementLimits)
-
-        dao.achievementLimits.clear()
-        assertEquals(listOf("Ape Escape", "Adventure Island", "Final Fantasy VII", "Alleyway", "Wario Land"), achievements(5))
-        assertEquals("2 of each leave a shelf of 5 short, and Game Boy may have more", listOf(2, 5), dao.achievementLimits)
-
-        dao.achievementLimits.clear()
-        assertEquals(listOf("Ape Escape", "Adventure Island", "Final Fantasy VII", "Alleyway", "Wario Land"), achievements(20))
-        assertEquals("no console has 7", listOf(7), dao.achievementLimits)
+    @Test
+    fun `console sort and filter are applied to all titles before pagination`() = runBlocking {
+        meta(PSX, rated("final fantasy viii", 1, 100, "Role-Playing").copy(year = 1999),
+            rated("final fantasy vii", 2, 200, "Role-Playing").copy(year = 1997))
+        library(PSX, "/ROMs/psx/Ape Escape (USA).7z", "ape escape (usa)", 300_000_000)
+        suspend fun names(browse: ConsoleBrowse, offset: Int = 0, limit: Int = 1) =
+            catalog.consolePage(PSX, offset, limit, browse).map { it.displayTitle }
+        assertEquals(listOf("Final Fantasy VII"), names(ConsoleBrowse(ConsoleSort.POPULAR)))
+        assertEquals(listOf("Final Fantasy VIII"), names(ConsoleBrowse(ConsoleSort.NEWEST)))
+        assertEquals(listOf("Final Fantasy VII"), names(ConsoleBrowse(ConsoleSort.NEWEST), offset = 1))
+        assertEquals(listOf("Ape Escape"), names(ConsoleBrowse(ConsoleSort.NEWEST, ConsoleFilter.OWNED)))
+        assertEquals(listOf("Final Fantasy VII", "Ape Escape"), names(ConsoleBrowse(ConsoleSort.POPULAR, ConsoleFilter.ACHIEVEMENTS), limit = 10))
     }
 
     @Test
@@ -376,14 +379,7 @@ class GameCatalogTest {
 
     /** The store's database, noting what the catalog reads of the library. */
     private class Counting(private val real: StoreGamesDao) : StoreGamesDao by real {
-        val ownedLimits = ArrayList<Int>()
-        val achievementLimits = ArrayList<Int>()
         var entryReads = 0
-
-        override suspend fun owned(limit: Int): List<StoreGameRow> = real.owned(limit).also { ownedLimits += limit }
-
-        override suspend fun achievementShelves(limit: Int): List<GameKey> =
-            real.achievementShelves(limit).also { achievementLimits += limit }
 
         override suspend fun libraryEntries(systemFlags: Int): List<LibraryEntryMatch> =
             real.libraryEntries(systemFlags).also { entryReads++ }

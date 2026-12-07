@@ -75,15 +75,9 @@ class CatalogQueryPlanTest {
 
     @Test
     fun `the discovery shelves read the media index once each, and only the games they pick`() {
-        for ((sql, args) in listOf(
-            StoreGamesDao.RATED_POOLS to arrayOf<Any>(1, 100),
-            StoreGamesDao.DISCOVER to arrayOf<Any>(30, 12345L, 678L, 80),
-            StoreGamesDao.GENRE_POOL to arrayOf<Any>("%|Racing|%", 150),
-        )) {
-            val plan = plan(sql, *args)
-            assertTrue("$sql: $plan", plan.none { it == "SCAN g" || it.startsWith("SCAN g ") })
-            assertTrue("each picked game by its key: $plan", plan.any { it.startsWith("SEARCH g USING INDEX sqlite_autoindex_store_games_1") })
-        }
+        val sample = plan(StoreGamesDao.SHELF_SAMPLE, 1, 0, "%|Racing|%", 12345L, 678L, 20)
+        assertTrue("fetch only selected game rows: $sample", sample.any { it.startsWith("SEARCH s USING INTEGER PRIMARY KEY") })
+        assertTrue("sample games within each console: $sample", sample.any { it.startsWith("SEARCH g USING") && it.contains("consoleId=?") })
         val pools = plan(StoreGamesDao.RATED_POOLS, 1, 100)
         assertTrue("a console's rows by its key: $pools", pools.any { it.startsWith("SEARCH s USING INDEX sqlite_autoindex_game_meta_1 (consoleId=?)") })
     }

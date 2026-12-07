@@ -7,6 +7,7 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
 import coil3.disk.DiskCache
+import com.santiifm.milou.core.covers.ArtworkIndex
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SizeMode
@@ -37,13 +38,14 @@ class OpeningCoversTest {
         val loader = ImageLoader.Builder(context).coroutineContext(io).diskCache(disk).build()
         SingletonImageLoader.setUnsafe(loader)
         try {
-            val file = File(context.cacheDir, "front.png")
+            val file = File(context.cacheDir, "my front.png")
             val bmp = Bitmap.createBitmap(100, 100, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
             file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val featured = StoreFixtures.game("sony_playstation", "Opening disc")
             val discover = StoreFixtures.game("nintendo_super_nintendo_entertainment_system", "Opening cart")
             var plannedSeed: Long? = null
-            val first = OpeningCovers(context, { _, _ -> file.path }, { plannedSeed = it; listOf(discover) }, io)
+            val local = ArtworkIndex.local(file.parentFile)
+            val first = OpeningCovers(context, { _, _ -> local.find("my front") }, { plannedSeed = it; listOf(discover) }, io)
             first.start(this)
             first.featured(this, listOf(featured))
             first.prepareNext(listOf(featured))

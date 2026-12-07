@@ -27,6 +27,22 @@ class StoreReducerTest {
     private fun StoreState.col(row: Int): Int = Focus.col(store, data.shelves[row])
 
     @Test
+    fun `cycling console options resets selection and rejects the previous result`() {
+        val console = StoreFixtures.PSP
+        val start = StoreFixtures.loaded().copy(stack = listOf(Page.ConsolePage(console, 4)))
+        val changed = start.press(Button.L3)
+        assertEquals(listOf(Effect.LoadConsole(console, 0)), changed.effects)
+        assertEquals(0, (changed.state.top as Page.ConsolePage).cursor)
+        val filtered = StoreReducer.reduce(changed.state, StoreInput.Tap(TapTarget.CycleFilter)).state
+        val page = filtered.data.consolePages.getValue(console)
+        assertEquals("POPULAR", page.browse.sort.name)
+        assertEquals("OWNED", page.browse.filter.name)
+        assertEquals(filtered, StoreReducer.reduce(filtered, StoreInput.ConsoleLoaded(console, 0, emptyList(), true)).state)
+        val reply = StoreInput.ConsoleLoaded(console, 0, emptyList(), true, page.browse)
+        assertTrue(StoreReducer.reduce(filtered, reply).state.data.consolePages.getValue(console).complete)
+    }
+
+    @Test
     fun `R1 and L1 cycle the tabs both ways`() {
         var s = StoreFixtures.loaded()
         assertEquals(Tab.STORE, s.tab)
