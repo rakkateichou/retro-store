@@ -61,6 +61,16 @@ class ObjectPrintsKeysTest {
     }
 
     @Test
+    fun `a PC game has separate optical and floppy labels`() {
+        fun label(format: KitFormat) = ObjectPrints.keys("a", format, 1, full = true).single { it.kind == PrintKind.LABEL }
+        val disc = label(KitFormats.PC)
+        val floppy = label(KitFormats.PC_FLOPPY)
+        assertEquals("a", floppy.gameId)
+        assertEquals(disc.tier, floppy.tier)
+        assertNotEquals(disc, floppy)
+    }
+
+    @Test
     fun `prints that don't depend on the game are shared`() {
         val a = ObjectPrints.keys("a", KitFormats.PS2, 0, full = true)
         // Another game whose disc is as scratched (each step of that is a print of its own).

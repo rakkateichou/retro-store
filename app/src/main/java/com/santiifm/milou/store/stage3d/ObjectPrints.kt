@@ -89,9 +89,9 @@ object ObjectPrints {
                 add(shared(PrintKind.DATA, format, tier, Wear.dataWear(gameId)))
             }
             MediumKind.CARD -> {
-                val mediumId = if (format.card == CardKind.FLOPPY) "$gameId/floppy" else gameId
-                add(PrintKey(mediumId, PrintKind.LABEL, tier))
-                if (grey) add(PrintKey(mediumId, PrintKind.LABEL_GREY, tier))
+                val variant = if (format.card == CardKind.FLOPPY) format.key else ""
+                add(PrintKey(gameId, PrintKind.LABEL, tier, variant))
+                if (grey) add(PrintKey(gameId, PrintKind.LABEL_GREY, tier, variant))
                 add(shared(PrintKind.MEDIUM_BACK, format, tier))
             }
             MediumKind.NONE -> Unit

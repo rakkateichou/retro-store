@@ -583,6 +583,7 @@ class KitViewerActivity : ComponentActivity() {
             KitItem("pcecd-1", "Ys Book I & II", "PCECD", 1, PCECD_SYS, "Ys Book I & II (USA)", BackFacts("Ys Book I & II", region = "USA")),
             KitItem("nsw-1", "Celeste", "NSW", 1, null, null),
             KitItem("game:steam/391540", "Undertale", "PC", 1, null, null),
+            KitItem("dos-keen", "Commander Keen", "PC-FD", 1, null, null),
             KitItem("ps2-m", "Shadow of the Colossus", "PS2", 1, PS2, "Shadow of the Colossus (USA)"),
             KitItem("wii-2", "Kirby's Epic Yarn", "WII", 1, WII_SYS, null),
             KitItem("gg-1", "Columns", "GG", 1, GG_SYS, "Columns (USA, Europe, Brazil) (En)", region("Columns", "USA, Europe")),

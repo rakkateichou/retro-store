@@ -103,4 +103,4 @@ enum class PrintKind {
 }
 
 /** A print's key in the [TexturePool]: a game's print of a kind at a size [tier] (0 shelf, 1 page and turntable). */
-data class PrintKey(val gameId: String, val kind: PrintKind, val tier: Int = 0)
+data class PrintKey(val gameId: String, val kind: PrintKind, val tier: Int = 0, val variant: String = "")

@@ -42,7 +42,7 @@ internal class CaseNotes(
         "PSP", "VITA" -> "charge it before\nthe train ride"
         "PS1", "PS2", "GC", "DC" -> "memory card\nin the drawer"
         "WII" -> "spare batteries\nby the TV"
-        "PC-FD" -> "slide the tab\\nbefore copying"
+        "PC-FD" -> "slide the tab\nbefore copying"
         "PC" -> "save a copy of\nmy keybinds"
         else -> "bring this to\ngame night"
     }
