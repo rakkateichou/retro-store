@@ -12,6 +12,9 @@ class SteamFiltersTest {
         val multiplayer = SteamFilter.MULTIPLAYER_ONLY.flag
         assertEquals(demanding, index[1091500]?.flags) // Cyberpunk 2077
         assertEquals(demanding, index[1771300]?.flags) // Kingdom Come: Deliverance II
+        assertEquals(demanding, index[2909400]?.flags) // Final Fantasy VII Rebirth repeats its GPU floor in parentheses.
+        assertEquals(demanding, index[1903340]?.flags) // Expedition 33 specifies 6 GB for every GPU alternative.
+        assertEquals(0, index[1551360]?.flags ?: 0) // Forza Horizon 5 also lists a lower-end GPU.
         assertEquals(multiplayer, index[730]?.flags) // Counter-Strike 2
         assertEquals(multiplayer, index[1422450]?.flags) // Deadlock
         assertEquals(multiplayer or demanding, index[2767030]?.flags) // Marvel Rivals

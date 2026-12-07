@@ -24,11 +24,11 @@ MULTIPLAYER = {"multi-player", "mmo", "co-op", "online co-op", "lan co-op", "sha
 GPU_MODELS = {
     "gtx": {1060, 1070, 1080, 1660, 980},
     "rtx": {2060, 2070, 2080, 3060, 3070, 3080, 3090, 4060, 4070, 4080, 4090, 5060, 5070, 5080, 5090},
-    "rx": {580, 590, 5600, 5700, 6600, 6650, 6700, 6750, 6800, 6900, 6950, 7600, 7700, 7800, 7900, 9060, 9070},
+    "rx": {580, 590, 5500, 5600, 5700, 6600, 6650, 6700, 6750, 6800, 6900, 6950, 7600, 7700, 7800, 7900, 9060, 9070},
     "arc": {380, 580, 750, 770, 570},
 }
 GPU = re.compile(r"(?:(?:nvidia|geforce|amd|radeon|intel)\s+)*(gtx|rtx|rx|arc)\s*[ab]?(\d+)"
-                 r"(?:\s*(?:xtx|xt|ti|super))?(?:\s*\(?(\d+)\s*gb(?:\s*vram)?\)?)?")
+                 r"(?:\s*(?:xtx|xt|ti|super))?(?:\s*(?:with\s+)?\(?(\d+)\s*gb(?:\s+(?:of\s+)?vram)?\)?)?")
 TAGS = re.compile(r"<[^>]*>")
 
 
@@ -41,15 +41,20 @@ def high_requirements(minimum):
         label, _, value = html.unescape(TAGS.sub("", item)).strip().lower().partition(":")
         fields[label.strip()] = value.strip()
     ram = re.fullmatch(r"(\d+)\s*gb(?:\s+ram)?", fields.get("memory", ""))
-    if not ram or int(ram[1]) < 12:
+    if not ram or int(ram[1]) < 8:
         return False
     graphics = fields.get("graphics", "").replace("®", "").replace("™", "")
+    # Some publishers repeat their minimum in parentheses, e.g. "(RX 6600 or above required)".
+    graphics = re.sub(r"\((?:rx|rtx|gtx|arc)\s*(?:\d+\s+or (?:above|higher|better)|series) required\)", "", graphics)
+    graphics = re.sub(r",\s*(?=\d+\s*gb\b)", " ", graphics)
     graphics = re.sub(r"\s+or (?:better|higher|equivalent|greater|above)\b", "", graphics)
-    for choice in re.split(r"[,/;|]|\bor\b", graphics):
+    video_memory = []
+    for choice in re.split(r",\s*(?:or\s+)?|[/;|]|\bor\b", graphics):
         gpu = GPU.fullmatch(choice.strip())
         if not gpu or int(gpu[2]) not in GPU_MODELS[gpu[1]] or (gpu[3] and int(gpu[3]) < 4):
             return False
-    return True
+        video_memory.append(int(gpu[3] or 0))
+    return int(ram[1]) >= 12 or min(video_memory) >= 6
 
 
 def flags(categories, minimum):

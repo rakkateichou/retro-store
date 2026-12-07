@@ -119,7 +119,7 @@ imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.cove
 
 In Retro Store, press Start, open **Catalog**, then **Steam library**. Choose **Share library** in GameNative while signed in to Steam. Retro Store can then show this account’s games in Browse by console, search, and the Store shelves.
 
-Two Catalog settings control which Steam games appear across search and shelves. Both are on by default. **Hide demanding Steam games** looks for at least 12 GB of minimum PC RAM together with a recognized desktop GPU requirement around GTX 1060 / RX 580 class or higher. **Hide multiplayer-only Steam games** looks for a multiplayer mode on a listing without single-player. Installed games and titles with inconclusive information remain available. Each filter can be switched off independently.
+Two Catalog settings control which Steam games appear across search and shelves. Both are on by default. **Hide demanding Steam games** checks whether every listed minimum GPU is around GTX 1060 / RX 580 class or higher. It also requires at least 12 GB of system RAM, or at least 8 GB of system RAM with 6 GB of explicit video memory on every GPU option. **Hide multiplayer-only Steam games** looks for a multiplayer mode on a listing without single-player. Installed games and titles with inconclusive information remain available. Each filter can be switched off independently.
 
 Steam cards show the published release year alongside the platform. GameNative supplies it from your Steam library, with the local Steam listing as a fallback. Browse by console also uses the year for **Newest** sorting.
 
