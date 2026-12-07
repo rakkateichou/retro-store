@@ -11,7 +11,8 @@ import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout
 import com.santiifm.milou.store.stage.SizeMode
 import com.santiifm.milou.store.state.StoreFixtures
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import okio.Path.Companion.toOkioPath
 import org.junit.Assert.*
 import org.junit.Test
@@ -28,10 +29,12 @@ import java.io.File
 class OpeningCoversTest {
     @OptIn(DelicateCoilApi::class)
     @Test
-    fun `cold start restores the finished case and the next discovery cartridge without fetching either`() = runBlocking {
+    fun `cold start restores the finished case and the next discovery cartridge without fetching either`() = runTest {
         val context: Context = RuntimeEnvironment.getApplication()
         val disk = DiskCache.Builder().directory(File(context.cacheDir, "fronts").toOkioPath()).build()
-        val loader = ImageLoader.Builder(context).diskCache(disk).build()
+        // Draw and decode on Robolectric's test thread, including the work Coil schedules itself.
+        val io = StandardTestDispatcher(testScheduler)
+        val loader = ImageLoader.Builder(context).coroutineContext(io).diskCache(disk).build()
         SingletonImageLoader.setUnsafe(loader)
         try {
             val file = File(context.cacheDir, "front.png")
@@ -40,12 +43,12 @@ class OpeningCoversTest {
             val featured = StoreFixtures.game("sony_playstation", "Opening disc")
             val discover = StoreFixtures.game("nintendo_super_nintendo_entertainment_system", "Opening cart")
             var plannedSeed: Long? = null
-            val first = OpeningCovers(context, { _, _ -> file.path }, { plannedSeed = it; listOf(discover) })
+            val first = OpeningCovers(context, { _, _ -> file.path }, { plannedSeed = it; listOf(discover) }, io)
             first.start(this)
             first.featured(this, listOf(featured))
             first.prepareNext(listOf(featured))
 
-            val next = OpeningCovers(context, { _, _ -> error("network lookup on restart") }, { emptyList() })
+            val next = OpeningCovers(context, { _, _ -> error("network lookup on restart") }, { emptyList() }, io)
             next.start(this)
             assertEquals(plannedSeed, next.seed)
             for (game in listOf(featured, discover)) {

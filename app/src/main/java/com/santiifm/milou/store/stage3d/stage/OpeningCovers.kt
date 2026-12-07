@@ -25,6 +25,7 @@ import com.santiifm.milou.store.stage3d.PrintLayout
 import com.santiifm.milou.store.stage3d.PrintShop
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -43,6 +44,7 @@ class OpeningCovers internal constructor(
     private val context: Context,
     private val coverUrl: suspend (String, String) -> String?,
     private val discover: suspend (Long) -> List<Game>,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     @Inject constructor(@ApplicationContext context: Context, covers: CoverRepository, catalog: GameCatalog) :
         this(context, covers::coverUrl, { catalog.discover(it) })
@@ -58,7 +60,7 @@ class OpeningCovers internal constructor(
     fun start(scope: CoroutineScope) {
         prefs.edit().putLong("seed", nextSeed).apply()
         // Decode in parallel with Room's catalog queries and Filament startup. No disk access on the render thread.
-        for (key in previous) ready[key] = scope.async(Dispatchers.IO) { read(key) }
+        for (key in previous) ready[key] = scope.async(io) { read(key) }
     }
 
     fun front(item: StoreItem, px: Float): Deferred<Bitmap?>? = ready[key(item, px)]
@@ -69,12 +71,12 @@ class OpeningCovers internal constructor(
             val px = SceneLayout.pxFor(item.consoleId, SizeMode.MIX)
             val key = key(item, px)
             if (ready.size < MAX_FRONTS) {
-                ready.computeIfAbsent(key) { scope.async(Dispatchers.IO) { read(key) ?: draw(item, px) } }
+                ready.computeIfAbsent(key) { scope.async(io) { read(key) ?: draw(item, px) } }
             }
         }
     }
 
-    suspend fun prepareNext(featured: List<Game>) = withContext(Dispatchers.IO) {
+    suspend fun prepareNext(featured: List<Game>) = withContext(io) {
         val items = (visible(featured) + visible(discover(nextSeed))).distinctBy { it.id }
         val keys = items.associateWith { key(it, SceneLayout.pxFor(it.consoleId, SizeMode.MIX)) }
         if (prefs.getLong("seed", 0) == nextSeed) prefs.edit().putStringSet("fronts", keys.values.toSet()).apply()
