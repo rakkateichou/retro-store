@@ -106,6 +106,7 @@ object SettingsReducer {
             // Nothing to allow without Vita3K ZX (the row says so).
             SettingsRow.Vita3k -> if (!v.vita3kInstalled) Result(state)
             else with(state, page.copy(picking = row, notice = null), listOf(SettingsEffect.PickVita3k))
+            SettingsRow.Steam -> Result(state, listOf(SettingsEffect.SteamAccess))
             SettingsRow.RefreshAll -> refresh(state, page, v.consoles.map { it.id })
             is SettingsRow.Refresh -> refresh(state, page, listOf(row.consoleId))
             is SettingsRow.Bios -> {

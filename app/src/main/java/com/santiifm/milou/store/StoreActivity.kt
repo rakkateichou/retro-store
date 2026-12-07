@@ -1,5 +1,6 @@
 package com.santiifm.milou.store
 
+import com.santiifm.milou.store.steam.SteamLibrary
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -86,6 +87,8 @@ abstract class StoreActivity : ComponentActivity() {
     @Inject
     lateinit var scanner: LibraryScanner
 
+    @Inject lateinit var steam: SteamLibrary
+
     /** The library is looked at again whenever the store comes back to the front. */
     private val front by lazy { FrontScan(startupWork) }
 
@@ -142,6 +145,7 @@ abstract class StoreActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        lifecycleScope.launch { steam.refresh() }
         if (front.resumed()) lifecycleScope.launch { scanner.scanAll() }
     }
 

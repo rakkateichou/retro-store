@@ -170,6 +170,8 @@ data class SettingsModel(
                 help = "The store on the bottom screen while it is open: the game under the cursor, its versions, the " +
                     "keyboard. Off: the bottom screen stays as it is.",
             )
+            SettingsRow.Steam -> SettingRowModel(row.key, "Steam library", "Manage in GameNative", SettingKind.ACTION,
+                help = "Connect your signed-in Steam library. GameNative handles downloads, and installed games get a Cocoon shortcut.")
             SettingsRow.RefreshAll -> SettingRowModel(
                 row.key, "Refresh every console", null, SettingKind.ACTION,
                 mark = if (v.refreshing.isNotEmpty()) SettingMark.BUSY else null,

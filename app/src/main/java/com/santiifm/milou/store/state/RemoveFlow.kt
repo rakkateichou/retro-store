@@ -23,14 +23,14 @@ internal object RemoveFlow {
      * it is being installed: the remover waits for that ("It's being installed").
      */
     fun offered(data: StoreData, item: StoreItem): Boolean {
-        if (installing(data, item)) return false
+        if (item.consoleId == "steam" || installing(data, item)) return false
         if (item is StoreItem.OfFile) return true
         val versions = item.gameKey?.let { data.versions[it] } ?: return false
         return (versions.versions + versions.others).any { it.inLibrary || it.present.isNotEmpty() }
     }
 
     /** X on the Library shelf: whatever is there is the library's (the plan says what of it goes). */
-    fun onShelf(data: StoreData, item: StoreItem): Boolean = !installing(data, item)
+    fun onShelf(data: StoreData, item: StoreItem): Boolean = item.consoleId != "steam" && !installing(data, item)
 
     private fun installing(data: StoreData, item: StoreItem) = data.downloadOf(item.gameKey)?.phase == DownloadPhase.INSTALLING
 
@@ -53,7 +53,7 @@ internal object RemoveFlow {
 
     /** The confirmation for [item], its plan on the way. */
     fun ask(state: StoreState, item: StoreItem?): Result {
-        if (item == null || state.remove != null) return Result(state)
+        if (item == null || item.consoleId == "steam" || state.remove != null) return Result(state)
         val scope = scopeOf(state.data, item)
         return Result(state.copy(remove = RemoveAsk(item, scope)), listOf(RemoveEffect.Plan(scope)))
     }

@@ -1,7 +1,8 @@
 package com.santiifm.milou.data.service
 
-import android.content.Context
 import android.content.Intent
+import com.santiifm.milou.store.steam.SteamLibrary
+import android.content.Context
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import com.santiifm.milou.core.install.InstallPlanner
@@ -99,6 +100,12 @@ class DownloadService @Inject constructor(
     }
 
     fun startDownload(file: DownloadableFileEntity) {
+        if (file.consoleId == "steam") {
+            val id = file.nameKey.toIntOrNull() ?: return
+            context.startActivity(SteamLibrary.installIntent(id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
         // Milou r: one entry per download; starting it again replaces a finished/failed entry instead of adding one.
         if (!queue.start(file, workFor(file))) return
         startForegroundService()

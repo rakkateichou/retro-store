@@ -115,6 +115,12 @@ count) in the best region, a USA, World or European box before an Asian one for 
 box, or only an Asian one for a western game, the console's LaunchBox box front is used once its media index is
 imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.coverUrl`.
 
+## Steam through GameNative
+
+In Retro Store, press Start, open **Catalog**, then **Steam library**. Choose **Share library** in GameNative while signed in to Steam. Retro Store can then show this account’s games in Browse by console, search, and the Store shelves.
+
+**Get** opens the selected game’s install prompt in GameNative. GameNative manages the download and game files. With Retro Store’s library mode and storage access enabled, completed installations get a Cocoon shortcut in the `steam` folder under your ROM library. Existing shortcuts are preserved. Reopen **Steam library** to disconnect or to share a different account.
+
 ## PS Vita
 
 PS Vita games come from [NoPayStation](https://nopaystation.com/)'s lists: a console source ending in `.tsv`

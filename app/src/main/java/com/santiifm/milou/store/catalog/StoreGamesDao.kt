@@ -75,7 +75,7 @@ interface StoreGamesDao {
         "ON m.consoleId = g.consoleId AND m.titleKey = g.titleKey WHERE g.consoleId = :consoleId " +
         "AND (:filter != 'OWNED' OR $OWNED) AND (:filter != 'ACHIEVEMENTS' OR g.hasAchievements) " +
         "ORDER BY CASE WHEN :sort = 'POPULAR' THEN COALESCE(m.ratings, 0) END DESC, " +
-        "CASE WHEN :sort = 'NEWEST' THEN m.year END DESC, g.titleKey LIMIT :limit OFFSET :offset")
+        "CASE WHEN :sort = 'NEWEST' THEN m.year END DESC, CASE WHEN g.consoleId = 'steam' THEN g.sortKey ELSE g.titleKey END, g.titleKey LIMIT :limit OFFSET :offset")
     suspend fun browseConsole(consoleId: String, offset: Int, limit: Int, sort: String, filter: String): List<StoreGameRow>
 
     /** A bounded sample from each catalog, including newly added consoles with no media index. */

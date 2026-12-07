@@ -21,7 +21,7 @@ sealed interface StoreItem {
         override val parts: TitleParts get() = game.parts
         override val size: Long get() = game.defaultSize
         override val coverName: String
-            get() = if (game.defaultRegions.isEmpty()) game.title else "${game.title} (${game.defaultRegions.joinToString(", ")})"
+            get() = if (consoleId == "steam") game.key.titleKey else if (game.defaultRegions.isEmpty()) game.title else "${game.title} (${game.defaultRegions.joinToString(", ")})"
     }
 
     data class OfFile(val file: LibraryFile) : StoreItem {

@@ -39,6 +39,8 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver android:name=".store.steam.SteamLibraryReceiver" android:exported="true"
+            android:permission="app.gamenative.permission.STEAM_LIBRARY_EVENTS" />
         <service
             android:name=".data.service.DownloadForegroundService"
             android:enabled="true"
@@ -49,6 +51,7 @@
     <!-- Milou r: whether Cocoon is installed, for its line in a removal's confirmation; which Vita3K is installed, to
          hand it PS Vita games (data/library/VitaInstaller.kt). -->
     <queries>
+        <package android:name="app.gamenative" />
         <package android:name="rip.moth.cocoonshell" />
         <package android:name="org.vita3k.emulator.ikhoeyZX" />
         <package android:name="org.vita3k.emulator" />

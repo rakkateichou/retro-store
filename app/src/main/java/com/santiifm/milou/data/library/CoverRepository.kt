@@ -59,6 +59,7 @@ class CoverRepository @Inject constructor(
      * none. Custom local fronts take precedence over prior lookups and remote artwork.
      */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
+        if (consoleId == "steam") return steamCover(baseName)
         val key = "$consoleId/$baseName"
         urls[key]?.let { return it }
         if (!LibretroThumbnails.wantsCover(baseName)) return null
@@ -121,7 +122,12 @@ class CoverRepository @Inject constructor(
     }
 
     /** Milou r: [coverUrl] when this run has worked it out already (null when it hasn't, or there is none): at once. */
-    fun knownUrl(consoleId: String, baseName: String): String? = urls["$consoleId/$baseName"]?.ifEmpty { null }
+    private fun steamCover(id: String) = id.toIntOrNull()?.takeIf { it > 0 }?.let {
+        "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$it/library_600x900_2x.jpg"
+    }
+
+    fun knownUrl(consoleId: String, baseName: String): String? = if (consoleId == "steam") steamCover(baseName)
+        else urls["$consoleId/$baseName"]?.ifEmpty { null }
 
     /** libretro's box art URL for [baseName] alone, whatever its region (its snap and title screen share its name). */
     suspend fun libretroUrl(consoleId: String, baseName: String): String? =

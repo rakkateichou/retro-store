@@ -98,6 +98,7 @@ class LibraryScanner internal constructor(
     suspend fun catalogChanged(consoleId: String) = scanConsole(consoleId)
 
     private suspend fun scanLocked(consoleId: String, root: File) {
+        if (consoleId == "steam") return // GameNative supplies authoritative installation status.
         val platform = locator.platformFor(consoleId)
         if (platform == null) {
             libraryDao.clearConsole(consoleId)

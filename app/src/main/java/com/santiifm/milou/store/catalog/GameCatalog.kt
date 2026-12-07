@@ -149,7 +149,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
     /** Sort and filter before paging so results cover the whole console. */
     suspend fun consolePage(consoleId: String, offset: Int = 0, limit: Int = PAGE_SIZE, browse: ConsoleBrowse = ConsoleBrowse()): List<Game> = io {
         val start = SystemClock.elapsedRealtime()
-        val rows = if (browse == ConsoleBrowse()) dao.consolePage(consoleId, offset, limit)
+        val rows = if (browse == ConsoleBrowse() && consoleId != "steam") dao.consolePage(consoleId, offset, limit)
         else dao.browseConsole(consoleId, offset, limit, browse.sort.name, browse.filter.name)
         rows.map { it.toGame() }
             .also { Log.d(TAG, "console page $consoleId @$offset: ${it.size} in ${SystemClock.elapsedRealtime() - start} ms") }
@@ -262,7 +262,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
     suspend fun versions(key: GameKey): GameVersions = io {
         // Only the files of its titles: its own and its other titles' ([SameGames]).
         val titleKeys = dao.gameKeys(key.consoleId, key.titleKey).toHashSet().apply { add(key.titleKey) }
-        val files = dao.gameFiles(key.consoleId, key.titleKey).filter { VersionGrouper.titleKey(it.title) in titleKeys }
+        val files = dao.gameFiles(key.consoleId, key.titleKey).filter { key.consoleId == "steam" || VersionGrouper.titleKey(it.title) in titleKeys }
         val inLibrary = dao.libraryKeys(key.consoleId, key.titleKey).toSet()
         val grouped = VersionGrouper.group(files)
         fun mark(v: Version) = v.copy(

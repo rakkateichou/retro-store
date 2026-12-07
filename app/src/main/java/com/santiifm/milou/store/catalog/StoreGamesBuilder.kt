@@ -40,6 +40,7 @@ class StoreGamesBuilder(
 
     /** Builds [consoleId]'s games from its catalog now. False (and logged) if that failed. */
     suspend fun rebuild(consoleId: String): Boolean = withContext(Dispatchers.IO) {
+        if (consoleId == "steam") return@withContext false
         mutex.withLock { buildLogged(consoleId) }
     }
 
@@ -51,7 +52,7 @@ class StoreGamesBuilder(
         mutex.withLock {
             val files = dao.consoleFiles().associateBy { it.consoleId }
             val builds = dao.builds().associateBy { it.consoleId }
-            val stale = dao.consoleIds().filter { id ->
+            val stale = dao.consoleIds().filterNot { it == "steam" }.filter { id ->
                 val built = builds[id]
                 val now = files[id]
                 built == null || built.rules != RULES ||

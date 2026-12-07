@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.effects
 
+import com.santiifm.milou.store.steam.SteamLibrary
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -173,7 +174,9 @@ class AppSettings @Inject constructor(
             allFilesAccess = f.access == true,
             vita3kInstalled = f.vita3kInstalled,
             vita3kGranted = f.vita3kGranted,
-            consoles = folders.map { c ->
+            steamAvailable = SteamLibrary.accessIntent().resolveActivity(context.packageManager) != null &&
+                context.packageManager.resolveActivity(SteamLibrary.installIntent(1), 0) != null,
+            consoles = folders.filterNot { it.consoleId == "steam" }.map { c ->
                 ConsoleSetting(c.consoleId, c.consoleName, c.folder, c.overridden, PlatformCatalog.forConsole(c.consoleId, c.consoleName)?.id)
             },
             folderChoices = FOLDER_CHOICES,

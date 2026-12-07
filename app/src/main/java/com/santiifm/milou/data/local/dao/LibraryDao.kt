@@ -28,7 +28,7 @@ interface LibraryDao {
         if (entries.isNotEmpty()) insertEntries(entries)
     }
 
-    @Query("DELETE FROM library_entries WHERE consoleId NOT IN (:consoleIds)")
+    @Query("DELETE FROM library_entries WHERE consoleId != 'steam' AND consoleId NOT IN (:consoleIds)")
     suspend fun retainConsoles(consoleIds: List<String>)
 
     @Query("SELECT * FROM library_entries WHERE consoleId = :consoleId AND nameKey = :nameKey")

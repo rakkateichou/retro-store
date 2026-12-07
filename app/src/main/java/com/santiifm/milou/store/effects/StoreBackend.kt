@@ -135,7 +135,7 @@ class CatalogBackend @Inject constructor(
 
     /** The consoles, each with where its games go as the library maps it. */
     override suspend fun consoles(): List<StoreConsole> =
-        catalog.consoles().map { it.copy(installsTo = installs.consoleFolder(it.id)) }
+        catalog.consoles().map { it.copy(installsTo = if (it.id == "steam") "GameNative" else installs.consoleFolder(it.id)) }
 
     override suspend fun library(): List<Game> = catalog.library()
 
@@ -149,11 +149,13 @@ class CatalogBackend @Inject constructor(
     override val downloads: Flow<List<DownloadItemModel>> get() = downloadService.get().downloads
 
     /** A version is in the library when all of it is, by its installs ([InstallFacts]), not when a file of it is. */
-    override suspend fun versions(key: GameKey): GameVersions = installs.mark(key.consoleId, catalog.versions(key))
+    override suspend fun versions(key: GameKey): GameVersions = if (key.consoleId == "steam") catalog.versions(key) else installs.mark(key.consoleId, catalog.versions(key))
 
     override suspend fun canonicalKeys(keys: Collection<GameKey>): Map<GameKey, GameKey> = catalog.canonicalKeys(keys)
 
-    override suspend fun facts(key: GameKey, versions: GameVersions): GameFacts = installs.of(key.consoleId, versions)
+    override suspend fun facts(key: GameKey, versions: GameVersions): GameFacts = if (key.consoleId == "steam")
+        GameFacts("GameNative", versions.versions.filter { it.inLibrary }.associate { it.key to "GameNative" })
+    else installs.of(key.consoleId, versions)
 
     override suspend fun meta(keys: Collection<GameKey>): Map<GameKey, GameMeta> = metaSource.meta(keys)
 

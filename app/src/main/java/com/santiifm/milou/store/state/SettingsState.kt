@@ -94,6 +94,7 @@ data class SettingsValues(
     val refreshing: Set<String> = emptySet(),
     val systemFiles: List<SystemFile> = emptyList(),
     val credits: List<Credit> = emptyList(),
+    val steamAvailable: Boolean = false,
 ) {
     /** Frontend refresh works: the folder granted is the library folder. */
     val treeGranted: Boolean get() = romsTree != null && romsTree == rootDocId
@@ -140,6 +141,7 @@ sealed interface SettingsRow {
     data object Volume : SettingsRow { override val key = "volume" }
     data object BottomScreen : SettingsRow { override val key = "bottom_screen" }
 
+    data object Steam : SettingsRow { override val key = "steam_library" }
     data object RefreshAll : SettingsRow { override val key = "refresh_all" }
     data class Refresh(val consoleId: String) : SettingsRow { override val key get() = "refresh:$consoleId" }
 
@@ -154,7 +156,7 @@ sealed interface SettingsRow {
                 listOf(Root, KeepZip, Discs, Concurrent, SpeedLimit) + v.consoles.map { Folder(it.id) }
             SettingsSection.ACCESS -> listOf(AllFiles, RomsTree, Vita3k)
             SettingsSection.SOUND -> listOf(Music, Volume, BottomScreen)
-            SettingsSection.CATALOG -> listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
+            SettingsSection.CATALOG -> (if (v.steamAvailable) listOf(Steam) else emptyList()) + listOf(RefreshAll) + v.consoles.map { Refresh(it.id) }
             SettingsSection.SYSTEM -> v.systemFiles.map { Bios(it) }
             SettingsSection.ABOUT -> v.credits.indices.map { About(it) }
         }
@@ -269,6 +271,7 @@ sealed interface SettingsEffect : Effect {
     data class PickFolder(val initialDocId: String?) : Ask
 
     /** The system's "All files access" page for the app. */
+    data object SteamAccess : Ask
     data object AllFilesAccess : Ask
 
     /** The folder picker, opening at Vita3K ZX's storage. */

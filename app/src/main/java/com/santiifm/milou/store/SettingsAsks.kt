@@ -1,5 +1,7 @@
 package com.santiifm.milou.store
 
+import android.widget.Toast
+import com.santiifm.milou.store.steam.SteamLibrary
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
@@ -30,7 +32,14 @@ import kotlinx.coroutines.launch
  */
 object SettingsAsks {
     /** Call in onCreate (the picker's result is registered then). */
-    fun attach(activity: ComponentActivity, asks: Flow<SettingsEffect.Ask>, dispatch: (StoreInput) -> Unit) {
+    fun attach(activity: StoreActivity, asks: Flow<SettingsEffect.Ask>, dispatch: (StoreInput) -> Unit) {
+        val steam = activity.registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val uri = result.data?.data
+            if (result.resultCode == android.app.Activity.RESULT_OK && uri == SteamLibrary.URI) {
+                activity.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                activity.lifecycleScope.launch { activity.steam.refresh() }
+            }
+        }
         val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
             // Only the storage's own folders have paths (not the Downloads provider's or a cloud's).
             dispatch(SettingsInput.Picked(uri?.toString(), uri?.takeIf { it.authority == FrontendNotifier.AUTHORITY }?.let { treeDocId(it) }))
@@ -44,6 +53,11 @@ object SettingsAsks {
                         } catch (e: ActivityNotFoundException) {
                             Log.w(TAG, "No folder picker: ${e.message}")
                             dispatch(SettingsInput.Picked(null, null))
+                        }
+                        SettingsEffect.SteamAccess -> try {
+                            steam.launch(SteamLibrary.accessIntent())
+                        } catch (e: ActivityNotFoundException) {
+                            Toast.makeText(activity, "Update GameNative to connect your Steam library.", Toast.LENGTH_LONG).show()
                         }
                         SettingsEffect.AllFilesAccess -> allFilesAccess(activity)
                         // Vita3K ZX's storage: the picker opens at its root, which is the folder to pick.
