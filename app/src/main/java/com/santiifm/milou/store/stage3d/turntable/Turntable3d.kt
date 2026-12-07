@@ -79,7 +79,7 @@ class Turntable3d private constructor(
         override fun attach(key: PrintKey): Boolean {
             val wanted = when (key.kind) {
                 PrintKind.BACK -> TurntablePrints.back(game)
-                PrintKind.LID -> ObjectPrints.withNoteFacts(PrintKey(game.id, key.kind, key.tier), game.facts)
+                PrintKind.LID -> ObjectPrints.withNoteFacts(key.copy(gameId = game.id), game.facts)
                 else -> key
             }
             return key != wanted || obj.attach(key)

@@ -19,6 +19,7 @@ import com.santiifm.milou.store.state.Focus
 import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.state.MediaInput
 import com.santiifm.milou.store.state.ShelfRow
+import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.StoreFocus
 import com.santiifm.milou.store.state.StoreInput
 import com.santiifm.milou.store.state.StoreState
@@ -31,7 +32,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /** The current game and the destinations of a single D-pad press, including the offset of each shelf. */
-internal fun nearbyGames(shelves: List<ShelfRow>, focus: StoreFocus): List<StoreItem.OfGame> {
+internal fun nearbyGames(shelves: List<ShelfRow>, focus: StoreFocus, data: StoreData? = null): List<StoreItem.OfGame> {
     val row = shelves.getOrNull(focus.row) ?: return emptyList()
     val col = Focus.col(focus, row)
     return buildList {
@@ -40,7 +41,7 @@ internal fun nearbyGames(shelves: List<ShelfRow>, focus: StoreFocus): List<Store
         add(row.items.getOrNull(col - 1))
         for (r in listOf(focus.row + 1, focus.row - 1)) {
             val other = shelves.getOrNull(r) ?: continue
-            add(other.items.getOrNull(ShelfTracks.under(focus, row, other)))
+            add(other.items.getOrNull(ShelfTracks.under(focus, row, other, data)))
         }
     }.filterIsInstance<StoreItem.OfGame>().distinctBy { it.game.key }
 }
@@ -66,7 +67,7 @@ internal fun PreloadStoreShots(
     dispatch: (StoreInput) -> Unit,
 ) {
     if (state.tab != Tab.STORE || state.top != null || state.settings != null || state.remove != null) return
-    val games = remember(state.store, state.data.shelves) { nearbyGames(state.data.shelves, state.store) }
+    val games = remember(state.store, state.data.shelves, state.data.meta) { nearbyGames(state.data.shelves, state.store, state.data) }
     val selected = Focus.storeItem(state)?.id
     val context = LocalContext.current
     val background = remember { Semaphore(2) }

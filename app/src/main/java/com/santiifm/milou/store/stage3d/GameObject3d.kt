@@ -50,22 +50,24 @@ class GameObject3d(
 
     // ---- materials (all made up front: cheap uniform blocks; a print only sets its map) ----
 
+    private val printFinish = if (geo.carton) Store3dCore.Finish.MATTE_PRINT else Store3dCore.Finish.GLOSSY_SLEEVE
+    private val bodyFinish = if (geo.carton) Store3dCore.Finish.MATTE_PRINT else Store3dCore.Finish.PLASTIC
     private val white = Store3dCore.WHITE
-    private val shellMi = mi(core.material(Store3dCore.Finish.PLASTIC, null)) // vertex-coloured
-    private val backMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, linearRgba(tones.back)))
-    private val spineMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, linearRgba(tones.spine)))
-    private val plateMi = mi(core.material(if (jewel) Store3dCore.Finish.GLOSSY_SLEEVE else Store3dCore.Finish.PLASTIC, null))
+    private val shellMi = mi(core.material(bodyFinish, null)) // vertex-coloured
+    private val backMi = mi(core.material(printFinish, core.white, linearRgba(tones.back)))
+    private val spineMi = mi(core.material(printFinish, core.white, linearRgba(tones.spine)))
+    private val plateMi = mi(core.material(if (jewel) printFinish else bodyFinish, null))
     private val hingeMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, linearRgba(0xFF2C2D34.toInt())))
     private val plainCover = linearRgba(format.shell)
-    private val coverMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, plainCover))
-    private val greyMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, GREY_PLAIN))
+    private val coverMi = mi(core.material(printFinish, core.white, plainCover))
+    private val greyMi = mi(core.material(printFinish, core.white, GREY_PLAIN))
     private val edgeMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null))
     private val veilMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, null, VEIL))
     private val ringFMi = mi(core.focusRingMaterial())
     private val ringSMi = mi(core.focusRingMaterial())
-    private val lidMi = mi(core.material(Store3dCore.Finish.GLOSSY_SLEEVE, core.white, linearRgba(tones.back)))
-    private val wallMi = mi(core.material(Store3dCore.Finish.PLASTIC, null)) // vertex-coloured
-    private val floorMi = mi(core.material(Store3dCore.Finish.PLASTIC, core.white, linearRgba(GameObject3d.mixWhite(format.shell, 0.07f))))
+    private val lidMi = mi(core.material(printFinish, core.white, linearRgba(tones.back)))
+    private val wallMi = mi(core.material(bodyFinish, null)) // vertex-coloured
+    private val floorMi = mi(core.material(bodyFinish, core.white, linearRgba(GameObject3d.mixWhite(format.shell, 0.07f))))
     private val mshMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, core.white, floatArrayOf(0f, 0f, 0f, 0f)))
     // The medium: its label (a disc's, the UMD's face, a card's face) and its grey copy (a card's), the data side,
     // the edges, a card's back, the UMD's window; the progress rings.
@@ -143,7 +145,7 @@ class GameObject3d(
         show(tray, shared("exterior") { geo.exterior() }, mapOf(
             CaseGeometry.G_SHELL to shellMi, CaseGeometry.G_SPINE to spineMi, CaseGeometry.G_SIDE to spineMi, CaseGeometry.G_BACK to backMi))
         show(plate, shared("lidFront") { geo.lidFront() }, mapOf(
-            CaseGeometry.G_PLATE to plateMi, CaseGeometry.G_HINGE to hingeMi, CaseGeometry.G_TAB to plateMi))
+            CaseGeometry.G_PLATE to plateMi, CaseGeometry.G_HINGE to hingeMi, CaseGeometry.G_TAB to plateMi, CaseGeometry.G_BOX_SPINE to spineMi))
         buildCover(null)
 
         // Focus rings: on the front (on the lid, 1.4 dp in front of it) and around the spine (spine-focus).
@@ -181,10 +183,10 @@ class GameObject3d(
     override fun buildFull() {
         if (format.kind != ObjectKind.CART) {
             interior = node(pose)
-            show(interior, shared("interior") { geo.interior() }, mapOf(CaseGeometry.G_WALL to wallMi, CaseGeometry.G_FLOOR to floorMi))
+            show(interior, shared("interior") { geo.interior() }, mapOf(CaseGeometry.G_WALL to wallMi, CaseGeometry.G_FLOOR to floorMi, CaseGeometry.G_BOOKLET to lidMi, CaseGeometry.G_PAPER to wallMi))
             interiorParts += interior
             lidIn = node(lid, Mat4().translate(w / 2, 0f, 0f))
-            show(lidIn, shared("lidInside") { geo.lidInside() }, mapOf(CaseGeometry.G_LID to lidMi))
+            show(lidIn, shared("lidInside") { geo.lidInside() }, mapOf(CaseGeometry.G_LID to if (geo.carton) plateMi else lidMi))
             interiorParts += lidIn
             if (format.medium != MediumKind.NONE) {
                 msh = node(pose)
@@ -349,7 +351,16 @@ class GameObject3d(
         val moving = rig.sample(frameTimeNanos, frame) || awayMoving(frameTimeNanos)
         val p = frame
         placePose(p)
-        tm.setTransform(tm.getInstance(lid), m.identity().translate(-w / 2, 0f, d / 2).rotateY(p.lid).m)
+        m.identity()
+        if (geo.carton) {
+            // Lift the skirt all the way off first, move the lid beside the tray, then set it down.
+            val open = (-p.lid / 150f).coerceIn(0f, 1f)
+            val across = ((open - 0.23f) / 0.57f).coerceIn(0f, 1f)
+            val lift = (open / 0.23f).coerceAtMost(1f) - ((open - 0.80f) / 0.20f).coerceIn(0f, 1f)
+            m.translate(-w * 1.04f * across, h * 0.018f * across, d / 2 + d * lift)
+                .rotateZ(2f * across).translate(-w / 2, 0f, 0f)
+        } else m.translate(-w / 2, 0f, d / 2).rotateY(p.lid)
+        tm.setTransform(tm.getInstance(lid), m.m)
         if (full) {
             if (medium != 0) {
                 val o = orientAt(frameTimeNanos)

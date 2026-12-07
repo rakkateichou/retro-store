@@ -459,7 +459,7 @@ class ShelfPlanner {
         val x0 = 15f + tileTextWidth(tile) + 10f
         val x1 = SceneLayout.TILE_W - 16f
         fun dims(o: SceneObject, mix: Float): Triple<Float, Float, Float> {
-            val f = ObjectFormat.of(o.item.consoleId)
+            val f = o.format
             val px = f.mix(mix)
             return Triple(f.w * px, f.h * px, px)
         }
@@ -496,12 +496,12 @@ class ShelfPlanner {
     // ---------- helpers ----------
 
     private fun size(o: SceneObject, mode: SizeMode): Triple<Float, Float, Float> {
-        val f = ObjectFormat.of(o.item.consoleId)
-        val px = SceneLayout.pxFor(o.item.consoleId, mode)
+        val f = o.format
+        val px = SceneLayout.pxFor(f, mode)
         return Triple(f.w * px, f.h * px, px)
     }
 
-    private fun depth(o: SceneObject, px: Float): Float = depthOf(ObjectFormat.of(o.item.consoleId), px)
+    private fun depth(o: SceneObject, px: Float): Float = depthOf(o.format, px)
 
     companion object {
         const val MIDX = W / 2

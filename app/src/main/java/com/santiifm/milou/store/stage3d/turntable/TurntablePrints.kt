@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d.turntable
 
+import com.santiifm.milou.store.stage3d.ObjectKind
 import com.santiifm.milou.store.stage3d.ObjectPrints
 import com.santiifm.milou.store.stage3d.PrintKey
 import com.santiifm.milou.store.stage3d.PrintKind
@@ -27,7 +28,7 @@ object TurntablePrints {
     fun greyKeys(game: TurntableGame, full: Boolean): List<PrintKey> = ObjectPrints.greyKeys(game.id, game.format, TIER, full)
 
     /** The back print of [game] with its facts. */
-    fun back(game: TurntableGame): PrintKey = PrintKey("${game.id}#back:${factsKey(game.facts)}", PrintKind.BACK, TIER)
+    fun back(game: TurntableGame): PrintKey = PrintKey("${game.id}#back:${factsKey(game.facts)}", PrintKind.BACK, TIER, if (game.format.kind == ObjectKind.BOX) game.format.key else "")
 
     /** A key for what a back prints (the same within a run of the app for the same facts). */
     fun factsKey(facts: BackFacts): String = Integer.toHexString(facts.hashCode())

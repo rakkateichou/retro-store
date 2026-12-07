@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import com.santiifm.milou.store.stage3d.kit.BackFacts
 import com.santiifm.milou.store.stage3d.kit.BackPrint
 import com.santiifm.milou.store.stage3d.kit.CartridgePrints
+import com.santiifm.milou.store.stage3d.kit.BigBoxPrints
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
 import com.santiifm.milou.store.stage3d.kit.CasePrints
 import com.santiifm.milou.store.stage3d.kit.KitShapes
@@ -75,13 +76,14 @@ object ObjectPrints {
             }
             return@buildList
         }
-        add(PrintKey(gameId, PrintKind.COVER, tier))
-        if (grey) add(PrintKey(gameId, PrintKind.COVER_GREY, tier))
-        add(PrintKey(gameId, PrintKind.SPINE, tier))
+        val variant = if (format.kind == ObjectKind.BOX) format.key else ""
+        add(PrintKey(gameId, PrintKind.COVER, tier, variant))
+        if (grey) add(PrintKey(gameId, PrintKind.COVER_GREY, tier, variant))
+        add(PrintKey(gameId, PrintKind.SPINE, tier, variant))
         if (format.kind == ObjectKind.JEWEL) add(shared(PrintKind.HINGE, format, tier))
         if (!full) return@buildList
-        add(PrintKey(gameId, PrintKind.BACK, tier))
-        add(PrintKey(gameId, PrintKind.LID, tier))
+        add(PrintKey(gameId, PrintKind.BACK, tier, variant))
+        add(PrintKey(gameId, PrintKind.LID, tier, variant))
         add(shared(PrintKind.FLOOR, format, tier))
         when (format.medium) {
             MediumKind.DISC, MediumKind.UMD -> {
@@ -89,7 +91,6 @@ object ObjectPrints {
                 add(shared(PrintKind.DATA, format, tier, Wear.dataWear(gameId)))
             }
             MediumKind.CARD -> {
-                val variant = if (format.card == CardKind.FLOPPY) format.key else ""
                 add(PrintKey(gameId, PrintKind.LABEL, tier, variant))
                 if (grey) add(PrintKey(gameId, PrintKind.LABEL_GREY, tier, variant))
                 add(shared(PrintKind.MEDIUM_BACK, format, tier))
@@ -134,14 +135,15 @@ object ObjectPrints {
             val r = geo.coverRect()
             val (cw, ch) = PrintLayout.textureSize(r[2], r[3], coverKey.tier).let { it[0] to it[1] }
             (when {
+                format.kind == ObjectKind.BOX -> BigBoxPrints.cover(art, title, tones, cw, ch)
                 art == null -> PrintShop.placeholder(title, format.band, tones, cw, ch)
-                (format == KitFormats.PC || format == KitFormats.PC_FLOPPY) -> {
+                format == KitFormats.PC -> {
                     val platform = when (coverKey.gameId.substringBefore('/').substringAfter(':')) {
                         "abandonware_dos" -> "DOS"
                         "abandonware_windows" -> "WINDOWS"
                         else -> "STEAM"
                     }
-                    PrintShop.pcCover(art, cw, ch, coverKey.gameId.substringAfterLast('/').toIntOrNull(), platform)
+                    PrintShop.pcCover(art, cw, ch, coverKey.gameId.substringAfterLast('/').toIntOrNull(), platform, title)
                 }
                 else -> PrintShop.cover(art, cw, ch)
             }).also {

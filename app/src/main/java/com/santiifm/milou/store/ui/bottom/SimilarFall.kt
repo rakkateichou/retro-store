@@ -58,7 +58,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import com.santiifm.milou.store.input.HandUp
 import androidx.compose.ui.unit.dp
-import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.stage3d.ObjectKind
@@ -118,9 +117,8 @@ data class FallLayout(val places: List<Place>, val height: Float) {
  * reduced motion.
  */
 @Composable
-internal fun SimilarFall(items: List<StoreItem>, modifier: Modifier, onTap: (StoreItem) -> Unit) {
+internal fun SimilarFall(items: List<StoreItem>, formats: List<KitFormat>, modifier: Modifier, onTap: (StoreItem) -> Unit) {
     val still = LocalReducedMotion.current
-    val formats = remember(items) { items.map { ObjectFormat.of(it.consoleId) } }
     val layout = remember(formats) { FallLayout.of(formats.map { it.h / it.w }) }
     var offset by remember(items) { mutableFloatStateOf(0f) }
     var held by remember { mutableStateOf(false) }
@@ -298,6 +296,9 @@ private fun MediumTile(item: StoreItem, format: KitFormat, modifier: Modifier) {
                 )
                 Gloss()
             }
+        }
+        ObjectKind.BOX -> Box(modifier.shadow(4.dp).background(shell)) {
+            CoverArt(item, Modifier.fillMaxSize(), corner = 0.dp)
         }
         ObjectKind.KEEP -> {
             val shape = RoundedCornerShape(4.dp)

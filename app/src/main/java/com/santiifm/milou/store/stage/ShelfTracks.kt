@@ -3,6 +3,9 @@ package com.santiifm.milou.store.stage
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.Focus
 import com.santiifm.milou.store.state.ShelfRow
 import com.santiifm.milou.store.state.StoreFocus
@@ -20,13 +23,15 @@ object ShelfTracks {
     fun mode(shelf: ShelfRow): SizeMode = if (shelf.kind == ShelfKind.CONSOLE) SizeMode.CON else SizeMode.MIX
 
     /** [shelf]'s games left to right on its track, at the 3D stage's exact sizes. */
-    fun slots(shelf: ShelfRow): List<SceneLayout.Slot> = slots(shelf.items, mode(shelf))
+    fun slots(shelf: ShelfRow, data: StoreData? = null): List<SceneLayout.Slot> = slots(shelf.items, mode(shelf)) { item ->
+        if (data == null) ObjectFormat.of(item.consoleId) else ObjectFormat.of(item, data.metaOf(item.gameKey))
+    }
 
-    fun slots(items: List<StoreItem>, mode: SizeMode): List<SceneLayout.Slot> {
+    fun slots(items: List<StoreItem>, mode: SizeMode, format: (StoreItem) -> KitFormat = { ObjectFormat.of(it.consoleId) }): List<SceneLayout.Slot> {
         var x = 0f
         return items.map {
-            val f = ObjectFormat.of(it.consoleId)
-            val px = SceneLayout.pxFor(it.consoleId, mode)
+            val f = format(it)
+            val px = SceneLayout.pxFor(f, mode)
             SceneLayout.Slot(x, f.w * px, f.h * px).also { s -> x += s.w + StoreDisplay.gapAfter(it.id) }
         }
     }
@@ -36,16 +41,16 @@ object ShelfTracks {
         f.offs[shelf.key] ?: SceneLayout.scrollTo(slots, Focus.col(f, shelf), 0f)
 
     /** The middle of [shelf]'s focused game on the screen (dp from the track's left edge in view). */
-    fun focusX(f: StoreFocus, shelf: ShelfRow): Float? {
-        val slots = slots(shelf)
+    fun focusX(f: StoreFocus, shelf: ShelfRow, data: StoreData? = null): Float? {
+        val slots = slots(shelf, data)
         val s = slots.getOrNull(Focus.col(f, shelf)) ?: return null
         return s.x + s.w / 2 - offset(f, shelf, slots)
     }
 
     /** On [to], the game standing nearest under (or over) [from]'s focused game, its track where it was left. */
-    fun under(f: StoreFocus, from: ShelfRow, to: ShelfRow): Int {
-        val x = focusX(f, from) ?: return Focus.col(f, to)
-        val slots = slots(to)
+    fun under(f: StoreFocus, from: ShelfRow, to: ShelfRow, data: StoreData? = null): Int {
+        val x = focusX(f, from, data) ?: return Focus.col(f, to)
+        val slots = slots(to, data)
         if (slots.isEmpty()) return 0
         val off = offset(f, to, slots)
         return slots.indices.minBy { abs(slots[it].x + slots[it].w / 2 - off - x) }
@@ -58,15 +63,15 @@ object ShelfTracks {
     fun follow(old: StoreState, new: StoreState): StoreState {
         val shelves = new.data.shelves
         val f = new.store
-        if (shelves === old.data.shelves && f.cols == old.store.cols && f.offs.size == shelves.size) return new
+        if (new.data.meta === old.data.meta && shelves === old.data.shelves && f.cols == old.store.cols && f.offs.size == shelves.size) return new
         val before = old.data.shelves.associateBy { it.key }
         val offs = HashMap<String, Float>(shelves.size * 2)
         for (s in shelves) {
             val col = Focus.col(f, s)
             val was = before[s.key]
             val kept = f.offs[s.key]
-            offs[s.key] = if (kept != null && was != null && was.items == s.items && Focus.col(old.store, was) == col) kept
-            else SceneLayout.scrollTo(slots(s), col, kept ?: 0f)
+            offs[s.key] = if (new.data.meta === old.data.meta && kept != null && was != null && was.items == s.items && Focus.col(old.store, was) == col) kept
+            else SceneLayout.scrollTo(slots(s, new.data), col, kept ?: 0f)
         }
         return if (offs == f.offs) new else new.copy(store = f.copy(offs = offs))
     }

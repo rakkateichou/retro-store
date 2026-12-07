@@ -166,7 +166,7 @@ object StoreReducer {
         // Up and down: the game nearest over or under this one on the screen, as on a grid.
         fun at(r: Int): StoreState {
             val to = shelves[r]
-            return Focus.setCol(state.copy(store = f.copy(row = r, rowKey = to.key)), to, ShelfTracks.under(f, shelf, to))
+            return Focus.setCol(state.copy(store = f.copy(row = r, rowKey = to.key)), to, ShelfTracks.under(f, shelf, to, state.data))
         }
         return when (b) {
             Button.LEFT -> Result(Focus.setCol(state, shelf, col - 1))
@@ -191,7 +191,7 @@ object StoreReducer {
         val row = rows.getOrNull(r) ?: return Result(state)
         val col = Focus.col(f, row)
         fun at(i: Int) = f.copy(row = i, rowKey = rows[i].key)
-        if (state.tab == Tab.LIBRARY && b in MOVES) return Result(libraryMove(rows, f, r, col, b)?.let { set(state, it) } ?: state)
+        if (state.tab == Tab.LIBRARY && b in MOVES) return Result(libraryMove(state.data, rows, f, r, col, b)?.let { set(state, it) } ?: state)
         return when (b) {
             Button.LEFT -> Result(set(state, Focus.setCol(f, row, col - 1)))
             Button.RIGHT -> Result(set(state, Focus.setCol(f, row, col + 1)))
@@ -209,7 +209,7 @@ object StoreReducer {
      * Milou r: the Library is one bookcase ([LibraryShelf]): left and right go on along its planks, from one console's
      * games to the next's; up and down go to the nearest game on the plank over or under. Null: nowhere to go.
      */
-    private fun libraryMove(rows: List<ShelfRow>, f: RowsFocus, r: Int, col: Int, b: Button): RowsFocus? {
+    private fun libraryMove(data: StoreData, rows: List<ShelfRow>, f: RowsFocus, r: Int, col: Int, b: Button): RowsFocus? {
         fun to(row: Int, c: Int) = Focus.setCol(f.copy(row = row, rowKey = rows[row].key), rows[row], c)
         val n = rows[r].items.size
         return when (b) {
@@ -223,7 +223,7 @@ object StoreReducer {
                 r < rows.size - 1 -> to(r + 1, 0)
                 else -> null
             }
-            else -> LibraryShelf.vertical(LibraryShelf.of(LibraryShelf.groupsOf(rows)), r, col, if (b == Button.UP) -1 else 1)
+            else -> LibraryShelf.vertical(LibraryShelf.of(LibraryShelf.groupsOf(rows, data)), r, col, if (b == Button.UP) -1 else 1)
                 ?.let { (g, c) -> to(g, c) }
         }
     }

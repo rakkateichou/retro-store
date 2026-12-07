@@ -20,6 +20,17 @@ import java.util.zip.ZipOutputStream
 
 /** The index builder on a small hand-written Metadata.xml (src/test/resources), as the weekly workflow runs it. */
 class BuildMediaIndexTest {
+    @Test fun `classic editions retain non-Latin words and reject ambiguous names`() {
+        fun game(id: Long, name: String, year: Int) = LaunchBoxData.Game(id, mapOf("Name" to name, "ReleaseYear" to year.toString()))
+        val russian = "Папины дочки 2. Папины дочки едут на море"
+        val games = listOf(game(1, "The Witcher 2", 2011), game(2, "2", 2010), game(3, "Twins", 1990), game(4, "Twins", 1993))
+        assertNull(ClassicNames(games, emptyMap()).find(russian, 2010))
+        val exact = ClassicNames(games, mapOf(3L to listOf("双子")))
+        assertEquals(3L, exact.find("双子", 1990))
+        assertNull(exact.find("Twins", 1991))
+        assertEquals(4L, exact.find("Twins", 1993))
+    }
+
     @get:Rule
     val tmp = TemporaryFolder()
 

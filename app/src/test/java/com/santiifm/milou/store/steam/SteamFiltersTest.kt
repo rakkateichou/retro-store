@@ -14,7 +14,16 @@ class SteamFiltersTest {
         assertEquals(demanding, index[1771300]?.flags) // Kingdom Come: Deliverance II
         assertEquals(demanding, index[2909400]?.flags) // Final Fantasy VII Rebirth repeats its GPU floor in parentheses.
         assertEquals(demanding, index[1903340]?.flags) // Expedition 33 specifies 6 GB for every GPU alternative.
-        assertEquals(0, index[1551360]?.flags ?: 0) // Forza Horizon 5 also lists a lower-end GPU.
+        assertEquals(demanding, index[1245620]?.flags) // Elden Ring specifies a 3 GB and a 4 GB GPU alongside 12 GB RAM.
+        assertEquals(demanding, index[1190460]?.flags) // Death Stranding, delisted original
+        assertEquals(demanding, index[1850570]?.flags) // Director's Cut
+        assertEquals(demanding, index[2246340]?.flags) // Monster Hunter Wilds writes "(VRAM 6GB)" after the model.
+        assertEquals(0, index[570940]?.flags) // Dark Souls Remastered
+        assertEquals(0, index[3527290]?.flags) // PEAK has a lighter GPU option and no AVX requirement.
+        assertEquals(demanding, index[1551360]?.flags) // Forza Horizon 5 requires a discrete GPU, DX12 and 110 GB.
+        assertEquals(demanding, index[990080]?.flags) // Hogwarts Legacy
+        assertEquals(demanding, index[1716740]?.flags) // Starfield abbreviates its GeForce model.
+        assertEquals(demanding, index[1196590]?.flags) // Resident Evil Village uses a full-width slash between GPUs.
         assertEquals(multiplayer, index[730]?.flags) // Counter-Strike 2
         assertEquals(multiplayer, index[1422450]?.flags) // Deadlock
         assertEquals(multiplayer or demanding, index[2767030]?.flags) // Marvel Rivals

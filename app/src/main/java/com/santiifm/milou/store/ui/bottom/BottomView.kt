@@ -4,6 +4,7 @@ import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.store.model.ConsoleFilter
 import com.santiifm.milou.store.model.DownloadPhase
 import com.santiifm.milou.store.model.GameVersions
+import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.model.StoreSize
@@ -175,6 +176,7 @@ data class InstallPanelModel(
     val actionFocused: Boolean = false,
     /** The pad's cursor is on Remove, right of the action. */
     val onRemove: Boolean = false,
+    val similarFormats: List<KitFormat> = similar.map { ObjectFormat.of(it.consoleId) },
 ) {
     /** Whether the left half is the similar games' (some, or still being found). */
     val besideSimilar: Boolean get() = similar.isNotEmpty() || similarPending
@@ -205,6 +207,7 @@ data class InstallPanelModel(
             val loaded: GameVersions? = item.gameKey?.let { data.versions[it] }
             val selected = StoreReducer.selectedVersion(state, page)
             val (to, inn) = placeOf(data, item, selected?.key)
+            val similar = item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) }
             return InstallPanelModel(
                 item = item,
                 title = item.parts.full,
@@ -218,7 +221,8 @@ data class InstallPanelModel(
                 achievements = selected?.hasAchievements ?: (item.game?.hasAchievements == true),
                 action = Actions.of(data, item, selected),
                 dlc = DlcListModel.of(state, page, DlcListModel.BOTTOM_ROWS),
-                similar = item.gameKey?.let { data.similar[it] }.orEmpty().map { StoreItem.OfGame(it) },
+                similar = similar,
+                similarFormats = similar.map { ObjectFormat.of(it, data.metaOf(it.gameKey)) },
                 similarPending = item.gameKey?.let { it !in data.similar } ?: false,
             ).let { panel ->
                 val top = GamePageModel.of(state, page)

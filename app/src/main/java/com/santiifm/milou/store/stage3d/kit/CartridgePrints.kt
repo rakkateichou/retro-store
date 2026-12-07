@@ -209,7 +209,7 @@ object CartridgePrints {
     fun label(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int, dpPx: Float, grey: Boolean): Bitmap {
         val base = when {
             art == null -> placeholder(title, tones, wPx, hPx, dpPx)
-            f.cart == CartKind.SMS -> masterSystemLabel(art, title, wPx, hPx)
+            f.cart == CartKind.SMS || f.cart == CartKind.GG -> fittedLabel(art, title, wPx, hPx)
             else -> PrintShop.cover(art, wPx, hPx, f.cropZoom, f.cropX, f.cropY)
         }
         val bmp = if (grey) PrintShop.grey(base).also { base.recycle() } else base
@@ -222,8 +222,8 @@ object CartridgePrints {
         return bmp
     }
 
-    /** A portrait box scan fits beside the title on the Master System's wide cartridge sticker. */
-    private fun masterSystemLabel(art: Bitmap, title: String, width: Int, height: Int): Bitmap {
+    /** A portrait box scan fits beside the title on a wide Sega cartridge sticker. */
+    private fun fittedLabel(art: Bitmap, title: String, width: Int, height: Int): Bitmap {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(0xFFF0EEE6.toInt())

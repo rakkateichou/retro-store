@@ -10,6 +10,9 @@ import com.santiifm.milou.data.library.CoverRepository
 import com.santiifm.milou.store.catalog.GameCatalog
 import com.santiifm.milou.store.meta.CoverColors
 import com.santiifm.milou.store.model.Game
+import com.santiifm.milou.store.model.GameKey
+import com.santiifm.milou.store.model.GameMeta
+import com.santiifm.milou.store.meta.MediaStoreMeta
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.SceneLayout
@@ -45,9 +48,10 @@ class OpeningCovers internal constructor(
     private val coverUrl: suspend (String, String) -> String?,
     private val discover: suspend (Long) -> List<Game>,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val metadata: suspend (Collection<GameKey>) -> Map<GameKey, GameMeta> = { emptyMap() },
 ) {
-    @Inject constructor(@ApplicationContext context: Context, covers: CoverRepository, catalog: GameCatalog) :
-        this(context, covers::coverUrl, { catalog.discover(it) })
+    @Inject constructor(@ApplicationContext context: Context, covers: CoverRepository, catalog: GameCatalog, media: MediaStoreMeta) :
+        this(context, covers::coverUrl, { catalog.discover(it) }, metadata = media::meta)
 
     private val prefs = context.getSharedPreferences("opening-covers", Context.MODE_PRIVATE)
     val seed = prefs.getLong("seed", Random.nextLong())
@@ -72,7 +76,7 @@ class OpeningCovers internal constructor(
         for (key in previous) ready[key] = scope.async(io) { read(key) }
     }
 
-    fun front(item: StoreItem, px: Float): Deferred<Bitmap?>? = ready[key(item, px)]
+    fun front(item: StoreItem, px: Float, format: KitFormat = ObjectFormat.of(item.consoleId)): Deferred<Bitmap?>? = ready[key(item, px, format)]
 
     /** Start the Featured row even on the first launch after an upgrade, as soon as its games are known. */
     fun featured(scope: CoroutineScope, games: List<Game>) {
@@ -87,14 +91,17 @@ class OpeningCovers internal constructor(
 
     suspend fun prepareNext(featured: List<Game>) = withContext(io) {
         val items = (visible(featured) + visible(discover(nextSeed))).distinctBy { it.id }
-        val keys = items.associateWith { key(it, SceneLayout.pxFor(it.consoleId, SizeMode.MIX)) }
+        val facts = metadata(items.map { it.game.key })
+        val formats = items.associateWith { ObjectFormat.of(it, facts[it.game.key] ?: GameMeta.NONE) }
+        val keys = formats.mapValues { (item, f) -> key(item, SceneLayout.pxFor(f, SizeMode.MIX), f) }
         if (prefs.getLong("seed", 0) == nextSeed) prefs.edit().putStringSet("fronts", keys.values.toSet()).apply()
         val slots = Semaphore(3)
         for ((item, key) in keys) launch {
             slots.withPermit {
                 if (!onDisk(key)) {
                     val shared = ready[key]?.await()
-                    val bmp = shared ?: draw(item, SceneLayout.pxFor(item.consoleId, SizeMode.MIX)) ?: return@withPermit
+                    val f = formats.getValue(item)
+                    val bmp = shared ?: draw(item, SceneLayout.pxFor(f, SizeMode.MIX), f) ?: return@withPermit
                     try {
                         write(key, bmp)
                     } finally {
@@ -132,12 +139,11 @@ class OpeningCovers internal constructor(
         }
     }
 
-    private suspend fun draw(item: StoreItem, px: Float): Bitmap? {
+    private suspend fun draw(item: StoreItem, px: Float, format: KitFormat = ObjectFormat.of(item.consoleId)): Bitmap? {
         try {
             val url = coverUrl(item.consoleId, item.coverName) ?: return null
             val art = PrintShop.loadArt(context, url, PrintLayout.artPx(0)) ?: return null
             tones.learn(item.consoleId, item.coverName) { CoverColors.of(art) }
-            val format = ObjectFormat.of(item.consoleId)
             val front = frontKey(item, format)
             return ObjectPrints.draw(listOf(front), art, item.parts.full, format,
                 tones.tones(item.id, item.parts.full, item.consoleId, item.coverName),
@@ -155,10 +161,14 @@ class OpeningCovers internal constructor(
         private const val MAX_AGE_MS = 14L * 24 * 60 * 60 * 1000
 
         internal fun frontKey(item: StoreItem, format: KitFormat) =
-            PrintKey(item.id, if (format.kind == ObjectKind.CART) PrintKind.LABEL else PrintKind.COVER, 0)
+            PrintKey(item.id, if (format.kind == ObjectKind.CART) PrintKind.LABEL else PrintKind.COVER, 0, if (format.kind == ObjectKind.BOX) format.key else "")
 
-        internal fun key(item: StoreItem, px: Float): String {
-            val version = if (item.consoleId == "steam") 2 else 1
+        internal fun key(item: StoreItem, px: Float, format: KitFormat = ObjectFormat.of(item.consoleId)): String {
+            val version = when {
+                format.kind == ObjectKind.BOX -> 3
+                item.consoleId == "steam" || item.consoleId == "gamegear" || item.consoleId.startsWith("abandonware_") -> 2
+                else -> 1
+            }
             return "shelf-front-v$version|$px|${item.id}|${item.coverName}|${item.parts.full}"
         }
 

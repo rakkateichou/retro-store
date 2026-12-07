@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import struct
 import tempfile
+import unicodedata
 from urllib.request import urlretrieve
 
 import duckdb
@@ -20,41 +21,61 @@ HIGH_REQUIREMENTS = 1
 MULTIPLAYER_ONLY = 2
 MULTIPLAYER = {"multi-player", "mmo", "co-op", "online co-op", "lan co-op", "shared/split screen co-op",
                "pvp", "online pvp", "lan pvp", "shared/split screen pvp", "cross-platform multiplayer"}
-# Each listed GPU alternative must meet the floor. Unknown models and ambiguous lists stay visible.
+# Desktop GPU floors are combined with RAM and API/CPU requirements. Only classify a
+# list when every named alternative is recognised; integrated alternatives stay visible.
 GPU_MODELS = {
-    "gtx": {1060, 1070, 1080, 1660, 980},
-    "rtx": {2060, 2070, 2080, 3060, 3070, 3080, 3090, 4060, 4070, 4080, 4090, 5060, 5070, 5080, 5090},
-    "rx": {580, 590, 5500, 5600, 5700, 6600, 6650, 6700, 6750, 6800, 6900, 6950, 7600, 7700, 7800, 7900, 9060, 9070},
+    "gtx": {960, 970, 980, 1050, 1060, 1070, 1080, 1650, 1660},
+    "rtx": {2050, 2060, 2070, 2080, 3050, 3060, 3070, 3080, 3090, 4050, 4060, 4070, 4080, 4090,
+            5050, 5060, 5070, 5080, 5090},
+    "rx": {470, 480, 560, 570, 580, 590, 5500, 5600, 5700, 6500, 6600, 6650, 6700, 6750, 6800, 6900,
+           6950, 7600, 7700, 7800, 7900, 9060, 9070},
     "arc": {380, 580, 750, 770, 570},
 }
-GPU = re.compile(r"(?:(?:nvidia|geforce|amd|radeon|intel)\s+)*(gtx|rtx|rx|arc)\s*[ab]?(\d+)"
-                 r"(?:\s*(?:xtx|xt|ti|super))?(?:\s*(?:with\s+)?\(?(\d+)\s*gb(?:\s+(?:of\s+)?vram)?\)?)?")
+STRONG_GPU = {"gtx": {1070, 1080}, "rtx": GPU_MODELS["rtx"] - {2050},
+              "rx": {5600, 5700, 6600, 6650, 6700, 6750, 6800, 6900, 6950, 7600, 7700, 7800, 7900, 9060, 9070},
+              "arc": {580, 750, 770, 570}}
+GPU = re.compile(r"(?:(?:nvidia|geforce|amd|radeon|intel)\s*)*(gtx|rtx|rx|arc)[ -]*[ab]?(\d{3,4})"
+                 r"\s*(?:xtx|xt|ti|super)?\s*(?:(?:with\s+)?\(?\s*(?:vram\s*)?(\d+(?:\.\d+)?)\s*(gb|mb)"
+                 r"(?:\s*(?:of\s+)?(?:vram|gddr\d\w*))?\s*\)?)?")
 TAGS = re.compile(r"<[^>]*>")
+
+
+def gigabytes(field):
+    match = re.search(r"\b(\d+(?:\.\d+)?)\s*(gb|mb)\b", field)
+    return float(match[1]) / (1024 if match[2] == "mb" else 1) if match else 0
 
 
 def high_requirements(minimum):
     if not minimum:
         return False
-    # Steam's recommended and minimum fields are separate. Read just the named fields of the minimum block.
     fields = {}
     for item in re.split(r"</li>|<br\s*/?>|\n", minimum, flags=re.I):
-        label, _, value = html.unescape(TAGS.sub("", item)).strip().lower().partition(":")
-        fields[label.strip()] = value.strip()
-    ram = re.fullmatch(r"(\d+)\s*gb(?:\s+ram)?", fields.get("memory", ""))
-    if not ram or int(ram[1]) < 8:
+        line = html.unescape(TAGS.sub("", item)).replace("®", "").replace("™", "")
+        label, sep, value = unicodedata.normalize("NFKC", line).lower().partition(":")
+        if sep:
+            fields[label.strip()] = " ".join(value.split())
+    ram = gigabytes(fields.get("memory", ""))
+    if ram < 8:
         return False
-    graphics = fields.get("graphics", "").replace("®", "").replace("™", "")
-    # Some publishers repeat their minimum in parentheses, e.g. "(RX 6600 or above required)".
+    graphics = fields.get("graphics", "")
+    graphics = re.sub(r"\b(?:nvidia\s+(?:geforce\s+)?|geforce\s+)(9[678]0|10[5678]0|16[56]0)\b", r"gtx \1", graphics)
     graphics = re.sub(r"\((?:rx|rtx|gtx|arc)\s*(?:\d+\s+or (?:above|higher|better)|series) required\)", "", graphics)
-    graphics = re.sub(r",\s*(?=\d+\s*gb\b)", " ", graphics)
+    graphics = re.sub(r",\s*(?=\d+\s*(?:gb|mb)\b)", " ", graphics)
     graphics = re.sub(r"\s+or (?:better|higher|equivalent|greater|above)\b", "", graphics)
-    video_memory = []
+    alternatives = []
     for choice in re.split(r",\s*(?:or\s+)?|[/;|]|\bor\b", graphics):
         gpu = GPU.fullmatch(choice.strip())
-        if not gpu or int(gpu[2]) not in GPU_MODELS[gpu[1]] or (gpu[3] and int(gpu[3]) < 4):
+        if not gpu or int(gpu[2]) not in GPU_MODELS[gpu[1]]:
             return False
-        video_memory.append(int(gpu[3] or 0))
-    return int(ram[1]) >= 12 or min(video_memory) >= 6
+        memory = float(gpu[3] or 0) / (1024 if gpu[4] == "mb" else 1)
+        alternatives.append((int(gpu[2]) in STRONG_GPU[gpu[1]], memory))
+    # Twelve GB of system RAM beside a desktop GPU is significant even for a 3 GB card.
+    # At 8 GB, require a stronger GPU floor or multiple signals of a heavier DX12 game.
+    dx12 = re.search(r"\b12\b", fields.get("directx", ""))
+    notes = fields.get("processor", "") + " " + fields.get("additional notes", "")
+    avx = re.search(r"\b(?:requires?\s+avx2?|avx2?(?:\s+instruction sets?|\s+support)?\s+(?:is\s+)?required)\b", notes)
+    heavy_dx12 = dx12 and (avx or all(vram >= 4 for _, vram in alternatives) or gigabytes(fields.get("storage", "")) >= 50)
+    return ram >= 12 or all(strong or vram >= 6 for strong, vram in alternatives) or bool(heavy_dx12)
 
 
 def flags(categories, minimum):
@@ -76,6 +97,12 @@ def build(snapshot):
         mask = flags(categories, minimum)
         # Multiple entries must agree before a flag can hide a title.
         by_id[app_id] = by_id.get(app_id, mask) & mask
+    # The original edition is delisted and missing from the store snapshot. Feed its published
+    # minimums through the same classifier: https://help.steampowered.com/en/wizard/HelpWithGameTechnicalIssue?appid=1190460
+    if 1190460 not in by_id:
+        by_id[1190460] = flags(["Single-player"], "Memory: 8 GB RAM\nGraphics: GTX 1050 3 GB or RX 560 4 GB\n"
+                               "DirectX: Version 12\nAdditional Notes: AVX instruction set required")
+        years[1190460] = 2020
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     # Sorted records for direct on-device lookup: Steam ID, visibility flags, release year (0 if unknown).
     record = struct.Struct(">IBH")

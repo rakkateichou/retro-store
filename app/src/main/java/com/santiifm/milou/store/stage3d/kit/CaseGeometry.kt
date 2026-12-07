@@ -27,6 +27,7 @@ import kotlin.math.sin
  */
 class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     val jewel = format.kind == ObjectKind.JEWEL
+    val carton = format.kind == ObjectKind.BOX
     val w = format.w * px
     val h = format.h * px
     val d = max(2.5f, format.d * px)
@@ -39,6 +40,10 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
 
     /** The tray's inside: the outline [INSET] dp in. */
     val inner: List<P2> = Outline.insetRoundedRect(w, h, radius, INSET, seg)
+    // A nesting box bottom is narrower than the lift-off lid by its board thickness and a little play.
+    private val base = if (carton) Outline.insetRoundedRect(w, h, radius, 2.2f * px, seg) else outline
+    private val trayInner = if (carton) Outline.insetRoundedRect(w, h, radius, 4.2f * px, seg) else inner
+    private val trayRim = if (carton) d / 2 - 2.4f * px else d / 2
     val floorZ = -d / 2 + 0.7f
 
     private val shell = format.shell
@@ -53,16 +58,48 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     fun exterior(): MeshData = MeshData().apply {
         val plain = linearRgba(shell)
         val top0 = linearRgba(0xFF3B3D45.toInt()); val top1 = linearRgba(0xFF0F0F12.toInt())
-        walls(outline, w, h, -d / 2, d / 2, G_SHELL, spineGroup = G_SPINE, sideGroup = if (jewel) G_SIDE else -1,
+        walls(base, w, h, -d / 2, trayRim, G_SHELL, spineGroup = if (carton) -1 else G_SPINE, sideGroup = if (jewel) G_SIDE else -1,
             colorOf = { _, _ -> if (jewel) top0 to top1 else plain to plain })
-        cap(G_BACK, outline, w, h, -d / 2, front = false)
-        band(G_SHELL, outline, inner, w, h, d / 2, if (jewel) top0 else plain)
+        cap(G_BACK, base, w, h, -d / 2, front = false)
+        band(G_SHELL, base, trayInner, w, h, trayRim, if (jewel) top0 else plain)
     }
 
     /** The inside, seen only while open: the inner walls (in shadow) and the floor (its print: hub, seat or slots). */
     fun interior(): MeshData = MeshData().apply {
-        walls(inner, w, h, floorZ, d / 2, G_WALL, inward = true, color = linearRgba(wallColor()))
-        cap(G_FLOOR, inner, w, h, floorZ, front = true)
+        walls(trayInner, w, h, floorZ, trayRim, G_WALL, inward = true, color = linearRgba(wallColor()))
+        cap(G_FLOOR, trayInner, w, h, floorZ, front = true)
+        if (carton) boxContents(this)
+    }
+
+    /** A loose manual with a paper block and a folded disk wallet on top, all inside the carton walls. */
+    private fun boxContents(mesh: MeshData) = with(mesh) {
+        val paper = linearRgba(0xFFE5DAC6.toInt())
+        val edge = linearRgba(0xFFB8A98F.toInt())
+        fun point(x: Float, y: Float, above: Float) = V3(x * px, y * px, floorZ + above * px)
+        // The booklet is slightly askew. Its cover has its own planar UVs for legible type.
+        val a = point(-81f, 97f, 4f); val b = point(64f, 102f, 4f)
+        val c = point(71f, -91f, 4f); val e = point(-74f, -96f, 4f)
+        fun foot(p: V3) = V3(p.x, p.y, floorZ + 0.3f * px)
+        quad(G_PAPER, e, c, foot(c), foot(e), color = paper)
+        quad(G_PAPER, c, b, foot(b), foot(c), color = edge)
+        quad(G_BOOKLET, a, b, c, e)
+
+        val x = 19f; val y = -12f
+        fun at(dx: Float, dy: Float, z: Float) = point(x + dx, y + dy, z)
+        quad(G_PAPER, at(-50f, 52f, 5f), at(50f, 52f, 5f), at(50f, -53f, 5f), at(-50f, -53f, 5f), color = paper)
+        // Wallet front with a die-cut thumb notch and two corner folds. The floppy rests behind this lip.
+        val left = -50f; val right = 50f; val top = 12f; val low = -53f
+        val coords = listOf(P2(left, top), P2(-13f, top), P2(-9f, 6f), P2(-5f, 4f), P2(5f, 4f),
+            P2(9f, 6f), P2(13f, top), P2(right, top), P2(right, low), P2(left, low))
+        val wallet = coords.map { P2(w / 2 + (x + it.x) * px, h / 2 - (y + it.y) * px) }
+        cap(G_PAPER, wallet, w, h, floorZ + 10.5f * px, front = true, color = linearRgba(0xFFDBBE89.toInt()))
+        val fold = linearRgba(0xFFC4A878.toInt())
+        for (sign in listOf(-1f, 1f)) {
+            val x0 = sign * 50f
+            val x1 = sign * 29f
+            quad(G_PAPER, at(x0, top, 10.6f), at(x0 + 0.6f, top, 10.6f),
+                at(x1 + 0.6f, low, 10.6f), at(x1, low, 10.6f), color = fold)
+        }
     }
 
     /** d-kit.css `.d3-wall`: the shell, 18 % darker (the white 3DS case's walls a mid grey). */
@@ -71,13 +108,21 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     // ---- the lid ----
 
     /** The inside of the lid (its print: the insert's reverse and the manual), facing away, [LID_INSIDE_Z]. */
-    fun lidInside(): MeshData = MeshData().apply { cap(G_LID, outline, w, h, LID_INSIDE_Z, front = false) }
+    fun lidInside(): MeshData = MeshData().apply { cap(G_LID, outline, w, h, LID_INSIDE_Z, front = false, color = if (carton) linearRgba(shell) else MeshData.WHITE) }
 
     /**
      * The lid's front under the print: a keep case's plastic behind its sleeve; a jewel case's clear lid (dark, with a
      * light edge), the ribbed hinge strip on the left (its own print) and the two tabs on the right edge.
      */
     fun lidFront(): MeshData = MeshData().apply {
+        if (carton) {
+            val bottom = -d * 0.80f
+            val lip = Outline.insetRoundedRect(w, h, radius, 1.5f * px, seg)
+            val liner = linearRgba(shell)
+            walls(outline, w, h, bottom, PLATE_Z, G_PLATE, spineGroup = G_BOX_SPINE, sideGroup = G_BOX_SPINE, color = liner)
+            walls(lip, w, h, bottom, LID_INSIDE_Z, G_PLATE, inward = true, color = liner)
+            sheet(G_PLATE, outline, lip, w, h, bottom, front = false) { liner }
+        }
         if (!jewel) {
             cap(G_PLATE, outline, w, h, PLATE_Z, front = true, color = linearRgba(shell))
             return@apply
@@ -102,7 +147,8 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
      * keep case's print inset by max(1, 1.6 px) under the sleeve; a jewel case's insert right of the hinge strip).
      */
     fun coverRect(): FloatArray =
-        if (jewel) {
+        if (carton) floatArrayOf(0f, 0f, w, h)
+        else if (jewel) {
             val ix = 17f * px; val iy = 2.5f * px
             floatArrayOf(ix, iy, w - ix - 3f * px, h - 2 * iy)
         } else {
@@ -113,7 +159,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
     /** The cover print's outline in its own frame (d-kit.css `.d3-keep .d3-front .d3-pr`: 2 dp corners). */
     fun coverOutline(): List<P2> {
         val r = coverRect()
-        return Outline.roundedRect(r[2], r[3], if (jewel) 0f else COVER_RADIUS, seg = seg)
+        return Outline.roundedRect(r[2], r[3], if (jewel || carton) 0f else COVER_RADIUS, seg = seg)
     }
 
     /** The cover print's centre relative to the face's centre, world axes (y up). */
@@ -394,12 +440,15 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         // Interior groups.
         const val G_WALL = 0
         const val G_FLOOR = 1
+        const val G_BOOKLET = 2
+        const val G_PAPER = 3
 
         // Lid groups.
         const val G_LID = 0
         const val G_PLATE = 1
         const val G_HINGE = 2
         const val G_TAB = 3
+        const val G_BOX_SPINE = 4
 
         // Print split groups (cover, card face).
         const val G_GREY = 0

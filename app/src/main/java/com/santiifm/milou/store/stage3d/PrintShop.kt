@@ -103,7 +103,7 @@ object PrintShop {
     }
 
     /** A PC retail sleeve. The original capsule or banner fits between the foil header and catalogue strip. */
-    fun pcCover(art: Bitmap, w: Int, h: Int, appId: Int?, platform: String = "STEAM"): Bitmap {
+    fun pcCover(art: Bitmap, w: Int, h: Int, appId: Int?, platform: String = "STEAM", title: String? = null): Bitmap {
         val front = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(front)
         val unit = w / 100f
@@ -133,6 +133,20 @@ object PrintShop {
         val y = (top + bottom - art.height * scale) / 2
         c.drawBitmap(art, null, RectF(x, y, 100f - x, y + art.height * scale), p)
 
+        // Source screenshots have no title treatment of their own. Keep the picture intact and title the jacket.
+        if (platform != "STEAM" && title != null && y - top > 12f) {
+            val label = android.text.TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.WHITE
+                typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
+                textSize = min(8f, (y - top) / 2.8f)
+            }
+            val block = android.text.StaticLayout.Builder.obtain(title, 0, title.length, label, 90)
+                .setIncludePad(false).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
+            c.save()
+            c.translate(5f, (top + y - block.height) / 2)
+            block.draw(c)
+            c.restore()
+        }
         // A brushed light panel with a slanted end, like a strip printed across the top of a boxed PC game.
         p.shader = LinearGradient(0f, 0f, 48f, top, intArrayOf(foil, Color.WHITE, 0xFF9DAEBA.toInt()),
             null, Shader.TileMode.CLAMP)

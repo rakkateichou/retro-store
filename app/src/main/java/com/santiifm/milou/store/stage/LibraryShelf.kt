@@ -1,6 +1,9 @@
 package com.santiifm.milou.store.stage
 
 import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.model.gameKey
+import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.state.StoreData
 import com.santiifm.milou.store.state.ShelfRow
 import kotlin.math.abs
 import kotlin.math.cos
@@ -29,7 +32,7 @@ object LibraryShelf {
     enum class Pose { FACE, SPINE, LEAN_L, LEAN_R, LIE }
 
     /** A console's games in the Library's order: its row's [key], the console's [name], the games' ids. */
-    data class Group(val key: String, val name: String, val consoleId: String, val ids: List<String>)
+    data class Group(val key: String, val name: String, val consoleId: String, val ids: List<String>, val formats: List<KitFormat> = emptyList())
 
     /**
      * A game on its plank: its [group] and place in it ([col]); where its middle rests along the plank ([cx], dp from
@@ -89,12 +92,13 @@ object LibraryShelf {
     class Pulled(val shift: FloatArray, val lift: FloatArray, val lean: FloatArray, val endShift: FloatArray, val tagShift: FloatArray)
 
     /** The Library's rows as the store has them, as groups. */
-    fun groupsOf(rows: List<ShelfRow>): List<Group> =
-        rows.map { r -> Group(r.key, r.title, r.items.firstOrNull()?.consoleId ?: "", r.items.map { it.id }) }
+    fun groupsOf(rows: List<ShelfRow>, data: StoreData? = null): List<Group> =
+        rows.map { r -> Group(r.key, r.title, r.items.firstOrNull()?.consoleId ?: "", r.items.map { it.id },
+            r.items.map { item -> data?.let { ObjectFormat.of(item, it.metaOf(item.gameKey)) } ?: ObjectFormat.of(item.consoleId) }) }
 
     /** The Library's rows as the stage has them, as groups (the same as [groupsOf] the store's). */
     fun groupsOfScene(rows: List<SceneRow>): List<Group> =
-        rows.map { r -> Group(r.key, r.title, r.objects.firstOrNull()?.item?.consoleId ?: "", r.objects.map { it.id }) }
+        rows.map { r -> Group(r.key, r.title, r.objects.firstOrNull()?.item?.consoleId ?: "", r.objects.map { it.id }, r.objects.map { it.format }) }
 
     fun of(groups: List<Group>, view: Float = SceneLayout.VIEW): Pack {
         memo?.let { (g, v, p) -> if (v == view && g == groups) return p }
@@ -234,15 +238,14 @@ object LibraryShelf {
         }
 
         fun group(gi: Int, g: Group) {
-            val f = ObjectFormat.of(g.consoleId)
-            val px = SceneLayout.pxFor(g.consoleId, SizeMode.RACK)
-            val w = f.w * px
-            val h = f.h * px
-            val d = max(2.5f, f.d * px)
-            val sized = g.ids.mapIndexed { i, id -> Sized(i, id, w, h, d, px) }
+            val sized = g.ids.mapIndexed { i, id ->
+                val f = g.formats.getOrNull(i) ?: ObjectFormat.of(g.consoleId)
+                val px = SceneLayout.pxFor(f, SizeMode.RACK)
+                Sized(i, id, f.w * px, f.h * px, max(2.5f, f.d * px), px)
+            }
             val poses = arrange(g.key, g.ids)
             val seed = mix(g.key.hashCode())
-            val endH = max(BOOKEND_MIN, h * BOOKEND_K)
+            val endH = max(BOOKEND_MIN, sized.maxOf { it.h } * BOOKEND_K)
             val text = tagText(g.name, g.consoleId)
             shorts[gi] = ObjectFormat.shortName(g.consoleId).uppercase()
             var started = false

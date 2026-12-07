@@ -62,8 +62,8 @@ class CoverRepository @Inject constructor(
      */
     suspend fun coverUrl(consoleId: String, baseName: String): String? {
         if (consoleId in AbandonwareCatalog.editions) {
-            val key = "$consoleId/$baseName"
-            return urls[key] ?: meta.meta(consoleId, baseName)?.toMeta()?.box?.also { urls[key] = it }
+            // The edition page may replace its listing thumbnail with verified full-size artwork.
+            return meta.meta(consoleId, baseName)?.toMeta()?.box
         }
         if (consoleId == "steam") return baseName.toIntOrNull()?.takeIf { it > 0 }?.let { steam.url(it) }
         val key = "$consoleId/$baseName"

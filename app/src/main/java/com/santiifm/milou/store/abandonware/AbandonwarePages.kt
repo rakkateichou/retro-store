@@ -50,7 +50,7 @@ class AbandonwarePages @Inject constructor(@param:ApplicationContext private val
         val platform = AbandonwareCatalog.editions[key.consoleId] ?: return@withContext null
         if (!SLUG.matches(key.titleKey)) return@withContext null
         locks[Math.floorMod(key.hashCode(), locks.size)].withLock {
-            val dir = File(context.cacheDir, "abandonware-pages/${key.consoleId}")
+            val dir = File(context.cacheDir, "abandonware-pages-v2/${key.consoleId}")
             val file = File(dir, key.titleKey + ".json")
             val saved = if (file.isFile) try { gson.fromJson(file.readText(), ClassicPage::class.java) } catch (_: Exception) { null } else null
             val now = System.currentTimeMillis()
@@ -160,7 +160,9 @@ class AbandonwarePages @Inject constructor(@param:ApplicationContext private val
                 .filterNot { it.equals("Licensed Title", true) }.take(3)
             val genres = values("genre").mapNotNull { it.takeIf { v -> v.isJsonPrimitive }?.asString } + themes
             val description = textValue("description")?.takeIf { it.isNotBlank() }
-                ?: doc.selectFirst(".game-intro__description p")?.text()?.take(700)
+                ?: doc.selectFirst(".game-intro__description p")?.text()?.takeIf(String::isNotBlank)
+                ?: doc.selectFirst("meta[property=og:description], meta[name=description]")
+                    ?.attr("content")?.trim()?.takeIf { primary && it.isNotEmpty() }?.take(700)
             val edition = doc.select(".game-metadatas__accordion").firstOrNull {
                 it.selectFirst(".game-metadatas__accordion-header .game-metadatas__label")?.text().equals(platform, true)
             }

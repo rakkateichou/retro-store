@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.stage
 
 import com.santiifm.milou.store.model.ObjectFormat
+import com.santiifm.milou.store.stage3d.KitFormat
 import com.santiifm.milou.store.stage3d.ObjectKind
 import kotlin.math.max
 import kotlin.math.min
@@ -75,15 +76,17 @@ object SceneLayout {
     // ---------- object sizes ----------
 
     /** An object's front, in dp, as it stands in [mode] (the mockup's `pxFor`). */
-    fun size(consoleId: String, mode: SizeMode): Pair<Float, Float> {
-        val f = ObjectFormat.of(consoleId)
-        val px = pxFor(consoleId, mode)
+    fun size(consoleId: String, mode: SizeMode) = size(ObjectFormat.of(consoleId), mode)
+
+    fun size(f: KitFormat, mode: SizeMode): Pair<Float, Float> {
+        val px = pxFor(f, mode)
         return Pair((f.w * px).roundToInt().toFloat(), (f.h * px).roundToInt().toFloat())
     }
 
     /** dp per mm of an object standing in [mode] (the mockup's `pxFor`): the 3D stage builds it at this scale. */
-    fun pxFor(consoleId: String, mode: SizeMode): Float {
-        val f = ObjectFormat.of(consoleId)
+    fun pxFor(consoleId: String, mode: SizeMode) = pxFor(ObjectFormat.of(consoleId), mode)
+
+    fun pxFor(f: KitFormat, mode: SizeMode): Float {
         return when (mode) {
             SizeMode.CON -> f.fit(OBJ_W, OBJ_H)
             SizeMode.MIX -> min(f.mix(OBJ_H), f.fit(OBJ_W, OBJ_H))

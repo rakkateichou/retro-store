@@ -174,7 +174,7 @@ data class SettingsModel(
             is SettingsRow.SteamVisibility -> when (row.filter) {
                 SteamFilter.HIGH_REQUIREMENTS -> SettingRowModel(row.key, "Hide demanding Steam games", null,
                     SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
-                    help = "Hide games with demanding minimum GPU and memory requirements. Installed games stay visible.")
+                    help = "Estimate hardware demand from the minimum graphics card, memory, DirectX and CPU instructions. Installed games stay visible.")
                 SteamFilter.MULTIPLAYER_ONLY -> SettingRowModel(row.key, "Hide multiplayer-only Steam games", null,
                     SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
                     help = "Hide games Steam lists for multiplayer only. Games with single-player and installed games stay visible.")

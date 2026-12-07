@@ -56,7 +56,7 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
             val slug = a[0].asString
             val title = a[1].asString
             val year = a[2].asString.toIntOrNull()
-            val preview = a[3].asString.takeIf { it.startsWith("/media/") }?.replace("/thumbs/", "/")?.let { HOST + it }
+            val preview = a[3].asString.takeIf { it.startsWith("/media/") }?.let { HOST + it }
             val rank = a[4].asInt
             val id = -((1L shl 40) + slug.substringAfterLast('-').toLong(36) * 2 + if (platform == "dos") 0 else 1)
             val game = media.games[media.keys[slug]]
@@ -69,7 +69,7 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
             rows += StoreGameEntity(console, slug, title, title, id, "", 0, 0, 1, 1, 0, false)
             facts += GameMetaEntity(console, slug, game?.id ?: 0, joinBars(game?.genres.orEmpty()), year ?: game?.year,
                 game?.developer, game?.publisher, game?.players, game?.overview, game?.videoId, joinBars(shots),
-                image(game?.titleShot), image(game?.box) ?: preview, game?.ratings ?: if (rank > 0) 81 - rank else null,
+                image(game?.titleShot), image(game?.box) ?: image(game?.poster) ?: image(game?.titleShot) ?: preview ?: shots.firstOrNull(), game?.ratings ?: if (rank > 0) 81 - rank else null,
                 image(game?.poster))
         }
         val now = System.currentTimeMillis()
@@ -98,7 +98,7 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
 
     companion object {
         const val HOST = "https://www.myabandonware.com"
-        private const val REVISION = "myabandonware-20261207-1"
+        private const val REVISION = "myabandonware-20261208-3"
         val editions = mapOf("abandonware_dos" to "DOS", "abandonware_windows" to "Windows")
         fun page(slug: String) = "$HOST/game/$slug"
     }

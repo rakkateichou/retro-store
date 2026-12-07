@@ -335,7 +335,7 @@ private fun GridWorld(g: SceneGrid, fast: Boolean, still: Boolean, onTap: (Scene
             for (c in 0 until cols) {
                 val i = r * cols + c
                 val o = g.objects.getOrNull(i) ?: break
-                val (w, h) = remember(o.id, g.mode) { SceneLayout.size(o.item.consoleId, g.mode) }
+                val (w, h) = remember(o.format, g.mode) { SceneLayout.size(o.format, g.mode) }
                 val x = PX + c * SceneLayout.CELL_P + (SceneLayout.CELL_W - w) / 2
                 val focused = i == g.focus
                 key(o.id) {
@@ -397,8 +397,11 @@ private fun Shelf(
     onTap: (SceneObject) -> Unit,
 ) {
     val slots = remember(row.objects, row.mode, shop) {
-        if (shop) ShelfTracks.slots(row.objects.map { it.item }, row.mode)
-        else SceneLayout.track(row.objects.map { SceneLayout.size(it.item.consoleId, row.mode) })
+        if (shop) {
+            val formats = row.objects.associate { it.id to it.format }
+            ShelfTracks.slots(row.objects.map { it.item }, row.mode) { formats.getValue(it.id) }
+        }
+        else SceneLayout.track(row.objects.map { SceneLayout.size(it.format, row.mode) })
     }
     val col = row.col.coerceIn(0, max(0, slots.size - 1))
     val off = SceneLayout.scrollTo(slots, col, offs[row.key] ?: 0f).also { offs[row.key] = it }
@@ -441,8 +444,8 @@ private fun Shelf(
             key(o.id) {
                 val rest = remember(o.id, slot.w, slot.h, shop) {
                     if (shop) {
-                        val px = SceneLayout.pxFor(o.item.consoleId, row.mode)
-                        StoreDisplay.pose(o.id, slot.w, slot.h, max(2.5f, ObjectFormat.of(o.item.consoleId).d * px))
+                        val px = SceneLayout.pxFor(o.format, row.mode)
+                        StoreDisplay.pose(o.id, slot.w, slot.h, max(2.5f, o.format.d * px))
                     } else null
                 }
                 val angle = if (rest != null && !focused) Modifier.graphicsLayer {

@@ -28,6 +28,13 @@ class AbandonwarePagesTest {
         assertEquals("DOS Studio", AbandonwarePages.parse(doc, "DOS").developer)
     }
 
+    @Test fun `a Windows listing can publish its only description in the page head`() {
+        val doc = Jsoup.parse("""<meta name="description" content="A Windows hidden-object game.">
+            <script type="application/ld+json">{"@type":"VideoGame","operatingSystem":"Windows"}</script>""")
+        assertEquals("A Windows hidden-object game.", AbandonwarePages.parse(doc, "Windows").description)
+        assertEquals(null, AbandonwarePages.parse(doc, "DOS").description)
+    }
+
     @Test fun `purchase and extra links stay on the source page`() {
         val doc = Jsoup.parse("""<script type="application/ld+json">{"@type":"VideoGame"}</script>
             <a href="https://example.com/shop">Buy</a><div id="extras_dos">${fileRow("Manual", "manual")}</div>""")

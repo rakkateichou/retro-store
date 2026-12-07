@@ -7,7 +7,7 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /** How an object is built (d-kit.js FMT `kind`): a keep case, a CD jewel case or a loose cartridge. */
-enum class ObjectKind { KEEP, JEWEL, CART }
+enum class ObjectKind { KEEP, JEWEL, CART, BOX }
 
 /** What a case holds (d-kit.js FMT `med`). */
 enum class MediumKind { DISC, UMD, CARD, NONE }
@@ -159,7 +159,9 @@ object KitFormats {
     // The Steam capsule sits in a charcoal PC keep case with room for its printed header and catalogue strip.
     val PC = KitFormat("PC", ObjectKind.KEEP, 135f, 222f, 17f, 0xFF303D49.toInt(), 3f, MediumKind.DISC,
         discMm = 120f, band = "PC", cropZoom = 1.1f)
-    val PC_FLOPPY = PC.copy(key = "PC-FD", medium = MediumKind.CARD, discMm = 0f, card = CardKind.FLOPPY)
+    // A two-piece paperboard carton. The 190 × 241 mm face follows the 1990 Monkey Island DOS box.
+    val PC_FLOPPY = KitFormat("PC-FD", ObjectKind.BOX, 190f, 241f, 42f, 0xFFCFB38A.toInt(), 0f,
+        MediumKind.CARD, band = "PC", card = CardKind.FLOPPY)
     val GENERIC = KitFormat("X", ObjectKind.KEEP, 135f, 190f, 14f, 0xFF111114.toInt(), 5f, MediumKind.DISC, 120f,
         DiscData.SILVER, "DISC", 1.1f, .5f, .5f)
 

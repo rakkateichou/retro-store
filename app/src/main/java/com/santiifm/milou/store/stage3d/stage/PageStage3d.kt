@@ -170,7 +170,7 @@ class PageStage3d(
         turn.open(now, spin = mode.motion)
         val item = page.item
         val format = page.format
-        val px = SceneLayout.pxFor(item.consoleId, SizeMode.PAGE)
+        val px = SceneLayout.pxFor(format, SizeMode.PAGE)
         val obj = KitObject3d.make(screen, item.id, item.parts.full, format, px, loader.tonesOf(item))
         obj.moveTo(scene)
         val place = PageLayout.place(ShelfPlanner.isCart(item.consoleId), obj.w, obj.h)

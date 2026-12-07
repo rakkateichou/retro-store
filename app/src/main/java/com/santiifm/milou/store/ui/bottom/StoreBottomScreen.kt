@@ -329,7 +329,7 @@ private fun InstallPanel(p: InstallPanelModel, depth: Int, tap: (TapTarget) -> U
         } else {
             Row(Modifier.fillMaxSize().testTag("bottom:install"), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (q.similar.isEmpty()) Spacer(Modifier.width(TurntableZoom.W.dp)) // still being found
-                else SimilarFall(q.similar, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
+                else SimilarFall(q.similar, q.similarFormats, Modifier.width(TurntableZoom.W.dp).fillMaxHeight()) { tap(TapTarget.OpenGame(it.id)) }
                 InstallColumn(q, tap, remove, Modifier.fillMaxHeight().weight(1f))
             }
         }

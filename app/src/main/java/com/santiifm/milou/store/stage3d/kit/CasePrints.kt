@@ -106,6 +106,7 @@ object CasePrints {
      * rests, its seat. One print per format, [wPx] x [hPx] over the case's whole face.
      */
     fun floor(f: KitFormat, wPx: Int, hPx: Int): Bitmap {
+        if (f.kind == ObjectKind.BOX) return BigBoxPrints.liner(wPx, hPx)
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
@@ -230,6 +231,7 @@ object CasePrints {
      * from inside the case.
      */
     fun lidInside(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int, facts: BackFacts? = null): Bitmap {
+        if (f.kind == ObjectKind.BOX) return BigBoxPrints.booklet(title, tones, wPx, hPx)
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
@@ -250,7 +252,7 @@ object CasePrints {
         val cover = if (art != null) null else PrintShop.placeholder(title, f.band, tones, man.width().toInt().coerceAtLeast(1), man.height().toInt().coerceAtLeast(1))
         val src = art ?: cover!!
         val picture = RectF(man)
-        if (f == KitFormats.PC || f == KitFormats.PC_FLOPPY) {
+        if (f == KitFormats.PC) {
             // A folded PC manual with a printed paper foot and two staples at the binding.
             picture.left += 3f * mm
             picture.bottom -= man.width() * 0.17f
@@ -268,7 +270,7 @@ object CasePrints {
                 c.drawRoundRect(man.left + mm, top, man.left + 2f * mm, top + 7f * mm, mm / 2, mm / 2, p)
             }
         }
-        val k = if (art == null && f != KitFormats.PC && f != KitFormats.PC_FLOPPY) 1f else min(picture.width() / src.width, picture.height() / src.height)
+        val k = if (art == null && f != KitFormats.PC) 1f else min(picture.width() / src.width, picture.height() / src.height)
         c.translate(picture.centerX() - src.width * k / 2, picture.centerY() - src.height * k / 2)
         c.scale(k, k)
         c.drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(dim) })

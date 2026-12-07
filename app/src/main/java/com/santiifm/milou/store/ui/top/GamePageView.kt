@@ -109,7 +109,9 @@ fun GamePageView(
     ) {
         // The game, standing in the page's light (the 3D stage stands its own object there instead).
         if (showObject) {
-            val (w, h) = remember(m.item.id) { SceneLayout.size(m.item.consoleId, SizeMode.PAGE) }
+            val (w, h) = remember(obj?.format, m.item.consoleId) {
+                obj?.let { SceneLayout.size(it.format, SizeMode.PAGE) } ?: SceneLayout.size(m.item.consoleId, SizeMode.PAGE)
+            }
             val x = SceneLayout.PX + (COL_X - 40f - SceneLayout.PX - w) / 2
             CoverArt(m.item, Modifier.offset(x.dp, (420f - h).dp).size(w.dp, h.dp).testTag("page:object"), corner = 4.dp)
             obj?.progress?.let { p ->

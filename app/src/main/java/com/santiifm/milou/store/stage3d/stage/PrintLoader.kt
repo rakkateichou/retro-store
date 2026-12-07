@@ -115,7 +115,7 @@ class PrintLoader(
         obj.onNeedFull = { load(obj, item, ObjectPrints.keys(item.id, obj.format, tier, full = true, grey = obj.wantsGrey)) }
         obj.onNeedGrey = { load(obj, item, ObjectPrints.greyKeys(item.id, obj.format, tier, full = obj.full)) }
         val keys = ObjectPrints.keys(item.id, obj.format, tier, full = obj.full, grey = obj.wantsGrey)
-        val prepared = if (tier == 0) openingCovers?.front(item, obj.px) else null
+        val prepared = if (tier == 0) openingCovers?.front(item, obj.px, obj.format) else null
         if (prepared == null) {
             load(obj, item, keys)
             return
