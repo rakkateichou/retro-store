@@ -171,6 +171,8 @@ data class Timing(val tP: Long, val dP: Long, val tL: Long, val dL: Long, val tM
 
     companion object {
         val MOVE = Timing(220, 0, 220, 0, 220, 0)
+        /** Put a case back on a Library pile in time for the next D-pad press. */
+        val PILE_RETURN = MOVE.copy(tP = 85)
         val TURN = Timing(420, 0, 300, 0, 300, 0)
         val OPEN = Timing(480, 0, 430, 110, 400, 300)
         val OPEN_CART = Timing(640, 0, 0, 0, 0, 0)

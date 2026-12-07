@@ -163,6 +163,7 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             reduced || instant || prev == null -> Timing.ZERO
             open && !wasOpen -> if (cart) Timing.OPEN_CART else Timing.OPEN
             !open && wasOpen -> Timing.CLOSE
+            prev == ObjState.FOCUS && next.state == ObjState.SPINE && next.lean == -90f -> Timing.PILE_RETURN
             prev == next.state -> if (moved) Timing.TURN else null
             else -> Timing.MOVE
         }
@@ -281,7 +282,15 @@ class CaseRig(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         var lidA = 0f; var sO = 0.9f; var sS = 1f
         when (s.state) {
             ObjState.SPINE -> pry = 90f
-            ObjState.SPINE_FOCUS -> { pry = 90f; ptz = max(w, h) * 0.12f; pty = -h * 0.02f; sO = 0.7f; sS = 1.06f }
+            ObjState.SPINE_FOCUS -> {
+                pry = 90f; sO = 0.7f; sS = 1.06f
+                if (s.lean == -90f) {
+                    // Pull the selected spine toward the viewer without lifting into the case above it.
+                    ptz = w * 0.55f
+                } else {
+                    ptz = max(w, h) * 0.12f; pty = -h * 0.02f
+                }
+            }
             // The lift is capped for tall objects, so a focused case never reaches the shelf's title above it.
             ObjState.FOCUS -> {
                 ptz = min(h * 0.26f, 30f); pty = -min(h * 0.05f, 4f); prx = -4f

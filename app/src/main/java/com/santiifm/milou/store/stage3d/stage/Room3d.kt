@@ -384,12 +384,12 @@ class Room3d(
             obj?.placeAt(x, line, z)
         }
 
-        fun look(l: ObjLook, now: Long, mode: MotionMode) {
-            if (l == look) return
+        fun look(l: ObjLook, now: Long, mode: MotionMode, instant: Boolean = false) {
+            if (l == look && !instant) return
             look = l
             obj?.let {
                 it.rig.reduced = !mode.motion
-                it.set(l, now, instant = !mode.motion)
+                it.set(l, now, instant = instant || !mode.motion)
             }
         }
 
@@ -461,7 +461,7 @@ class Room3d(
             val gone = objs.keys.filter { it !in wanted }
             for (k in gone) { objs.remove(k)?.destroy(); labels.remove(k)?.destroy() }
             lastMode = mode
-            val looks = swap.looks(r, now, mode.motion)
+            val looks = swap.looks(r, now, mode.motion) { o, rest -> objs[o.buildKey]?.look(rest, now, mode, instant = true) }
             r.objects.forEachIndexed { i, o ->
                 val ob = objs.getOrPut(o.buildKey) { Obj3d(world, track, o.obj.item, o.px, o.tap, r.active) }
                 ob.tap = o.tap
