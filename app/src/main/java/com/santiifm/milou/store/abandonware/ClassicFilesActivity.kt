@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.abandonware
 
+import com.santiifm.milou.store.model.PcMedia
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -74,6 +75,9 @@ class ClassicFilesActivity : ComponentActivity() {
             val choice = file.copy(fileName = file.fileName.substringBeforeLast('.') + "." + ext,
                 fileExtension = ext, fileSize = option.size, downloadUrl = option.url)
             database.browseDao().chooseClassicFile(choice.id, choice.downloadUrl, choice.fileName, ext, choice.fileSize)
+            PcMedia.label(option.title)?.let {
+                database.gameMetaDao().selectedMedium(choice.consoleId, choice.nameKey, it)
+            }
             downloads.enqueue(choice)
             finish()
         }

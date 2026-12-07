@@ -77,6 +77,18 @@ class MeshData {
     }
 
     /** Overwrites the UVs of the last [count] vertices. */
+    /** One counter-clockwise flat-shaded triangle, for modelled metal parts without a print. */
+    fun triangle(group: Int, a: V3, b: V3, c: V3) {
+        val t = (b - a).norm()
+        val n = t.cross(c - a).norm()
+        TangentFrame.pack(t, n.cross(t), n, q)
+        val base = vertexCount
+        vertex(a, 0f, 0f, WHITE)
+        vertex(b, 1f, 0f, WHITE)
+        vertex(c, 0f, 1f, WHITE)
+        idx[group].add(base, base + 1, base + 2)
+    }
+
     private fun setUvs(count: Int, f: (Int) -> Pair<Float, Float>) {
         for (k in 0 until count) {
             val i = vertexCount - count + k

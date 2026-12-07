@@ -38,6 +38,7 @@ enum class CardKind(
     val label: FloatArray, val grip: FloatArray?, val pins: Int,
     val top: Int, val bottom: Int,
 ) {
+    FLOPPY(90f, 94f, 3.3f, floatArrayOf(5f, 40f, 80f, 47f), null, 0, 0xFF363941.toInt(), 0xFF22262A.toInt()),
     DS(35f, 33f, 3.8f, floatArrayOf(2f, 7.5f, 31f, 24f), floatArrayOf(3f, 1.4f, 26f, 4f), 8, 0xFF4C4D55.toInt(), 0xFF2C2D33.toInt()),
     N3DS(35f, 33f, 3.8f, floatArrayOf(2f, 7.5f, 31f, 24f), floatArrayOf(3f, 1.4f, 26f, 4f), 8, 0xFF3C3D44.toInt(), 0xFF1F2025.toInt()),
 
@@ -158,6 +159,7 @@ object KitFormats {
     // The Steam capsule sits in a charcoal PC keep case with room for its printed header and catalogue strip.
     val PC = KitFormat("PC", ObjectKind.KEEP, 135f, 222f, 17f, 0xFF303D49.toInt(), 3f, MediumKind.DISC,
         discMm = 120f, band = "PC", cropZoom = 1.1f)
+    val PC_FLOPPY = PC.copy(key = "PC-FD", medium = MediumKind.CARD, discMm = 0f, card = CardKind.FLOPPY)
     val GENERIC = KitFormat("X", ObjectKind.KEEP, 135f, 190f, 14f, 0xFF111114.toInt(), 5f, MediumKind.DISC, 120f,
         DiscData.SILVER, "DISC", 1.1f, .5f, .5f)
 
@@ -238,7 +240,7 @@ object KitFormats {
     val NSW = KitFormat("NSW", ObjectKind.KEEP, 105f, 170f, 11f, 0xFFB8141C.toInt(), 4f, MediumKind.CARD,
         band = "GAME CARD", cropZoom = 1.25f, cropX = .5f, cropY = .5f, card = CardKind.SWITCH)
 
-    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, NSW, PC, GENERIC)
+    val CASES = listOf(PSP, PS1, PS2, GC, DC, SCD, NDS, N3DS, VITA, WII, SAT, PCE, PCECD, NSW, PC, PC_FLOPPY, GENERIC)
     val CARTS = listOf(SNES, NES, N64, MD, GBA, GB, GBC, SMS, GG)
     val ALL = CASES + CARTS
 

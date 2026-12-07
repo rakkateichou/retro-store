@@ -10,6 +10,7 @@ data class GameMeta(
     val developer: String? = null,
     val publisher: String? = null,
     val description: String? = null,
+    val floppy: Boolean? = null,
 ) {
     companion object {
         val NONE = GameMeta()

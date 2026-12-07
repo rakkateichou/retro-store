@@ -66,6 +66,7 @@ class MediaStoreMeta @Inject constructor(
             developer = developer?.takeIf { it.isNotBlank() },
             publisher = publisher?.takeIf { it.isNotBlank() },
             description = overview?.takeIf { it.isNotBlank() },
+            floppy = floppy,
         )
     }
 }

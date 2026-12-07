@@ -58,6 +58,8 @@ object KitShapes {
     fun huCard(): List<P2> = Outline.roundedRect(53f, 84f, 3f, seg = 3)
 
     fun card(kind: CardKind): List<P2> = when (kind) {
+        CardKind.FLOPPY -> listOf(P2(1f, 0f), P2(82f, 0f), P2(90f, 8f), P2(90f, 93f), P2(89f, 94f),
+            P2(1f, 94f), P2(0f, 93f), P2(0f, 1f))
         CardKind.VITA -> vitaCard()
         CardKind.HUCARD -> huCard()
         CardKind.SWITCH -> switchCard()

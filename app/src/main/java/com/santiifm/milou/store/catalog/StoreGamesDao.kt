@@ -213,11 +213,11 @@ interface StoreGamesDao {
 
         // Title and series also work for a platform before its first metadata import.
         private const val RELATED_BY_TITLE = "SELECT g.consoleId, g.titleKey, g.displayTitle, IFNULL(m.lbId, 0) AS lbId, " +
-            "IFNULL(m.genres, '') AS genres, m.developer, m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup " +
+            "IFNULL(m.genres, '') AS genres, m.developer, m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup, m.overview " +
             "FROM store_games g LEFT JOIN game_meta m ON m.consoleId = g.consoleId AND m.titleKey = g.titleKey"
 
         private const val RELATED = "SELECT m.consoleId, m.titleKey, g.displayTitle, m.lbId, m.genres, m.developer, " +
-            "m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup FROM "
+            "m.publisher, m.year, m.ratings, g.regionRank, g.regionGroup, m.overview FROM "
 
         const val SIMILAR = RELATED + "(SELECT m.* FROM store_builds b CROSS JOIN game_meta m ON m.rowid IN " +
             "(SELECT s.rowid FROM game_meta s WHERE s.consoleId = b.consoleId AND (s.genres LIKE :genre ESCAPE '!' " +

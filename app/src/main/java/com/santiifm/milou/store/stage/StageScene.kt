@@ -1,5 +1,7 @@
 package com.santiifm.milou.store.stage
 
+import com.santiifm.milou.store.stage3d.KitFormat
+import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.state.ActionState
 
@@ -22,6 +24,7 @@ data class SceneObject(
     val caption: String = "",
     /** Milou r: it is inspected on the bottom screen: its medium (a cartridge itself) has gone down there. */
     val sent: Boolean = false,
+    val format: KitFormat = ObjectFormat.of(item.consoleId),
 ) {
     val id: String get() = item.id
 }

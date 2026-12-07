@@ -119,7 +119,9 @@ imported (`CoverPick`). Every cover, 2D and 3D, comes from `CoverRepository.cove
 
 Browse **MS-DOS** or **Windows** in the Store, or search for a title. Both shelves include the My Abandonware catalogue and locally matched LaunchBox metadata. A game page also loads the source’s edition-specific screenshots and available files. Hold **Get** to choose an edition file or visit the source page for purchase links and installation notes. In library mode, DOSBox Pure can mount a downloaded DOS ZIP directly. Windows archives retain the original installer and directory layout in `ROMs/windows/`.
 
-**More like this** looks across all platforms. It uses overlapping genres, series and developer, with smaller contributions from publisher, release year and popularity. Close matches can favour a platform that has appeared less often on the row.
+Early PC boxes include a 3½-inch floppy with a printed title, metal shutter and drive hub. An identified CD or floppy edition takes precedence. The visual defaults to a floppy through 1994 and a disc from 1995. The Blender source for the metalwork is in `tools/floppy-model/`.
+
+**More like this** looks across all platforms. It uses overlapping genres, gameplay descriptions, series and developer, with smaller contributions from publisher, release year and popularity. Close matches can favour a platform that has appeared less often on the row.
 
 To refresh the bundled data, run `python tools/abandonware-index/build.py <cache-directory>` followed by `gradlew -p tools/media-index run "--args=--abandonware <Metadata.zip> <absolute-path-to-app/src/main/assets/abandonware>"`. Use a fresh listing cache for a new snapshot and update the catalogue revision in `AbandonwareCatalog.kt`.
 

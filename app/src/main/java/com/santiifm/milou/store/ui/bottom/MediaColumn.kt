@@ -86,6 +86,7 @@ fun MediaColumn(
     modifier: Modifier = Modifier,
     stickEnabled: Boolean = true,
     onPull: () -> Unit = {},
+    format: KitFormat = ObjectFormat.of(item.consoleId),
 ) {
     // A new game's column starts at its top.
     key(item.id) {
@@ -125,7 +126,6 @@ fun MediaColumn(
                 }
             }
         }
-        val format = remember(item.consoleId) { ObjectFormat.of(item.consoleId) }
         Box(modifier.fillMaxSize().nestedScroll(connection)) {
         Column(
             // It runs from the screen's top edge to its bottom one: at rest its first tile lines up with the details'

@@ -50,7 +50,16 @@ object GameMetaPosterSchema {
     }
 }
 
-/** Preserve existing catalogue data when adding the published preview frame for Steam trailers. */
+/** A known floppy or optical edition; older rows use the release year as a display fallback. */
+object PcMediumSchema {
+    val MIGRATION = object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE game_meta ADD COLUMN floppy INTEGER")
+        }
+    }
+}
+
+/** The published preview frame for Steam trailers. */
 object SteamTrailerSchema {
     val MIGRATION = object : Migration(10, 11) {
         override fun migrate(db: SupportSQLiteDatabase) {

@@ -89,8 +89,9 @@ object ObjectPrints {
                 add(shared(PrintKind.DATA, format, tier, Wear.dataWear(gameId)))
             }
             MediumKind.CARD -> {
-                add(PrintKey(gameId, PrintKind.LABEL, tier))
-                if (grey) add(PrintKey(gameId, PrintKind.LABEL_GREY, tier))
+                val mediumId = if (format.card == CardKind.FLOPPY) "$gameId/floppy" else gameId
+                add(PrintKey(mediumId, PrintKind.LABEL, tier))
+                if (grey) add(PrintKey(mediumId, PrintKind.LABEL_GREY, tier))
                 add(shared(PrintKind.MEDIUM_BACK, format, tier))
             }
             MediumKind.NONE -> Unit
@@ -134,7 +135,7 @@ object ObjectPrints {
             val (cw, ch) = PrintLayout.textureSize(r[2], r[3], coverKey.tier).let { it[0] to it[1] }
             (when {
                 art == null -> PrintShop.placeholder(title, format.band, tones, cw, ch)
-                format == KitFormats.PC -> {
+                (format == KitFormats.PC || format == KitFormats.PC_FLOPPY) -> {
                     val platform = when (coverKey.gameId.substringBefore('/').substringAfter(':')) {
                         "abandonware_dos" -> "DOS"
                         "abandonware_windows" -> "WINDOWS"

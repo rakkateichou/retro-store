@@ -79,6 +79,8 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
             db.consoleDao().insertConsolesIgnore(listOf(ConsoleEntity(console, "My Abandonware · $name", "abandonware", "[]")))
             val dao = db.downloadableFileDao()
             val choices = db.browseDao().chosenClassicFiles(console).associateBy { it.id }
+            val mediaDao = db.gameMetaDao()
+            val selectedMedia = choices.values.associate { it.nameKey to mediaDao.meta(console, it.nameKey)?.meta?.floppy }
             dao.deleteFilesByConsoleId(console)
             dao.insertFiles(files.map { file -> choices[file.id]?.let { old ->
                 file.copy(fileName = old.fileName, downloadUrl = old.downloadUrl, fileExtension = old.fileExtension, fileSize = old.fileSize)
@@ -88,7 +90,8 @@ class AbandonwareCatalog @Inject constructor(@param:ApplicationContext private v
                 listOf(file.nameKey, rom.nameKey, rom.title.lowercase()).distinct().map { StoreGameKeyEntity(console, it, file.nameKey) }
             },
                 StoreBuildEntity(console, files.size, files.maxOf { it.id }, StoreGamesBuilder.RULES, now))
-            db.gameMetaDao().replaceConsole(console, facts, GameMetaImportEntity(console, platform, REVISION, now, "", facts.size, now))
+            mediaDao.replaceConsole(console, facts.map { row -> selectedMedia[row.titleKey]?.let { row.copy(floppy = it) } ?: row },
+                GameMetaImportEntity(console, platform, REVISION, now, "", facts.size, now))
         }
         Log.i("Abandonware", "Imported ${files.size} $name games")
     }

@@ -134,7 +134,7 @@ class PageStage3d(
         when {
             page == null -> if (o != null && !o.closing) close(o, now) else return
             o == null -> start(page, now)
-            o.id != page.id -> { finish(o); start(page, now) }
+            o.id != page.id || o.obj.format != page.format -> { finish(o); start(page, now) }
             o.closing -> reopen(o, page, now)
             else -> {
                 val look = openLook(page)
@@ -169,7 +169,7 @@ class PageStage3d(
     private fun start(page: SceneObject, now: Long) {
         turn.open(now, spin = mode.motion)
         val item = page.item
-        val format = ObjectFormat.of(item.consoleId)
+        val format = page.format
         val px = SceneLayout.pxFor(item.consoleId, SizeMode.PAGE)
         val obj = KitObject3d.make(screen, item.id, item.parts.full, format, px, loader.tonesOf(item))
         obj.moveTo(scene)

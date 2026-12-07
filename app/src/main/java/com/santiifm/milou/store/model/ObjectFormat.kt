@@ -24,6 +24,11 @@ object ObjectFormat {
         else PlatformCatalog.forConsole(consoleId)?.let { BY_PLATFORM[it.id] } ?: KitFormats.GENERIC
 
     /** Pixel-art consoles: their screenshots scale without smoothing (the mockup's PIXEL set, plus the Game Boys). */
+    fun of(item: StoreItem, facts: GameMeta): KitFormat {
+        val base = of(item.consoleId)
+        return if (base == KitFormats.PC && PcMedia.floppy(item.parts.full, facts)) KitFormats.PC_FLOPPY else base
+    }
+
     fun isPixelArt(consoleId: String): Boolean =
         PlatformCatalog.forConsole(consoleId)?.id in setOf("snes", "nes", "gba", "gb", "gbc", "genesis", "mastersystem", "nds", "gamegear", "pcengine", "pcenginecd")
 

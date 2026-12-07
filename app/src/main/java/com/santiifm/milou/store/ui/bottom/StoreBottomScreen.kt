@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.ui.bottom
 
+import com.santiifm.milou.store.model.ObjectFormat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
@@ -238,6 +239,7 @@ private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput)
     val loaded = item.gameKey.let { it == null || it in state.data.media.games }
     MediaColumn(
         item, media, loaded,
+        format = ObjectFormat.of(item, state.data.metaOf(item.gameKey)),
         onTile = { i ->
             dispatch(StoreInput.Tap(TapTarget.OpenGame(item.id)))
             dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true, itemId = media[i].id)))

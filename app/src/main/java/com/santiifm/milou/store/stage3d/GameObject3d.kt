@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d
 
+import com.santiifm.milou.store.stage3d.kit.FloppyHardware
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Texture
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
@@ -235,6 +236,12 @@ class GameObject3d(
             MediumKind.CARD -> {
                 val body = node(medium)
                 show(body, shared("card") { geo.card() }, mapOf(CaseGeometry.G_BACK to mediumBackMi, CaseGeometry.G_EDGE to mediumEdgeMi), shadows = false)
+                if (format.card == CardKind.FLOPPY) {
+                    val hardware = node(medium)
+                    show(hardware, shared("floppyHardware") { FloppyHardware.mesh(geo.mpx, geo.cardThickness()) },
+                        mapOf(0 to dataEdgeMi), shadows = false)
+                    mediumParts += hardware
+                }
                 cardFace = node(medium)
                 cardEdge = node(medium, Mat4().translate(0f, 0f, geo.cardThickness() / 2 + EDGE_LIFT))
                 mediumParts += body

@@ -135,7 +135,7 @@ object CasePrints {
         val restX = when (f.medium) {
             MediumKind.DISC -> if (jewel) 7f else 2.5f
             MediumKind.UMD -> 3f
-            MediumKind.CARD -> f.w * 0.2f
+            MediumKind.CARD -> if (f.card == CardKind.FLOPPY) 0f else f.w * 0.2f
             MediumKind.NONE -> 0f
         }
         // A card in a keep case sits high, the slot for the manual below it; in a jewel case, in the middle.
@@ -250,7 +250,7 @@ object CasePrints {
         val cover = if (art != null) null else PrintShop.placeholder(title, f.band, tones, man.width().toInt().coerceAtLeast(1), man.height().toInt().coerceAtLeast(1))
         val src = art ?: cover!!
         val picture = RectF(man)
-        if (f == KitFormats.PC) {
+        if (f == KitFormats.PC || f == KitFormats.PC_FLOPPY) {
             // A folded PC manual with a printed paper foot and two staples at the binding.
             picture.left += 3f * mm
             picture.bottom -= man.width() * 0.17f
@@ -268,7 +268,7 @@ object CasePrints {
                 c.drawRoundRect(man.left + mm, top, man.left + 2f * mm, top + 7f * mm, mm / 2, mm / 2, p)
             }
         }
-        val k = if (art == null && f != KitFormats.PC) 1f else min(picture.width() / src.width, picture.height() / src.height)
+        val k = if (art == null && f != KitFormats.PC && f != KitFormats.PC_FLOPPY) 1f else min(picture.width() / src.width, picture.height() / src.height)
         c.translate(picture.centerX() - src.width * k / 2, picture.centerY() - src.height * k / 2)
         c.scale(k, k)
         c.drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply { colorFilter = ColorMatrixColorFilter(dim) })
@@ -421,6 +421,7 @@ object CasePrints {
      */
     fun cardFace(art: Bitmap?, title: String, f: KitFormat, tones: Tones, wPx: Int, hPx: Int, grey: Boolean): Bitmap {
         val kind = f.card ?: CardKind.DS
+        if (kind == CardKind.FLOPPY) return FloppyPrint.draw(wPx, hPx, title, grey)
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()
@@ -446,6 +447,7 @@ object CasePrints {
 
     /** A game card's back (d-kit.css `.d3-card`, `.d3-pins`): the shell and its gold contacts along the bottom. */
     fun cardBack(kind: CardKind, wPx: Int, hPx: Int): Bitmap {
+        if (kind == CardKind.FLOPPY) return FloppyPrint.draw(wPx, hPx)
         val bmp = Bitmap.createBitmap(wPx, hPx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val w = wPx.toFloat(); val h = hPx.toFloat()

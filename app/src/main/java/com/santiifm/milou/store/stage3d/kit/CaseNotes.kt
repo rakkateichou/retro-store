@@ -20,6 +20,7 @@ internal class CaseNotes(
         "PS1", "SAT" -> 1994
         "DC" -> 1998
         "PS2" -> 2000
+        "PC-FD" -> 1981
         "PC" -> 2003 // Steam launched in 2003.
         "GC" -> 2001
         "PSP", "NDS" -> 2004
@@ -41,6 +42,7 @@ internal class CaseNotes(
         "PSP", "VITA" -> "charge it before\nthe train ride"
         "PS1", "PS2", "GC", "DC" -> "memory card\nin the drawer"
         "WII" -> "spare batteries\nby the TV"
+        "PC-FD" -> "slide the tab\\nbefore copying"
         "PC" -> "save a copy of\nmy keybinds"
         else -> "bring this to\ngame night"
     }

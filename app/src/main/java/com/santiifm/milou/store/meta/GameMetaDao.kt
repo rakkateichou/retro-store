@@ -64,7 +64,7 @@ interface GameMetaDao {
 
     /** What the game pages of [titleKeys] (at most 900 at a time) say; games without a row are left out. */
     @Query(
-        "SELECT consoleId, titleKey, genres, year, developer, publisher, overview FROM game_meta " +
+        "SELECT consoleId, titleKey, genres, year, developer, publisher, overview, floppy FROM game_meta " +
             "WHERE consoleId = :consoleId AND titleKey IN (:titleKeys)"
     )
     suspend fun pageFacts(consoleId: String, titleKeys: List<String>): List<PageFacts>
@@ -82,6 +82,9 @@ interface GameMetaDao {
             "ORDER BY m.ratings DESC, m.titleKey, m.consoleId LIMIT :limit"
     )
     suspend fun search(genre: String, first: String, word: String, limit: Int): List<GameKey>
+
+    @Query("UPDATE game_meta SET floppy = :floppy WHERE consoleId = :console AND titleKey = :slug")
+    suspend fun selectedMedium(console: String, slug: String, floppy: Boolean)
 
     // Videos ([VideoCheck])
 

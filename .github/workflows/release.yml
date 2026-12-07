@@ -136,6 +136,7 @@ jobs:
         run: |
           set -euo pipefail
           apk=(app/build/outputs/apk/release/*.apk)
+          unzip -p "${apk[0]}" models/floppy-hardware.stl | cmp - app/src/main/resources/models/floppy-hardware.stl
           for edition in dos windows; do
             unzip -p "${apk[0]}" "assets/abandonware/$edition.idx" | gzip -t
             unzip -p "${apk[0]}" "assets/abandonware/$edition-media.idx" | gzip -t

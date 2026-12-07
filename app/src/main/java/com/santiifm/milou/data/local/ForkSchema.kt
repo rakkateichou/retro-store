@@ -28,6 +28,7 @@ object ForkMigrations {
             PsnContentSchema.MIGRATION,
             com.santiifm.milou.store.meta.GameMetaPosterSchema.MIGRATION,
             com.santiifm.milou.store.meta.SteamTrailerSchema.MIGRATION,
+            com.santiifm.milou.store.meta.PcMediumSchema.MIGRATION,
         )
 
     /**

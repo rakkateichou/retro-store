@@ -150,6 +150,6 @@ object Scenes {
             DownloadSections.DONE -> dl?.let { StoreSize.text(it.totalBytes) }
             else -> null
         } ?: listOfNotNull(ObjectFormat.shortName(item.consoleId), data.metaOf(item.gameKey).year).joinToString(" · ")
-        return SceneObject(item, m, progress, caption)
+        return SceneObject(item, m, progress, caption, format = ObjectFormat.of(item, data.metaOf(item.gameKey)))
     }
 }

@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.abandonware
 
+import com.santiifm.milou.store.model.PcMedia
 import android.content.Context
 import android.util.Log
 import android.util.AtomicFile
@@ -79,8 +80,9 @@ class AbandonwarePages @Inject constructor(@param:ApplicationContext private val
             }
             result?.let { details ->
                 val old = dao.meta(key.consoleId, key.titleKey)?.meta ?: return@let
-                val next = old.copy(overview = old.overview ?: details.description,
-                    developer = old.developer ?: details.developer, publisher = old.publisher ?: details.publisher,
+                val labelled = details.downloads.mapNotNull { PcMedia.label(it.title) }.distinct()
+                val next = old.copy(floppy = old.floppy ?: labelled.singleOrNull(), overview = old.overview ?: details.description,
+                    developer = details.developer ?: old.developer, publisher = details.publisher ?: old.publisher,
                     genres = joinBars((splitBars(old.genres) + details.genres).distinctBy { it.lowercase() }), year = old.year ?: details.year,
                     videoId = old.videoId ?: details.video,
                     box = if (old.box == null || old.box.startsWith(AbandonwareCatalog.HOST + "/media/screenshots/"))
@@ -97,12 +99,12 @@ class AbandonwarePages @Inject constructor(@param:ApplicationContext private val
     /** A fresh visit with the publisher's anonymous session yields a short-lived file link. The queue keeps the original link. */
     suspend fun transfer(slug: String, source: String): ClassicTransfer? = withContext(Dispatchers.IO) {
         if (!SLUG.matches(slug) || !source.startsWith(AbandonwareCatalog.HOST + "/download/")) return@withContext null
-        val cookies = mutableMapOf<Triple<String, String, String>, Cookie>()
+        val jar = mutableMapOf<Triple<String, String, String>, Cookie>()
         val session = client.newBuilder().followRedirects(false).cookieJar(object : CookieJar {
-            override fun saveFromResponse(url: HttpUrl, received: List<Cookie>) {
-                for (c in received) cookies[Triple(c.name, c.domain, c.path)] = c
+            override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
+                for (c in cookies) jar[Triple(c.name, c.domain, c.path)] = c
             }
-            override fun loadForRequest(url: HttpUrl) = cookies.values.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+            override fun loadForRequest(url: HttpUrl) = jar.values.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
         }).build()
         val page = AbandonwareCatalog.page(slug)
         session.newCall(Request.Builder().url(page).build()).execute().use {

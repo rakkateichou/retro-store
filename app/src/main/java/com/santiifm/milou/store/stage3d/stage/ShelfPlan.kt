@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import com.santiifm.milou.store.stage3d.CardKind
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.LibraryShelf
@@ -73,7 +74,7 @@ data class PlacedObject(
     val z: Float get() = zAt ?: ShelfPlanner.zObj(d)
 
     /** Its object is built for this: another size is another object. */
-    val buildKey: String get() = "$key@$px"
+    val buildKey: String get() = if (obj.format.card == CardKind.FLOPPY) "$key@$px/floppy" else "$key@$px"
 }
 
 /** The focused game's title under the plank (dir-d.js `.d-cap`): at [x] on the track, right-aligned when [right]. */

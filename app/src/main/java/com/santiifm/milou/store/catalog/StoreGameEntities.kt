@@ -175,6 +175,7 @@ data class RatedPick(
 data class RelatedGame(
     val consoleId: String, val titleKey: String, val displayTitle: String, val lbId: Long, val genres: String,
     val developer: String?, val publisher: String?, val year: Int?, val ratings: Int?, val regionRank: Int, val regionGroup: Int,
+    val overview: String? = null,
 )
 
 /** What the discovery shelves were picked from: each console's build and media index import. */

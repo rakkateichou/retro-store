@@ -1,5 +1,6 @@
 package com.santiifm.milou.store.stage3d.stage
 
+import com.santiifm.milou.store.stage3d.KitFormat
 import android.content.res.Resources
 import android.os.Handler
 import android.os.Looper
@@ -363,6 +364,7 @@ class Room3d(
         val px: Float,
         var tap: TapTarget,
         val focusRow: Boolean,
+        private val format: KitFormat,
     ) {
         var inViewport = true
         var obj: KitObject3d? = null
@@ -384,7 +386,7 @@ class Room3d(
         }
 
         fun build(now: Long) {
-            val o = KitObject3d.make(screen, item.id, item.parts.full, ObjectFormat.of(item.consoleId), px, loader.tonesOf(item))
+            val o = KitObject3d.make(screen, item.id, item.parts.full, format, px, loader.tonesOf(item))
             obj = o
             tm.setParent(tm.getInstance(o.root), tm.getInstance(parent))
             if (!world.shown || hidden) o.moveTo(parking)
@@ -490,7 +492,7 @@ class Room3d(
                 val visible = x < W && x + o.w > 0 && y > 0 && y - o.h < H
                 val ob = objs.getOrPut(o.buildKey) {
                     if (world.kind == World.STORE && visible) loader.prefetch(o.obj.item, o.px)
-                    Obj3d(world, track, o.obj.item, o.px, o.tap, r.active)
+                    Obj3d(world, track, o.obj.item, o.px, o.tap, r.active, o.obj.format)
                 }
                 ob.inViewport = visible
                 ob.tap = o.tap
@@ -733,7 +735,7 @@ class Room3d(
         private val ring = FocusRing(kit, node, scene, 0f, 0f, TILE_W, TILE_H, 0.5f)
         private val ledge = kit.plank(node, Mat4().translate(12f + (TILE_W - 24f) / 2, -(TILE_H - 8f), 13f), TILE_W - 24f, 26f, 6f)
         val objs = first.objects.map { o ->
-            Obj3d(world, node, o.obj.item, o.px, TapTarget.Console(first.tile.consoleId), first.focused).also { it.place(o.x, TILE_H - 8f, o.z) }
+            Obj3d(world, node, o.obj.item, o.px, TapTarget.Console(first.tile.consoleId), first.focused, o.obj.format).also { it.place(o.x, TILE_H - 8f, o.z) }
         }
         private var focused = first.focused
 

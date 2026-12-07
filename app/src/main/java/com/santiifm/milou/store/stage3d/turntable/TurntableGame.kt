@@ -59,7 +59,7 @@ data class TurntableGame(
                 title = item.parts.full,
                 consoleId = item.consoleId,
                 coverName = item.coverName,
-                format = ObjectFormat.of(item.consoleId),
+                format = ObjectFormat.of(item, meta),
                 facts = facts,
                 progress = (action as? ActionState.Progress)?.progress,
                 queued = action is ActionState.Queued,

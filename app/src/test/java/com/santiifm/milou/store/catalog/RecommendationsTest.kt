@@ -28,6 +28,16 @@ class RecommendationsTest {
         assertEquals("nes", Recommendations.rank(close, listOf(source), 1).single().consoleId)
     }
 
+    @Test fun `shared mechanics outrank publisher and popularity within a genre`() {
+        val source = game("Highway Thunder", tags = "|Racing|", studio = null).copy(
+            publisher = "Arcade Inc.", overview = "Drift around corners collecting powerups to disable rival cars.")
+        val combat = game("Turbo Track", "psx", "|Racing|", null).copy(
+            overview = "Drift through corners and fire powerups to disable rivals.")
+        val others = (1..12).map { game("Sunday Rally $it", tags = "|Racing|", studio = null)
+            .copy(publisher = "Arcade", ratings = 500, overview = "Manage a rally team in a realistic career simulation.") }
+        assertEquals(combat.titleKey, Recommendations.rank(source, others + combat, 5).first().titleKey)
+    }
+
     @Test fun `no shared genre series or developer leaves the shelf empty`() {
         assertTrue(Recommendations.rank(game("Super Kart"), listOf(game("Super Brawl", "steam", "|Fighting|", "Other")), 5).isEmpty())
     }

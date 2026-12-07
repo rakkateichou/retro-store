@@ -46,6 +46,7 @@ data class GameMetaEntity(
     /** A poster or the flyer of the time (since version 10: [GameMetaPosterSchema]), for the store's walls. */
     val poster: String? = null,
     val trailerThumbnail: String? = null,
+    val floppy: Boolean? = null,
 )
 
 /**
@@ -93,6 +94,7 @@ data class PageFacts(
     val developer: String?,
     val publisher: String?,
     val overview: String?,
+    val floppy: Boolean? = null,
 )
 
 /** A [GameMetaEntity] with its console's image host. */

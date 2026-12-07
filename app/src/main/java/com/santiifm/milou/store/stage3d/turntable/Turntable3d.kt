@@ -102,7 +102,7 @@ class Turntable3d private constructor(
         if (released) return
         val now = System.nanoTime()
         var s = shown
-        if (s == null || s.game.id != game.id) {
+        if (s == null || s.game.id != game.id || s.game.format != game.format) {
             s?.let { drop(it) }
             s = make(game)
             shown = s
