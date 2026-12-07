@@ -10,16 +10,16 @@ internal object LibraryFurniture {
     private const val BAY = SceneLayout.LIB_BAY
     const val WALL_X = -BAY
     const val WALL_Z = -SceneLayout.LIB_DEPTH / 2f - 1f
-    fun wallY(cameraY: Float) = 2f * BAY - SceneLayout.LIB0 - SceneLayout.LIB_LINE + cameraY % BAY
+    fun wallY(cameraY: Float) = 2f * BAY - SceneLayout.LIB0 - SceneLayout.LIB_LINE + cameraY % SceneLayout.LIB_PAPER_H
 
     fun wallpaper(): MeshData = MeshData().apply {
         val width = SceneLayout.W + 2f * BAY
         // Ambient shade on the paper underneath each board.
-        val shade = floatArrayOf(0.12f, 0.15f, 0.13f, 1f)
-        val light = floatArrayOf(0.31f, 0.37f, 0.32f, 1f)
+        val shade = floatArrayOf(0.085f, 0.12f, 0.095f, 1f)
+        val light = floatArrayOf(0.21f, 0.26f, 0.22f, 1f)
         fun strip(top: Float, bottom: Float, from: FloatArray, to: FloatArray) {
             quad(0, V3(0f, -top, 0f), V3(width, -top, 0f), V3(width, -bottom, 0f), V3(0f, -bottom, 0f),
-                0f, top / BAY, width / BAY, bottom / BAY, from, to)
+                0f, top / SceneLayout.LIB_PAPER_H, width / SceneLayout.LIB_PAPER_W, bottom / SceneLayout.LIB_PAPER_H, from, to)
         }
         repeat(6) { bay ->
             val top = bay * BAY
@@ -64,7 +64,9 @@ internal object LibraryFurniture {
             quad(1, b, b + offset, c + offset, c, color = brass)
             quad(1, d, d + offset, a + offset, a, color = patina)
         }
-        for (x in listOf(-w * 0.76f, w * 0.76f)) {
+        // The back of each bracket projects inward. Keep even that part in the caption's side gutter.
+        val bracketX = w - 21f
+        for (x in listOf(-bracketX, bracketX)) {
             strap(x - 3.5f, 7f, -lip - 39f, -z, -lip, -z, 0f, 3f)
             strap(x - 3.5f, 7f, -lip, -z, -lip, z - 20f, -3f, 0f)
             strap(x - 2f, 4f, -lip - 34f, -z + 3f, -lip - 3f, z - 29f, -3f, 0f)

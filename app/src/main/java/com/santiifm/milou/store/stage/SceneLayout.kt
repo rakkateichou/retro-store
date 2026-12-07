@@ -54,6 +54,9 @@ object SceneLayout {
     const val LIB0 = 48f
     const val LIB_LINE = 152f
     const val LIB_BAY = 206f
+    // One complete block-print repeat in the 480 x 816 Willow Bough scan.
+    const val LIB_PAPER_H = 2f * LIB_BAY
+    const val LIB_PAPER_W = LIB_PAPER_H * 480f / 816f
     const val LIB_DEPTH = 172f
 
     const val COLS = 6

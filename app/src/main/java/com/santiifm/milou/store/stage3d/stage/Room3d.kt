@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.StoreItem
+import com.santiifm.milou.store.stage.LibraryShelf
 import com.santiifm.milou.store.stage.SceneLayout.LIP
 import com.santiifm.milou.store.stage.SceneLayout.PX
 import com.santiifm.milou.store.stage.SceneLayout.TILE_H
@@ -515,10 +516,15 @@ class Room3d(
             val cap = r.caption
             caption = if (cap == null) { caption?.destroy(); null } else (caption ?: Quad(kit, track, scene)).also {
                 it.later("cap|${cap.title}|${cap.sub}", { UiPrints.caption(cap, scale) }) { q ->
-                    val x = if (cap.right) cap.x - q.w + UiPrints.PAD else cap.x - UiPrints.PAD
-                    q.place(x, line0 + LIP + 7f - UiPrints.PAD)
+                    val x = captionLeft(cap, q.w - 2 * UiPrints.PAD)
+                    q.place(x - UiPrints.PAD, line0 + LIP + 7f - UiPrints.PAD)
                 }
             }
+        }
+
+        private fun captionLeft(cap: Caption, width: Float): Float {
+            val left = if (cap.right) cap.x - width else cap.x
+            return if (world.kind == World.LIBRARY) LibraryShelf.captionLeft(p.x0 + left, width) - p.x0 else left
         }
 
         fun advance(now: Long): Boolean {
@@ -583,7 +589,7 @@ class Room3d(
             var capR = -1f
             if (cap != null) {
                 val w = q?.w?.takeIf { it > 0f }?.let { it - 2 * UiPrints.PAD } ?: WallDecor.captionWidth(cap.title, cap.sub)
-                val x = p.x0 - off + if (cap.right) cap.x - w else cap.x
+                val x = p.x0 - off + captionLeft(cap, w)
                 capL = x
                 capR = x + w
             }

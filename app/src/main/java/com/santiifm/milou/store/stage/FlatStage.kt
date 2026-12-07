@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntOffset
@@ -194,8 +195,8 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
     val paper = ImageBitmap.imageResource(R.drawable.library_wallpaper)
     val oak = ImageBitmap.imageResource(R.drawable.library_oak)
     Box(Modifier.fillMaxSize().drawWithCache {
-        val tile = SceneLayout.LIB_BAY.dp.toPx()
-        val scale = tile / paper.width
+        val tile = SceneLayout.LIB_PAPER_H.dp.toPx()
+        val scale = tile / paper.height
         val brush = ShaderBrush(ImageShader(paper, TileMode.Repeated, TileMode.Repeated))
         val extent = Size(size.width / scale, (size.height + tile) / scale)
         onDrawBehind {
@@ -223,7 +224,7 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
                     listOf(Color(0x40FFF2D8), Color.Transparent, Color(0x660E0904)), endY = lip,
                 )
                 onDrawBehind {
-                    for (x in listOf(size.width * 0.12f, size.width * 0.88f)) {
+                    for (x in listOf(8.dp.toPx(), size.width - 23.dp.toPx())) {
                         drawRect(Color(0xFF665037), Offset(x, lip), Size(5.dp.toPx(), 31.dp.toPx()))
                         drawLine(Color(0xFFAD8D57), Offset(x, lip + 27.dp.toPx()),
                             Offset(x + 10.dp.toPx(), lip), 2.5.dp.toPx())
@@ -256,7 +257,17 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
                     if (focused || q.pose == LibraryShelf.Pose.FACE) {
                         val x = PX + q.cx + pulled.shift[i] - q.w / 2
                         ObjectTile(o, Modifier.offset(x.dp, (line - q.h).dp).size(q.w.dp, q.h.dp).alpha(shade), focused, tap)
-                        if (focused) Caption(o, Modifier.offset(x.dp, (line + LIP + 6).dp), true)
+                        if (focused) {
+                            Layout(content = { Caption(o, Modifier, true) },
+                                modifier = Modifier.fillMaxWidth().offset(y = (line + LIP + 6).dp)) { children, constraints ->
+                                val caption = children.single().measure(constraints.copy(minWidth = 0))
+                                val width = caption.width / density
+                                val left = if (x > W - 330f) x + q.w - width else x
+                                layout(constraints.maxWidth, caption.height) {
+                                    caption.place(LibraryShelf.captionLeft(left, width).dp.roundToPx(), 0)
+                                }
+                            }
+                        }
                     } else {
                         // Its spine, rolled about its middle and lifted as it rests.
                         val cx = PX + q.cx + pulled.shift[i]

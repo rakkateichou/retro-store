@@ -19,6 +19,12 @@ import kotlin.math.tan
  * ([vertical]).
  */
 object LibraryShelf {
+    /** Leave the wall brackets at both ends clear, including their inward perspective projection. */
+    const val CAPTION_INSET = 44f
+
+    fun captionLeft(left: Float, width: Float): Float =
+        left.coerceIn(CAPTION_INSET, SceneLayout.W - CAPTION_INSET - width)
+
     /** How a game rests: face out, spine out, leaning left or right on its neighbour, or lying in a pile. */
     enum class Pose { FACE, SPINE, LEAN_L, LEAN_R, LIE }
 

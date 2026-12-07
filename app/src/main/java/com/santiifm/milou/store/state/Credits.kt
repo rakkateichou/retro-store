@@ -12,6 +12,9 @@ object Credits {
         ),
         Credit("YouTube", "youtube.com", listOf("Trailers and gameplay videos, played from YouTube.")),
         Credit("libretro-thumbnails", "github.com/libretro-thumbnails", listOf("Box art.")),
+        Credit("Willow Bough (1887)", "William Morris · The Metropolitan Museum of Art",
+            listOf("Library wallpaper. Cropped to one repeat from the museum’s public-domain scan (Open Access, CC0).",
+                "metmuseum.org/art/collection/search/384022")),
         Credit("Milou", "santiifm, github.com/santiifm/milou", listOf("The app Retro Store is built on.")),
     )
 
