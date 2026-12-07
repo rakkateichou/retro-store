@@ -11,7 +11,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -23,6 +25,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.swipeDown
 import com.santiifm.milou.store.input.SendPath
+import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.model.gameKey
 import com.santiifm.milou.store.state.GameMedia
 import com.santiifm.milou.store.state.MediaInput
@@ -313,6 +316,53 @@ class TurntableHostTest {
         rule.waitForIdle()
         assertEquals(item.id, (state.top as Page.GamePage).item.id)
         assertEquals(MediaItem.Shot("https://x/1.png"), MediaReducer.viewed(state))
+    }
+
+    @Test
+    fun `the right stick scrolls the media with its vertical axis only while browsing`() {
+        val loaded = StoreFixtures.loaded()
+        val item = Turntable.item(loaded)!!
+        val media = GameMedia(shots = (1..6).map { "https://x/$it.png" })
+        show(StoreReducer.reduce(loaded, MediaInput.Loaded(item.gameKey!!, media)).state)
+        fun offset() = rule.onNodeWithTag("bottom:media").fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        fun tilt(x: Float, y: Float) {
+            rule.runOnUiThread {
+                RightStick.set(x, y)
+                Snapshot.sendApplyNotifications()
+            }
+            rule.mainClock.advanceTimeBy(250)
+        }
+        rule.mainClock.autoAdvance = false
+        try {
+            tilt(1f, 0.1f)
+            assertEquals(0f, offset(), 0f)
+            tilt(0f, 0.5f)
+            val slow = offset()
+            assertTrue("a light tilt scrolls down", slow > 0f)
+            tilt(0f, 1f)
+            val fast = offset()
+            assertTrue(fast - slow > slow)
+            tilt(0f, 0f)
+            assertEquals(fast, offset(), 0f)
+
+            press(Button.SELECT)
+            rule.mainClock.advanceTimeBy(SendFlight.arriveMs(cart = false) + SendFlight.IN_MS + 64L)
+            tilt(0f, -1f)
+            tilt(0f, 0f)
+            assertTrue(state.turn.inspect)
+            assertEquals(fast, offset(), 0f)
+            press(Button.B)
+            rule.mainClock.advanceTimeBy(SendFlight.OUT_MS + 64L)
+            tilt(0f, -1f)
+            assertTrue(offset() < fast)
+            rule.mainClock.advanceTimeBy(1_000)
+            assertEquals(0f, offset(), 0f)
+            assertFalse(state.turn.inspect)
+        } finally {
+            rule.runOnUiThread { RightStick.set(0f, 0f) }
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

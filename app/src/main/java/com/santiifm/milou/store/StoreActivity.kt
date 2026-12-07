@@ -147,7 +147,7 @@ abstract class StoreActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean = super.dispatchTouchEvent(ev).also { TouchModeExit.after(ev, this) }
 
-    /** The right stick turns the open game ([RightStick]); the event goes on, so the left stick still makes D-pad keys. */
+    /** Share the right stick with the active view. Forward the event so the left stick still makes D-pad keys. */
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (ev.isFromSource(InputDevice.SOURCE_JOYSTICK) && ev.action == MotionEvent.ACTION_MOVE) {
             RightStick.set(ev.getAxisValue(MotionEvent.AXIS_Z), ev.getAxisValue(MotionEvent.AXIS_RZ))

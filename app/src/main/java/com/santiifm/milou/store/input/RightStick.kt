@@ -4,10 +4,8 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /**
- * The controller's right stick (the Odin's AXIS_Z across, AXIS_RZ down), from the store's activity to what turns a game
- * with it: the top screen's game page ([com.santiifm.milou.store.stage3d.stage.PageStage3d]) and the bottom screen's
- * inspected medium ([com.santiifm.milou.store.stage3d.turntable.TurntableDriver]); each acts only while it shows one. Each axis is
- * -1..1 past its dead zone ([DEAD]). The left stick stays the D-pad (Android makes keys of it). Main thread only.
+ * The controller's right stick (AXIS_Z across, AXIS_RZ down). The active view uses it to scroll the game's media
+ * or turn its 3D model. Each axis is -1..1 past its dead zone ([DEAD]). Main thread only.
  */
 object RightStick {
     var x = 0f

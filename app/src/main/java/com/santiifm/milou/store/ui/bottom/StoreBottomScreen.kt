@@ -142,6 +142,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                 transitionSpec = { panelMove(initialState.depth, targetState.depth, still) },
             ) { panel ->
                 val v = panel.view
+                val stickScroll = v == view && !state.turn.inspect
                 // The game's media column runs from the screen's top edge to its bottom one (the details keep their
                 // margins), unless the download strip is under it.
                 val beside = v is BottomView.Details || v is BottomView.Console
@@ -150,7 +151,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                 val edge = if (strip == null && !beside) EDGE_MARGIN.dp else 0.dp
                 Box(Modifier.fillMaxSize().padding(top = TURNTABLE_Y.dp - head, bottom = edge)) {
                     when (v) {
-                        is BottomView.Details -> DetailsPanel(v.details, { dim }, tap, remove, head, foot, { ShopMedia(state, v.details.item, dispatch) }) {
+                        is BottomView.Details -> DetailsPanel(v.details, { dim }, tap, remove, head, foot, { ShopMedia(state, v.details.item, dispatch, stickScroll) }) {
                             val game = remember(state.data, v.details) { TurntableGame.of(state.data, v.details.item, v.details.action) }
                             TurntableHost(game, v.details.item, state.turn, dispatch)
                         }
@@ -158,7 +159,7 @@ fun StoreBottomScreen(state: StoreState, dispatch: (StoreInput) -> Unit) {
                         is BottomView.Remove -> RemoveCard(v.card, tap)
                         is BottomView.Keyboard -> KeyboardPanel(v.keyboard, tap)
                         is BottomView.Downloads -> DownloadsStrip(v.strip, tap)
-                        is BottomView.Console -> ConsolePanel(v.console, { dim }, tap, head, foot, { g -> ShopMedia(state, g.item, dispatch) }) { g ->
+                        is BottomView.Console -> ConsolePanel(v.console, { dim }, tap, head, foot, { g -> ShopMedia(state, g.item, dispatch, stickScroll) }) { g ->
                             val game = remember(state.data, g) { TurntableGame.of(state.data, g.item, g.action) }
                             TurntableHost(game, g.item, state.turn, dispatch)
                         }
@@ -231,7 +232,7 @@ private fun MiniStrip(m: MiniStripModel, onTap: () -> Unit) {
 
 /** Milou r: the game's media down the left side ([MediaColumn]); a tap opens its page with the viewer on the tile. */
 @Composable
-private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput) -> Unit) {
+private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput) -> Unit, stickScroll: Boolean) {
     val media = remember(state.data.media, item.gameKey) { MediaStrip.items(state.data, item.gameKey) }
     // Its media looked up (a game without a key has none to look up).
     val loaded = item.gameKey.let { it == null || it in state.data.media.games }
@@ -242,6 +243,7 @@ private fun ShopMedia(state: StoreState, item: StoreItem, dispatch: (StoreInput)
             dispatch(MediaInput.Tap(MediaTap.Tile(i, leavesPage = true, itemId = media[i].id)))
         },
         onFailed = { dispatch(MediaInput.ImageFailed(it)) },
+        stickEnabled = stickScroll,
         onPull = { dispatch(StoreInput.Inspect(item.id, on = true)) },
     )
 }

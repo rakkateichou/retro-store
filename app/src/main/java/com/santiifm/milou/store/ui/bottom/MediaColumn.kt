@@ -3,9 +3,11 @@ package com.santiifm.milou.store.ui.bottom
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,11 +22,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.santiifm.milou.store.input.RightStick
 import com.santiifm.milou.store.media.TrailerThumbs
 import com.santiifm.milou.store.model.ObjectFormat
 import com.santiifm.milou.store.model.ScreenShape
@@ -65,7 +71,7 @@ import com.santiifm.milou.store.ui.theme.Retro
 /**
  * Milou r: the game under the cursor's media on the bottom screen, where the turntable stood (the owner's change):
  * the trailer (YouTube's thumbnail with a play glyph), then the gameplay shots and the title screen at the console's
- * screen shape, top to bottom, scrolled with a finger. A tap opens the game's page with the viewer on that tile. Until
+ * screen shape, top to bottom, scrolled with a finger or the right stick. A tap opens the game's page with the viewer on that tile. Until
  * the media come ([loaded]) nothing: the shots come straight in, no box art showing first (the owner's ask); the box
  * art only for a game with none. Pulled down from its top far enough ([ColumnPull]), its medium comes down to be
  * looked at ([onPull]), its little picture turning in the gap as the finger pulls.
@@ -78,11 +84,13 @@ fun MediaColumn(
     onTile: (Int) -> Unit,
     onFailed: (String) -> Unit,
     modifier: Modifier = Modifier,
+    stickEnabled: Boolean = true,
     onPull: () -> Unit = {},
 ) {
     // A new game's column starts at its top.
     key(item.id) {
         val scroll = rememberScrollState()
+        if (stickEnabled) StickScroll(scroll)
         val density = LocalDensity.current
         // How far it is pulled down (dp), and the latest onPull.
         val pull = remember { mutableFloatStateOf(0f) }
@@ -136,6 +144,28 @@ fun MediaColumn(
             media.forEachIndexed { i, m -> ColumnTile(m, if (m is MediaItem.Video) VIDEO_SHAPE else shape, pixel && m !is MediaItem.Video, { onTile(i) }, onFailed) }
         }
         PullPicture(format, { pull.floatValue }, Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+/** Tilt sets the scroll speed. At either end the column waits for the stick to turn back. */
+@Composable
+private fun StickScroll(scroll: ScrollState) {
+    val y by produceState(initialValue = RightStick.y) {
+        value = RightStick.y
+        val stop = RightStick.listen { value = RightStick.y }
+        awaitDispose(stop)
+    }
+    val speed = with(LocalDensity.current) { 520.dp.toPx() }
+    if ((y > 0f && scroll.canScrollForward) || (y < 0f && scroll.canScrollBackward)) {
+        LaunchedEffect(scroll, speed) {
+            var last = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val seconds = ((now - last) / 1e9f).coerceIn(0f, 0.05f)
+                last = now
+                if (!scroll.isScrollInProgress) scroll.scrollBy(y * speed * seconds)
+            }
         }
     }
 }
