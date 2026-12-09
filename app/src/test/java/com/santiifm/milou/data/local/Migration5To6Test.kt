@@ -8,7 +8,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.platform.app.InstrumentationRegistry
 import com.santiifm.milou.di.DatabaseModule
-import com.santiifm.milou.store.catalog.GameCatalog
+import com.santiifm.milou.store.catalog.testCatalog
 import com.santiifm.milou.store.catalog.StoreGamesBuilder
 import com.santiifm.milou.store.model.GameKey
 import kotlinx.coroutines.runBlocking
@@ -75,7 +75,7 @@ class Migration5To6Test {
         try {
             assertEquals(listOf(PSX), StoreGamesBuilder(db.storeGamesDao()).rebuildStale())
 
-            val ff7 = GameCatalog(db.storeGamesDao()).game(GameKey(PSX, "final fantasy vii"))!!
+            val ff7 = testCatalog(db.storeGamesDao()).game(GameKey(PSX, "final fantasy vii"))!!
             assertEquals(1_381_268_178L, ff7.defaultSize)
             assertEquals(1, ff7.versionCount)
             assertTrue("the RetroAchievements set has the same version", ff7.hasAchievements)

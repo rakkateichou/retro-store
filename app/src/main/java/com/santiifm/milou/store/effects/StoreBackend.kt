@@ -26,6 +26,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -125,8 +126,8 @@ class CatalogBackend @Inject constructor(
 ) : StoreBackend {
     override suspend fun featured(seed: Long): List<Game> {
         val rotating = catalog.featuredSample(seed, FEATURED_MAX)
-        val curated = catalog.games(featuredList.keys)
-        val rated = catalog.games(metaSource.mostRated(FEATURED_MAX * 2))
+        val curated = catalog.recommendedGames(featuredList.keys)
+        val rated = catalog.recommendedGames(metaSource.mostRated(FEATURED_MAX * 2))
         val highlights = GameCatalog.interleave(listOf(curated, rated), curated.size + rated.size)
         return pickFeatured(GameCatalog.interleave(listOf(rotating, highlights), rotating.size + highlights.size))
     }
@@ -141,8 +142,10 @@ class CatalogBackend @Inject constructor(
 
     override suspend fun libraryFiles(): List<LibraryFile> = catalog.libraryFiles()
 
-    override val changes: Flow<Unit> =
-        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, INSTALLS, INSTALL_FILES).map { }
+    override val changes: Flow<Unit> = merge(
+        db.invalidationTracker.createFlow(STORE_GAMES, LIBRARY_ENTRIES, INSTALLS, INSTALL_FILES).map { },
+        catalog.recommendationChanges,
+    )
 
     override val metaChanges: Flow<Unit> = db.invalidationTracker.createFlow(GAME_META).map { }
 

@@ -72,6 +72,7 @@ sealed interface StoreInput {
     data class MetaLoaded(val meta: Map<GameKey, GameMeta>) : DataChanged
 
     /** The games like [key] ([com.santiifm.milou.store.catalog.GameCatalog.similar]). */
+    data class SimilarStale(val keys: Set<GameKey>) : DataChanged
     data class SimilarLoaded(val key: GameKey, val games: List<Game>) : DataChanged
 
     data class ConsoleLoaded(val consoleId: String, val from: Int, val games: List<Game>, val complete: Boolean, val browse: ConsoleBrowse = ConsoleBrowse()) : DataChanged

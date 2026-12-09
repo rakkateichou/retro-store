@@ -13,6 +13,9 @@ import com.santiifm.milou.store.model.Shelf
 import com.santiifm.milou.store.model.ShelfKind
 import com.santiifm.milou.store.model.StoreConsole
 import com.santiifm.milou.store.model.Version
+import com.santiifm.milou.store.steam.SteamVisibility
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -25,7 +28,9 @@ import javax.inject.Singleton
  * catalog games. Reads the tables [StoreGamesBuilder] fills; every call runs on IO.
  */
 @Singleton
-class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
+class GameCatalog @Inject constructor(private val dao: StoreGamesDao, private val steam: SteamVisibility) {
+    val recommendationChanges = steam.filters.drop(1).map { Unit }
+
     /** The consoles that have games, in shelf order. */
     suspend fun consoles(): List<StoreConsole> = io {
         dao.consolesWithGames()
@@ -57,7 +62,8 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         val picked = games(picks.consoles.values.flatten() + picks.genres.flatMap { it.second } + picks.discover)
             .associateBy { it.key }
         fun shelf(keys: List<GameKey>) = keys.mapNotNull { picked[it] }
-        val shelfGames = dao.consoleShelves(perShelf).groupBy { it.game.consoleId }
+        val shelfGames = dao.consoleShelves(perShelf)
+            .filter { steam.recommends(it.game.consoleId, it.game.titleKey) }.groupBy { it.game.consoleId }
         val consoleShelves = consoles.map { c ->
             val games = (shelf(picks.consoles[c.id].orEmpty()) + shelfGames[c.id].orEmpty().map { it.toGame() })
                 .distinctBy { it.key }.take(perShelf)
@@ -70,7 +76,7 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         // The library's other files only fill what its games leave of the shelf: finding them reads every entry.
         val libraryFiles = if (libraryGames.size < perShelf) libraryFiles().take(perShelf - libraryGames.size) else emptyList()
         val shelves = buildList {
-            add(Shelf(ShelfKind.FEATURED, "Featured", null, games(featured)))
+            add(Shelf(ShelfKind.FEATURED, "Featured", null, recommendedGames(featured)))
             add(Shelf(ShelfKind.DISCOVER, "Discover", null, shelf(picks.discover)))
             addAll(consoleShelves.take(2))
             addAll(genreShelves.take(1))
@@ -97,7 +103,8 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
             candidates += dao.similar(patterns.first(), patterns.getOrElse(1) { "" }, patterns.getOrElse(2) { "" },
                 own.genres, own.developer?.takeIf { it.isNotBlank() }, SIMILAR_COUNT * 2)
         }
-        games(Recommendations.rank(own, candidates, SIMILAR_COUNT))
+        val eligible = candidates.filter { steam.recommends(it.consoleId, it.titleKey) }
+        games(Recommendations.rank(own, eligible, SIMILAR_COUNT))
     }
 
     /** What [seed] picks for the shelves, and what it was picked from: the store reloads its shelves after every change. */
@@ -116,9 +123,10 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
      * the games in the library when it picks, and keeps them after (a game got from it stays where it was).
      */
     private suspend fun picks(seed: Long, perShelf: Int): Picks {
-        val stamp = Triple(seed, perShelf, dao.metaStamps())
+        val stamp = Triple(seed, perShelf, dao.metaStamps()) to steam.filters.value
         picked?.let { (at, picks) -> if (at == stamp) return picks }
-        val consoles = Discovery.distinct(dao.ratedPools(1, CONSOLE_POOL)).groupBy { it.consoleId }
+        val eligible = dao.ratedPools(1, CONSOLE_POOL).filter { steam.recommends(it.consoleId, it.titleKey) }
+        val consoles = Discovery.distinct(eligible).groupBy { it.consoleId }
             .mapValues { (id, keys) -> Discovery.shuffled(keys, seed, id).take(perShelf) }
         val discover = sample(seed, perShelf, "Discover", unowned = true)
         val achievements = sample(seed, perShelf, "With achievements", achievements = true)
@@ -141,7 +149,8 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
                                achievements: Boolean = false, genre: String? = null): List<GameKey> {
         val shelfSeed = seed xor shelf.hashCode().toLong()
         val (mul, add) = Discovery.order(shelfSeed)
-        val pools = dao.shelfSample(mul, add, limit, unowned, achievements, genre).groupBy { it.consoleId }
+        val pools = dao.shelfSample(mul, add, limit, unowned, achievements, genre)
+            .filter { steam.recommends(it.consoleId, it.titleKey) }.groupBy { it.consoleId }
         return interleave(pools.values.shuffled(kotlin.random.Random(shelfSeed)), limit)
     }
 
@@ -152,6 +161,10 @@ class GameCatalog @Inject constructor(private val dao: StoreGamesDao) {
         else dao.browseConsole(consoleId, offset, limit, browse.sort.name, browse.filter.name)
         rows.map { it.toGame() }
             .also { Log.d(TAG, "console page $consoleId @$offset: ${it.size} in ${SystemClock.elapsedRealtime() - start} ms") }
+    }
+
+    suspend fun recommendedGames(keys: List<GameKey>): List<Game> = io {
+        games(keys).filter { steam.recommends(it.consoleId, it.key.titleKey) }
     }
 
     suspend fun game(key: GameKey): Game? = games(listOf(key)).firstOrNull()

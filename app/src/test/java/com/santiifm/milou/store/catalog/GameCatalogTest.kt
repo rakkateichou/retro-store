@@ -14,6 +14,9 @@ import com.santiifm.milou.store.catalog.CatalogFixtures.PSP
 import com.santiifm.milou.store.catalog.CatalogFixtures.PSX
 import com.santiifm.milou.store.catalog.CatalogFixtures.RA
 import com.santiifm.milou.store.catalog.CatalogFixtures.entity
+import com.santiifm.milou.store.StorePrefs
+import com.santiifm.milou.store.steam.SteamFilter
+import com.santiifm.milou.store.steam.SteamVisibility
 import com.santiifm.milou.store.meta.GameMetaEntity
 import com.santiifm.milou.store.meta.GameMetaImportEntity
 import com.santiifm.milou.store.model.ConsoleBrowse
@@ -46,7 +49,7 @@ class GameCatalogTest {
     @Before
     fun setUp(): Unit = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context, MilouDatabase::class.java).build()
-        catalog = GameCatalog(db.storeGamesDao())
+        catalog = testCatalog(db.storeGamesDao())
         db.consoleDao().insertConsoles(listOf(console(PSX, "Playstation"), console(GB, "Gameboy"), console(GBA, "Gameboy Advance")))
         db.downloadableFileDao().insertAll(
             FF7.map { (name, size, source) -> entity(PSX, name, size, source) } + listOf(
@@ -319,7 +322,7 @@ class GameCatalogTest {
         library(GB, "/ROMs/gb/Alleyway (World).zip", "alleyway (world)", 20_000)
         library(PSX, "/ROMs/psx/Ape Escape (USA).7z", "ape escape (usa)", 300_000_000)
         val dao = Counting(db.storeGamesDao())
-        val catalog = GameCatalog(dao)
+        val catalog = testCatalog(dao)
 
         val full = catalog.shelves(perShelf = 2).single { it.kind == ShelfKind.LIBRARY }
         assertEquals(setOf(PSX, GB), full.games.map { it.consoleId }.toSet())
@@ -353,6 +356,45 @@ class GameCatalogTest {
         assertEquals(listOf("Final Fantasy VII"), names(ConsoleBrowse(ConsoleSort.NEWEST), offset = 1))
         assertEquals(listOf("Ape Escape"), names(ConsoleBrowse(ConsoleSort.NEWEST, ConsoleFilter.OWNED)))
         assertEquals(listOf("Final Fantasy VII", "Ape Escape"), names(ConsoleBrowse(ConsoleSort.POPULAR, ConsoleFilter.ACHIEVEMENTS), limit = 10))
+    }
+
+    @Test
+    fun `Steam filters apply to recommendations even when the game is installed`() = runBlocking {
+        val steam = "steam"
+        val rdr = GameKey(steam, "1174180")
+        val elden = GameKey(steam, "1245620")
+        val portal = GameKey(steam, "620")
+        val source = GameKey(PSX, "ape escape")
+        db.consoleDao().insertConsole(console(steam, "Steam"))
+        val rows = listOf(rdr to "Red Dead Redemption 2", portal to "Portal 2", elden to "Elden Ring").map { (key, title) ->
+            StoreGameEntity(steam, key.titleKey, title, title, -key.titleKey.toLong(), "", 0, 0, 1, 1, 0, false)
+        }
+        db.storeGamesDao().replaceConsole(steam, rows, rows.map { StoreGameKeyEntity(steam, it.titleKey, it.titleKey) },
+            StoreBuildEntity(steam, rows.size, -620, StoreGamesBuilder.RULES, 1))
+        meta(steam, rated(rdr.titleKey, 10, 100, "Adventure"), rated(portal.titleKey, 11, 90, "Adventure"))
+        meta(PSX, rated(source.titleKey, 12, 80, "Adventure"))
+        library(steam, "gamenative://run?appid=1174180", rdr.titleKey, 0)
+
+        val prefs = StorePrefs(context)
+        val catalog = GameCatalog(db.storeGamesDao(), SteamVisibility(context, prefs))
+        for (hide in listOf(true, false, true)) {
+            prefs.setSteamFilter(SteamFilter.HIGH_REQUIREMENTS, hide)
+            val keys = listOf(rdr, portal)
+            val shelves = catalog.shelves(featured = keys, perShelf = 20)
+            val lists = listOf(
+                catalog.recommendedGames(keys), catalog.featuredSample(0, 20), catalog.similar(source),
+                shelves.single { it.kind == ShelfKind.CONSOLE && it.consoleId == steam }.games,
+                shelves.single { it.kind == ShelfKind.FEATURED }.games,
+            )
+            for (games in lists) {
+                assertTrue(games.any { it.key == portal })
+                assertEquals(!hide, games.any { it.key == rdr })
+            }
+            val discover = catalog.discover(0, 20).map { it.key }
+            assertTrue(portal in discover)
+            assertEquals(!hide, elden in discover)
+            assertTrue(catalog.library().any { it.key == rdr })
+        }
     }
 
     @Test

@@ -24,17 +24,18 @@ MULTIPLAYER = {"multi-player", "mmo", "co-op", "online co-op", "lan co-op", "sha
 # Desktop GPU floors are combined with RAM and API/CPU requirements. Only classify a
 # list when every named alternative is recognised; integrated alternatives stay visible.
 GPU_MODELS = {
-    "gtx": {960, 970, 980, 1050, 1060, 1070, 1080, 1650, 1660},
+    "gtx": {770, 780, 960, 970, 980, 1050, 1060, 1070, 1080, 1650, 1660},
     "rtx": {2050, 2060, 2070, 2080, 3050, 3060, 3070, 3080, 3090, 4050, 4060, 4070, 4080, 4090,
             5050, 5060, 5070, 5080, 5090},
+    "r9": {280, 285, 290, 380, 390},
     "rx": {470, 480, 560, 570, 580, 590, 5500, 5600, 5700, 6500, 6600, 6650, 6700, 6750, 6800, 6900,
            6950, 7600, 7700, 7800, 7900, 9060, 9070},
     "arc": {380, 580, 750, 770, 570},
 }
-STRONG_GPU = {"gtx": {1070, 1080}, "rtx": GPU_MODELS["rtx"] - {2050},
+STRONG_GPU = {"r9": set(), "gtx": {1070, 1080}, "rtx": GPU_MODELS["rtx"] - {2050},
               "rx": {5600, 5700, 6600, 6650, 6700, 6750, 6800, 6900, 6950, 7600, 7700, 7800, 7900, 9060, 9070},
               "arc": {580, 750, 770, 570}}
-GPU = re.compile(r"(?:(?:nvidia|geforce|amd|radeon|intel)\s*)*(gtx|rtx|rx|arc)[ -]*[ab]?(\d{3,4})"
+GPU = re.compile(r"(?:(?:nvidia|geforce|amd|radeon|intel)\s*)*(gtx|rtx|rx|r9|arc)[ -]*[ab]?(\d{3,4})"
                  r"\s*(?:xtx|xt|ti|super)?\s*(?:(?:with\s+)?\(?\s*(?:vram\s*)?(\d+(?:\.\d+)?)\s*(gb|mb)"
                  r"(?:\s*(?:of\s+)?(?:vram|gddr\d\w*))?\s*\)?)?")
 TAGS = re.compile(r"<[^>]*>")
@@ -58,7 +59,8 @@ def high_requirements(minimum):
     if ram < 8:
         return False
     graphics = fields.get("graphics", "")
-    graphics = re.sub(r"\b(?:nvidia\s+(?:geforce\s+)?|geforce\s+)(9[678]0|10[5678]0|16[56]0)\b", r"gtx \1", graphics)
+    graphics = re.sub(r"\b(?:nvidia\s+(?:geforce\s+)?|geforce\s+)(7[78]0|9[678]0|10[5678]0|16[56]0)\b", r"gtx \1", graphics)
+    graphics = re.sub(r"\br9([ -]*\d{3})x\b", r"r9\1", graphics)
     graphics = re.sub(r"\((?:rx|rtx|gtx|arc)\s*(?:\d+\s+or (?:above|higher|better)|series) required\)", "", graphics)
     graphics = re.sub(r",\s*(?=\d+\s*(?:gb|mb)\b)", " ", graphics)
     graphics = re.sub(r"\s+or (?:better|higher|equivalent|greater|above)\b", "", graphics)
@@ -70,12 +72,13 @@ def high_requirements(minimum):
         memory = float(gpu[3] or 0) / (1024 if gpu[4] == "mb" else 1)
         alternatives.append((int(gpu[2]) in STRONG_GPU[gpu[1]], memory))
     # Twelve GB of system RAM beside a desktop GPU is significant even for a 3 GB card.
-    # At 8 GB, require a stronger GPU floor or multiple signals of a heavier DX12 game.
+    # At 8 GB, a very large install alongside these GPUs can also flag games without a DX12 minimum.
     dx12 = re.search(r"\b12\b", fields.get("directx", ""))
     notes = fields.get("processor", "") + " " + fields.get("additional notes", "")
     avx = re.search(r"\b(?:requires?\s+avx2?|avx2?(?:\s+instruction sets?|\s+support)?\s+(?:is\s+)?required)\b", notes)
-    heavy_dx12 = dx12 and (avx or all(vram >= 4 for _, vram in alternatives) or gigabytes(fields.get("storage", "")) >= 50)
-    return ram >= 12 or all(strong or vram >= 6 for strong, vram in alternatives) or bool(heavy_dx12)
+    storage = gigabytes(fields.get("storage", ""))
+    heavy_dx12 = dx12 and (avx or all(vram >= 4 for _, vram in alternatives) or storage >= 50)
+    return ram >= 12 or storage >= 100 or all(strong or vram >= 6 for strong, vram in alternatives) or bool(heavy_dx12)
 
 
 def flags(categories, minimum):

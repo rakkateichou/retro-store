@@ -52,7 +52,7 @@ class CatalogBenchmarkTest {
         }
         db = DatabaseModule.provideDatabase(context)
         StoreGamesBuilder(db.storeGamesDao()).rebuildStale()
-        catalog = GameCatalog(db.storeGamesDao())
+        catalog = testCatalog(db.storeGamesDao())
     }
 
     @After

@@ -140,7 +140,7 @@ class StoreGamesBuilderTest {
         assertTrue("super irmaos (brazil) (en) (unl)" in keys(NES, "super mario bros."))
         assertTrue("the other title's key is a key of it", "super irmaos" in keys(NES, "super mario bros."))
 
-        val catalog = GameCatalog(db.storeGamesDao())
+        val catalog = testCatalog(db.storeGamesDao())
         assertEquals("a key made from the other title finds the game", GameKey(NES, "super mario bros."), catalog.game(GameKey(NES, "super irmaos"))?.key)
         assertEquals(
             listOf(GameKey(NES, "super mario bros.")),

@@ -8,7 +8,7 @@ import com.santiifm.milou.data.library.LibraryTestKit
 import com.santiifm.milou.data.library.RemovalResult
 import com.santiifm.milou.data.local.entity.InstallEntity
 import com.santiifm.milou.data.local.entity.InstallFileEntity
-import com.santiifm.milou.store.catalog.GameCatalog
+import com.santiifm.milou.store.catalog.testCatalog
 import com.santiifm.milou.store.catalog.StoreGamesBuilder
 import com.santiifm.milou.store.catalog.StoreBuildEntity
 import com.santiifm.milou.store.catalog.StoreGameEntity
@@ -58,7 +58,7 @@ class CatalogBackendTest {
         kit.consoles(PSP, SNES, DS, PSX, "future")
         val db = kit.db
         backend = CatalogBackend(
-            catalog = GameCatalog(db.storeGamesDao()),
+            catalog = testCatalog(db.storeGamesDao()),
             featuredList = FeaturedList(kit.app),
             metaSource = metaSource,
             db = db,

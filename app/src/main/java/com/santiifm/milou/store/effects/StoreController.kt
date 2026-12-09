@@ -59,6 +59,7 @@ class StoreController(
     private val media = MediaEffects(mediaSource, scope, state, dispatch)
     private val jobs = Any()
     private val catalogLock = Mutex()
+    private val similarLock = Mutex()
     private var focusJob: Job? = null
     private var searchJob: Job? = null
     private val consoleJobs = HashMap<String, Job>()
@@ -71,6 +72,7 @@ class StoreController(
             backend.changes.onStart { emit(Unit) }.conflate().collect {
                 loadStore()
                 refreshPages()
+                refreshSimilar()
                 // A library scan or a catalog update changes the tables many times: one reload per half second.
                 delay(RELOAD_GAP_MS)
             }
@@ -243,7 +245,18 @@ class StoreController(
         }
     }
 
-    private suspend fun loadSimilar(key: GameKey) = guard("similar") {
+    private suspend fun refreshSimilar() = similarLock.withLock {
+        val s = state()
+        val loaded = s.data.similar.keys
+        val open = s.stack.filterIsInstance<Page.GamePage>().mapNotNull { it.item.gameKey }.toSet()
+        val stale = loaded - open
+        if (stale.isNotEmpty()) dispatch(StoreInput.SimilarStale(stale))
+        for (key in open.intersect(loaded)) readSimilar(key)
+    }
+
+    private suspend fun loadSimilar(key: GameKey) = similarLock.withLock { readSimilar(key) }
+
+    private suspend fun readSimilar(key: GameKey) = guard("similar") {
         dispatch(StoreInput.SimilarLoaded(key, backend.similar(key)))
     }
 

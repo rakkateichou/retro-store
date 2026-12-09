@@ -1,6 +1,11 @@
 package com.santiifm.milou.store.steam
 
+import android.content.Context
+import com.santiifm.milou.store.StorePrefs
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.nio.ByteBuffer
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /** Each sorted record from tools/steam-filters is a four-byte ID, one flag byte and a two-byte year. */
 internal class SteamListings(bytes: ByteArray) {
@@ -21,6 +26,20 @@ internal class SteamListings(bytes: ByteArray) {
 
 internal data class SteamListing(val flags: Int, val year: Int?)
 
+@Singleton
+class SteamVisibility @Inject constructor(@ApplicationContext context: Context, prefs: StorePrefs) {
+    val filters = prefs.steamFilters
+    internal val listings by lazy {
+        context.assets.open("steam/listings.bin").use { SteamListings(it.readBytes()) }
+    }
+
+    fun recommends(consoleId: String, titleKey: String): Boolean {
+        if (consoleId != SteamLibrary.PLATFORM) return true
+        val id = titleKey.toIntOrNull() ?: return true
+        return filters.value.allows(listings[id]?.flags ?: 0)
+    }
+}
+
 enum class SteamFilter(val flag: Int, val key: String) {
     HIGH_REQUIREMENTS(1, "steam_hide_demanding"),
     MULTIPLAYER_ONLY(2, "steam_hide_multiplayer"),
@@ -28,6 +47,7 @@ enum class SteamFilter(val flag: Int, val key: String) {
 
 data class SteamFilters(val hidden: Set<SteamFilter> = SteamFilter.entries.toSet()) {
     private val mask = hidden.fold(0) { flags, filter -> flags or filter.flag }
-    fun show(game: SteamGame, flags: Int): Boolean = game.installed || (flags and mask) == 0
+    fun allows(flags: Int): Boolean = (flags and mask) == 0
+    fun show(game: SteamGame, flags: Int): Boolean = game.installed || allows(flags)
     fun with(filter: SteamFilter, on: Boolean) = SteamFilters(if (on) hidden + filter else hidden - filter)
 }

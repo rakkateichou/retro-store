@@ -74,6 +74,24 @@ class StoreControllerTest {
     }
 
     @Test
+    fun `catalog changes refresh recommendations in the back stack and forget closed pages`() = runTest {
+        controller()
+        val previous = StoreFixtures.game(PSX, "Previous")
+        val current = StoreFixtures.game(PSP, "Current")
+        val closed = StoreFixtures.game(GBA, "Closed")
+        val hidden = StoreFixtures.game("steam", "Red Dead Redemption 2")
+        val cached = listOf(previous, current, closed).associate { it.key to listOf(hidden) }
+        state = state.copy(stack = listOf(previous, current).map { Page.GamePage(StoreItem.OfGame(it)) },
+            data = state.data.copy(similar = cached))
+
+        backend.changeFlow.tryEmit(Unit)
+        advanceTimeBy(StoreController.RELOAD_GAP_MS + 1)
+        runCurrent()
+        assertEquals(setOf(previous.key, current.key), state.data.similar.keys)
+        assertTrue(state.data.similar.values.all { it.isEmpty() })
+    }
+
+    @Test
     fun `downloads arrive folded by game`() = runTest {
         controller()
         backend.downloadList.value = listOf(

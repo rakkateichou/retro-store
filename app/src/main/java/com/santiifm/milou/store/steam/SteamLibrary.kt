@@ -13,7 +13,6 @@ import com.santiifm.milou.data.local.MilouDatabase
 import com.santiifm.milou.data.local.entity.ConsoleEntity
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.LibraryEntryEntity
-import com.santiifm.milou.store.StorePrefs
 import com.santiifm.milou.store.catalog.StoreBuildEntity
 import com.santiifm.milou.store.catalog.StoreGameEntity
 import com.santiifm.milou.store.catalog.StoreGameKeyEntity
@@ -42,16 +41,12 @@ class SteamLibrary @Inject constructor(
     private val db: MilouDatabase,
     private val locator: LibraryLocator,
     private val notifier: FrontendNotifier,
-    private val prefs: StorePrefs,
+    private val visibility: SteamVisibility,
     private val artwork: SteamArtwork,
     private val storefront: SteamStorefront,
 ) {
     private val lock = Mutex()
     private var retryPagesAt = 0L
-
-    private val listings by lazy {
-        context.assets.open("steam/listings.bin").use { SteamListings(it.readBytes()) }
-    }
 
     suspend fun refresh() = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -67,15 +62,15 @@ class SteamLibrary @Inject constructor(
                         buildList {
                             while (it.moveToNext()) {
                                 val appId = it.getInt(id)
-                                val year = if (releaseYear >= 0 && !it.isNull(releaseYear)) it.getInt(releaseYear) else listings[appId]?.year
+                                val year = if (releaseYear >= 0 && !it.isNull(releaseYear)) it.getInt(releaseYear) else visibility.listings[appId]?.year
                                 add(SteamGame(appId, it.getString(name), it.getInt(installed) != 0, year))
                             }
                         }
                     }
                 } else emptyList()
                 artwork.prefetch(shared.associate { it.appId to it.name })
-                val filters = prefs.steamFilters.value
-                val games = shared.filter { filters.show(it, listings[it.appId]?.flags ?: 0) }
+                val filters = visibility.filters.value
+                val games = shared.filter { filters.show(it, visibility.listings[it.appId]?.flags ?: 0) }
                 if (games.isEmpty() && db.consoleDao().getConsoleById(PLATFORM) == null) return@withLock
                 if (games.isNotEmpty() && locator.libraryModeActive()) {
                     val root = locator.root()

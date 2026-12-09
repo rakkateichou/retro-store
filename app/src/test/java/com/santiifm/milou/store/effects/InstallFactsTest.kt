@@ -1,6 +1,7 @@
 package com.santiifm.milou.store.effects
 
 import com.santiifm.milou.data.library.LibraryTestKit
+import com.santiifm.milou.store.catalog.testCatalog
 import com.santiifm.milou.store.catalog.GameCatalog
 import com.santiifm.milou.store.catalog.StoreGamesBuilder
 import com.santiifm.milou.store.model.GameFacts
@@ -41,7 +42,7 @@ class InstallFactsTest {
     fun setUp() {
         kit = LibraryTestKit(RuntimeEnvironment.getApplication(), tmp.root)
         installs = InstallFacts(kit.db.libraryDao(), kit.db.consoleDao(), kit.locator, kit.settings, kit.fs)
-        catalog = GameCatalog(kit.db.storeGamesDao())
+        catalog = testCatalog(kit.db.storeGamesDao())
     }
 
     @After

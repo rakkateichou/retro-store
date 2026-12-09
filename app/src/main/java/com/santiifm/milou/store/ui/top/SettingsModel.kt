@@ -174,10 +174,10 @@ data class SettingsModel(
             is SettingsRow.SteamVisibility -> when (row.filter) {
                 SteamFilter.HIGH_REQUIREMENTS -> SettingRowModel(row.key, "Hide demanding Steam games", null,
                     SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
-                    help = "Estimate hardware demand from the minimum graphics card, memory, DirectX and CPU instructions. Installed games stay visible.")
+                    help = "Hide Steam games with demanding minimum PC requirements from browsing and recommendations. Installed games stay available in your library and search.")
                 SteamFilter.MULTIPLAYER_ONLY -> SettingRowModel(row.key, "Hide multiplayer-only Steam games", null,
                     SettingKind.TOGGLE, on = row.filter in v.steamFilters.hidden,
-                    help = "Hide games Steam lists for multiplayer only. Games with single-player and installed games stay visible.")
+                    help = "Hide multiplayer-only Steam games from browsing and recommendations. Installed games stay available in your library and search.")
             }
             SettingsRow.Steam -> SettingRowModel(row.key, "Steam library", "Manage in GameNative", SettingKind.ACTION,
                 help = "Connect your signed-in Steam library. GameNative handles downloads, and installed games get a Cocoon shortcut.")

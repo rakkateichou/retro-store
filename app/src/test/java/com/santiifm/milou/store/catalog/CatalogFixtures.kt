@@ -2,7 +2,15 @@ package com.santiifm.milou.store.catalog
 
 import com.santiifm.milou.data.local.entity.DownloadableFileEntity
 import com.santiifm.milou.data.local.entity.withRomInfo
+import com.santiifm.milou.store.StorePrefs
 import com.santiifm.milou.store.model.CatalogFile
+import com.santiifm.milou.store.steam.SteamVisibility
+import org.robolectric.RuntimeEnvironment
+
+fun testCatalog(dao: StoreGamesDao): GameCatalog {
+    val context = RuntimeEnvironment.getApplication()
+    return GameCatalog(dao, SteamVisibility(context, StorePrefs(context)))
+}
 
 /** Catalog rows for the store's tests, parsed from their file names as the scrapers parse them. */
 object CatalogFixtures {

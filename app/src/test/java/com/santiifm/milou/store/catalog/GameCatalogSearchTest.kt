@@ -32,7 +32,7 @@ class GameCatalogSearchTest {
     @Before
     fun setUp(): Unit = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context, MilouDatabase::class.java).build()
-        catalog = GameCatalog(db.storeGamesDao())
+        catalog = testCatalog(db.storeGamesDao())
         db.consoleDao().insertConsoles(listOf(console(N64, "Nintendo 64"), console(GB, "Gameboy")))
         db.downloadableFileDao().insertAll(
             listOf(
@@ -110,8 +110,8 @@ class GameCatalogSearchTest {
     @Test
     fun `names that start with the query come from their index, as ranking every match gives them`() = runBlocking {
         val counting = CountingSearch(db.storeGamesDao())
-        val fast = GameCatalog(counting)
-        val ranked = GameCatalog(RankEverything(db.storeGamesDao()))
+        val fast = testCatalog(counting)
+        val ranked = testCatalog(RankEverything(db.storeGamesDao()))
         for (query in listOf("m", "s", "t", "mario", "mario k", "legend", "legend of", "the", "zel", "zelda o", "tetris", "pok", "sgb", "splosion", "64", "game")) {
             for (limit in listOf(1, 2, 3, 100)) {
                 assertEquals("\"$query\", $limit", ranked.search(query, limit).map { it.key }, fast.search(query, limit).map { it.key })

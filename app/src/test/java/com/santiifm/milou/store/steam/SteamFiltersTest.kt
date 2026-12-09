@@ -10,6 +10,8 @@ class SteamFiltersTest {
     @Test fun `the published minimums and multiplayer categories select the intended games`() {
         val demanding = SteamFilter.HIGH_REQUIREMENTS.flag
         val multiplayer = SteamFilter.MULTIPLAYER_ONLY.flag
+        assertEquals(demanding, index[1174180]?.flags) // Red Dead Redemption 2 has no DX12 minimum.
+        assertEquals(demanding or multiplayer, index[1404210]?.flags) // Red Dead Online
         assertEquals(demanding, index[1091500]?.flags) // Cyberpunk 2077
         assertEquals(demanding, index[1771300]?.flags) // Kingdom Come: Deliverance II
         assertEquals(demanding, index[2909400]?.flags) // Final Fantasy VII Rebirth repeats its GPU floor in parentheses.

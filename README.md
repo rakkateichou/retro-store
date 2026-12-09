@@ -129,7 +129,9 @@ To refresh the bundled data, run `python tools/abandonware-index/build.py <cache
 
 In Retro Store, press Start, open **Catalog**, then **Steam library**. Choose **Share library** in GameNative while signed in to Steam. Retro Store can then show this account’s games in Browse by console, search, and the Store shelves.
 
-Two Catalog settings control which Steam games appear across search and shelves. Both are on by default. **Hide demanding Steam games** checks whether every listed minimum GPU is around GTX 1060 / RX 580 class or higher. It also requires at least 12 GB of system RAM, or at least 8 GB of system RAM with 6 GB of explicit video memory on every GPU option. **Hide multiplayer-only Steam games** looks for a multiplayer mode on a listing without single-player. Installed games and titles with inconclusive information remain available. Each filter can be switched off independently.
+Both Steam filters are on by default in **Catalog**. **Hide demanding Steam games** checks the published minimum PC requirements. Every listed graphics option must be a recognized desktop GPU, and the game must require at least 8 GB of RAM. The filter then looks for a strong GPU requirement, at least 12 GB of system RAM, a 100 GB or larger install, or DirectX 12 with additional hardware or storage requirements. Games with incomplete or inconclusive requirements stay visible. **Hide multiplayer-only Steam games** checks for a multiplayer mode on a listing without single-player.
+
+Both settings apply to Steam browsing, search, Featured, Discover and **More like this**, including suggestions on other platforms’ game pages. Installed Steam games remain accessible through the library, Steam browsing and search. Recommendations still follow the filters for those games. Each filter can be switched off independently.
 
 Steam cards show the published release year alongside the platform. GameNative supplies it from your Steam library, with the local Steam listing as a fallback. Browse by console also uses the year for **Newest** sorting.
 

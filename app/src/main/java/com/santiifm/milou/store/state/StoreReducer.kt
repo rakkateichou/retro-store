@@ -528,6 +528,7 @@ object StoreReducer {
                 )
                 is StoreInput.VersionsStale -> data.copy(versions = data.versions - d.keys, facts = data.facts - d.keys, dlc = data.dlc - d.keys)
                 is StoreInput.MetaLoaded -> data.copy(meta = data.meta + d.meta)
+                is StoreInput.SimilarStale -> data.copy(similar = data.similar - d.keys)
                 is StoreInput.SimilarLoaded -> data.copy(similar = data.similar + (d.key to d.games))
                 is StoreInput.ConsoleLoaded -> {
                     val page = data.consolePages[d.consoleId]
