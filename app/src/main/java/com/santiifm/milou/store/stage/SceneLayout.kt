@@ -17,7 +17,6 @@ object SceneLayout {
     const val PX = 36f
     const val HEADER_H = 44f
     const val DOWNLOAD_LINE = 302f
-    const val DOWNLOAD_RADIUS = 204f
 
     /** Where the focused shelf's bay comes to rest, under the header (its title [TUP] above that). */
     const val TOP = 52f

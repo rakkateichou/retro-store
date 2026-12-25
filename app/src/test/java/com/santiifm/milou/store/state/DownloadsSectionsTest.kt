@@ -40,6 +40,20 @@ class DownloadsSectionsTest {
     }
 
     @Test
+    fun `the conveyor stays in the room with nothing on it`() {
+        val planner = ShelfPlanner()
+        val loaded = StoreState().let { it.copy(tab = Tab.DOWNLOADS, data = it.data.copy(loaded = true)) }
+        val empty = planner.plan(Scenes.of(loaded))
+        val belt = empty.rows.single()
+        assertEquals("No downloads", empty.empty)
+        assertEquals(SceneLayout.DOWNLOAD_LINE, belt.line, 0f)
+        assertEquals(0, belt.objects.size)
+        val busy = planner.plan(Scenes.of(StoreReducer.reduce(loaded, StoreInput.DownloadsChanged(list)).state))
+        assertEquals("the same conveyor, a game on it", belt.key, busy.rows.single().key)
+        assertEquals(1, busy.rows.single().objects.size)
+    }
+
+    @Test
     fun `a finishing game keeps its centered case while the next download starts`() {
         val planner = ShelfPlanner()
         val initial = StoreReducer.reduce(StoreState(), StoreInput.DownloadsChanged(list)).state.copy(tab = Tab.DOWNLOADS)

@@ -58,19 +58,20 @@ class MeshData {
         group: Int, a: V3, b: V3, c: V3, d: V3,
         u0: Float = 0f, v0: Float = 0f, u1: Float = 1f, v1: Float = 1f,
         color: FloatArray = WHITE, bottom: FloatArray = color,
-    ) = quad4(group, a, b, c, d, u0, v0, u1, v1, color, bottom)
+    ) = quadLit(group, a, b, c, d, u0, v0, u1, v1, color, color, bottom, bottom)
 
-    private fun quad4(
+    /** A flat quad as [quad], with a colour at each corner. */
+    fun quadLit(
         group: Int, a: V3, b: V3, c: V3, d: V3,
         u0: Float, v0: Float, u1: Float, v1: Float,
-        top: FloatArray, bottom: FloatArray,
+        ca: FloatArray, cb: FloatArray, cc: FloatArray, cd: FloatArray,
     ) {
         val t = (b - a).norm()
         val down = (d - a).norm()
         val n = t.cross(down) * -1f // corners clockwise on screen when facing them: the normal points at the viewer
         TangentFrame.pack(t, n.cross(t), n, q)
         val base = vertexCount
-        vertex(a, u0, v0, top); vertex(b, u1, v0, top); vertex(c, u1, v1, bottom); vertex(d, u0, v1, bottom)
+        vertex(a, u0, v0, ca); vertex(b, u1, v0, cb); vertex(c, u1, v1, cc); vertex(d, u0, v1, cd)
         // The corners come clockwise on screen; Filament's front faces are counter-clockwise.
         idx[group].add(base, base + 2, base + 1)
         idx[group].add(base, base + 3, base + 2)

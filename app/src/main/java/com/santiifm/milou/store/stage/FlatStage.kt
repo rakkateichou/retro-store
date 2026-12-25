@@ -293,16 +293,30 @@ private fun LibraryWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boole
 private val FLAT_BOOKENDS = longArrayOf(0xFF8E949C, 0xFFA8432F, 0xFF2F7385, 0xFFC4922F)
 private val FLAT_TAPES = longArrayOf(0xFF1E1E21, 0xFFB42A22, 0xFF1D4F9E, 0xFF1F6E3E)
 
-/** The selected download on the same centered stand as the 3D scene. */
+/** The Downloads room as the 3D scene has it: glazed brick under a lamp, the conveyor, the selected download on it. */
 @Composable
 private fun DownloadsWorld(s: StageScene, onTap: (TapTarget) -> Unit, still: Boolean) {
+    val line = SceneLayout.DOWNLOAD_LINE
+    val brick = ImageBitmap.imageResource(R.drawable.downloads_brick)
+    Box(Modifier.fillMaxSize().drawWithCache {
+        val scale = 360.dp.toPx() / brick.width
+        val wall = ShaderBrush(ImageShader(brick, TileMode.Repeated, TileMode.Repeated))
+        val lamp = Brush.radialGradient(listOf(Color(0x59060A0D), Color(0xF2060A0D)),
+            center = Offset(size.width / 2, 120.dp.toPx()), radius = size.width * 0.55f)
+        val top = line.dp.toPx()
+        val rail = 20.dp.toPx()
+        val paint = Brush.verticalGradient(listOf(Color(0xFFD98E1F), Color(0xFF7A4A0C)), startY = top, endY = top + rail)
+        onDrawBehind {
+            withTransform({ scale(scale, scale, Offset.Zero) }) { drawRect(wall, size = Size(size.width / scale, size.height / scale)) }
+            drawRect(lamp)
+            drawRect(Color(0xFF59636B), Offset(0f, top - 5.dp.toPx()), Size(size.width, 5.dp.toPx()))
+            drawRect(paint, Offset(0f, top), Size(size.width, rail))
+        }
+    })
     val row = s.rows.getOrNull(s.row) ?: return
     val game = row.objects.getOrNull(row.col) ?: return
     val (w, h) = SceneLayout.size(game.format, SizeMode.DL)
-    val line = SceneLayout.DOWNLOAD_LINE
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        Box(Modifier.offset(y = (line - 11f).dp).size((2 * SceneLayout.DOWNLOAD_RADIUS).dp, 23.dp)
-            .background(Color(0xff9e7951), CircleShape))
         key(game.id) {
             val lift = rememberGlide(if (game.progress != null) 1f else 0f, 450, 1f, still)
             ObjectTile(game, Modifier.offset(y = (line - h).dp).size(w.dp, h.dp).graphicsLayer {
