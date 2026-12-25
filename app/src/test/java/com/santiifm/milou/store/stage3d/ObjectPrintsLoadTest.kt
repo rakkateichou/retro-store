@@ -103,6 +103,42 @@ class ObjectPrintsLoadTest {
     }
 
     @Test
+    fun `an open case gets its tray, its medium's shadow and data side while the box art still loads`() {
+        for (f in KitFormats.ALL) {
+            val pool = TexturePool<PrintKey, String>(budgetBytes = 1000, destroy = { })
+            val shown = HashSet<PrintKind>()
+            val holds = PrintHolds(pool)
+            val obj = object : PrintTarget<PrintKey> {
+                override fun attach(key: PrintKey) = holds.hold(key) { shown += key.kind }
+            }
+            val waiting = ArrayList<() -> List<PrintKey>>()
+            val keys = ObjectPrints.keys("a", f, 0, full = true, grey = true)
+            ObjectPrints.load(pool, obj, keys, upload = { bmp: String -> bmp to 1L }, recycle = { }, waves = ObjectPrints::waves) { missing, show ->
+                val drawn = { show(missing.associateWith { "bmp:$it" }) }
+                // A game's own print is drawn from its box art, which hasn't come yet.
+                if (missing.any { !it.kind.shared }) waiting += drawn else assertEquals(f.key, emptyList<PrintKey>(), drawn())
+            }
+            val shared = keys.map { it.kind }.filter { it.shared }.toSet()
+            assertEquals("${f.key} before its art", shared, shown)
+            if (f.kind != ObjectKind.CART) assertTrue(f.key, PrintKind.FLOOR in shown)
+            waiting.forEach { assertEquals(f.key, emptyList<PrintKey>(), it()) }
+            assertEquals("${f.key} once it came", keys.map { it.kind }.toSet(), shown)
+        }
+    }
+
+    @Test
+    fun `what the pool has is held before the first part drawn fills it`() {
+        left("a:cover", 60)
+        sizes["kit:floor"] = 60
+        val a = Obj()
+        ObjectPrints.load(pool, a, listOf("kit:floor", "a:cover"), ::upload, { recycled += it }, waves = { it.map(::listOf) }) { missing, show ->
+            show(drawn(missing))
+        }
+        assertEquals(setOf("kit:floor", "a:cover"), a.shown.keys)
+        assertTrue("nothing it shows was evicted: $destroyed", destroyed.isEmpty())
+    }
+
+    @Test
     fun `a print another object uploaded meanwhile is shown from the pool and the copy dropped`() {
         sizes["kit:data"] = 10
         val a = Obj()

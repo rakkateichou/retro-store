@@ -221,6 +221,9 @@ object ObjectPrints {
      * bitmaps, on the main thread, to its second argument, which uploads them, puts them on [obj] and returns the keys
      * it still couldn't show (neither drawn nor in the pool: draw those again). Every loader of the kit's objects goes
      * through here, so no print an object wants is left out.
+     *
+     * [draw] is called once for the shared prints and once for the game's own ([waves]): the box art can take a minute
+     * on a busy connection (a download's, say), and an open case would stand there with a bare black tray till then.
      */
     fun load(
         core: Store3dCore,
@@ -231,20 +234,28 @@ object ObjectPrints {
     ) = load(core.prints, obj, keys, upload = { bmp ->
         val bytes = TexturePool.bytesOf(bmp.width, bmp.height)
         PrintShop.upload(core, bmp, recycle) to bytes
-    }, recycle = { if (recycle) it.recycle() }, draw = draw)
+    }, recycle = { if (recycle) it.recycle() }, waves = ::waves, draw = draw)
 
-    /** [load] over any pool (JVM tests): [upload] turns a drawn print into a texture and its bytes, [recycle] drops one. */
+    /** [keys] in the order they can be drawn: the shared prints at once, the game's own once its box art is there. */
+    fun waves(keys: List<PrintKey>): List<List<PrintKey>> = keys.partition { it.kind.shared }.toList().filter { it.isNotEmpty() }
+
+    /**
+     * [load] over any pool (JVM tests): [upload] turns a drawn print into a texture and its bytes, [recycle] drops one,
+     * [waves] splits what is missing into the parts to draw apart.
+     */
     fun <K : Any, T : Any, B : Any> load(
         pool: TexturePool<K, T>,
         obj: PrintTarget<K>,
         keys: List<K>,
         upload: (B) -> Pair<T, Long>,
         recycle: (B) -> Unit,
+        waves: (List<K>) -> List<List<K>> = { listOf(it) },
         draw: (missing: List<K>, show: (Map<K, B>) -> List<K>) -> Unit,
     ) {
+        // Every print the pool has is held before the first wave is drawn: its uploads can't evict them.
         val missing = keys.filterNot(obj::attach)
         if (missing.isEmpty()) return
-        draw(missing) { drawn -> show(pool, obj, missing, drawn, upload, recycle) }
+        for (wave in waves(missing)) draw(wave) { drawn -> show(pool, obj, wave, drawn, upload, recycle) }
     }
 
     /**
