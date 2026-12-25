@@ -269,10 +269,11 @@ class Room3d(
     inner class World3d(val key: String, val kind: World) {
         val root = kit.node(0)
         private val cam = kit.node(root)
-        private val wallpaper = when (kind) {
-            World.LIBRARY, World.DOWNLOADS -> kit.wallpaper(root, display = kind == World.DOWNLOADS).also(scene::addEntity)
+        private val wall = when (kind) {
+            World.LIBRARY -> kit.wallpaper(root)
+            World.DOWNLOADS -> kit.brickWall(root)
             else -> null
-        }
+        }?.also(scene::addEntity)
         private val camGlide = Glide(0f)
         val rows = LinkedHashMap<String, Row3d>()
         var tiles: List<Tile3d>? = null
@@ -328,8 +329,8 @@ class Room3d(
             var moving = camGlide.running(now)
             val cameraY = camGlide.value(now)
             kit.setTransform(cam, m.identity().translate(0f, cameraY, 0f))
-            wallpaper?.let { kit.setTransform(it, m.identity().translate(LibraryFurniture.WALL_X,
-                LibraryFurniture.wallY(cameraY), LibraryFurniture.WALL_Z)) }
+            if (wall != null && kind == World.LIBRARY) kit.setTransform(wall, m.identity().translate(LibraryFurniture.WALL_X,
+                LibraryFurniture.wallY(cameraY), LibraryFurniture.WALL_Z))
             for (r in rows.values) if (r.advance(now)) moving = true
             return moving
         }
@@ -337,7 +338,7 @@ class Room3d(
         fun show(on: Boolean, force: Boolean = false) {
             if (on == shown && !force) return
             shown = on
-            wallpaper?.let { if (on) scene.addEntity(it) else scene.removeEntity(it) }
+            wall?.let { if (on) scene.addEntity(it) else scene.removeEntity(it) }
             rows.values.forEach { it.show(on) }
             tiles?.forEach { it.show(on) }
             heading?.show(on)
@@ -351,7 +352,7 @@ class Room3d(
             tiles?.forEach { it.destroy() }
             heading?.destroy()
             empty?.destroy()
-            wallpaper?.let { kit.destroyNode(it, scene) }
+            wall?.let { kit.destroyNode(it, scene) }
             kit.destroyNode(cam, null)
             kit.destroyNode(root, null)
         }
@@ -464,7 +465,7 @@ class Room3d(
         init {
             val at = Mat4().translate(PLANK_X + PLANK_W / 2, -line0, 0f)
             plank = when (world.kind) {
-                World.DOWNLOADS -> kit.downloadStand(node, line0)
+                World.DOWNLOADS -> kit.conveyor(node, line0)
                 World.LIBRARY -> kit.oakShelf(node, at, PLANK_W, depth, LIP)
                 else -> kit.plank(node, at, PLANK_W, depth, LIP)
             }

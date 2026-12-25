@@ -186,20 +186,20 @@ class ShelfPlanner {
         return StagePlan(s.worldKey, s.world, camY, s.fast, rows, empty = s.empty)
     }
 
-    // One display for the selected transfer. Its case remains mounted as the game moves between queue sections.
+    // One conveyor, empty or with the selected transfer on it: its case stays as the game moves between queue sections.
     private fun downloads(s: StageScene): StagePlan {
         val row = s.rows.getOrNull(s.row)
         val game = row?.objects?.getOrNull(row.col)
-        val rows = if (game == null) emptyList() else {
+        val placed = game?.let {
             val (w, h, px) = size(game, SizeMode.DL)
             val x = (W - w) / 2
             val state = if (game.progress != null) ObjState.OPEN else ObjState.SHELF
-            val obj = PlacedObject(game.id, game, x, w, h, depth(game, px), px, x,
+            PlacedObject(game.id, game, x, w, h, depth(game, px), px, x,
                 look(game, true, 0f, dim = false, state = state).copy(shelfYaw = 7f), null, TapTarget.DownloadItem(game.id), zAt = 0f)
-            listOf(PlacedRow("downloads:display", SceneLayout.DOWNLOAD_LINE, 0f, null, null, 0f,
-                0f, 0f, true, 0, w, false, listOf(obj), null, labelsCut = false))
         }
-        return StagePlan(s.worldKey, s.world, 0f, false, rows, empty = s.empty)
+        val belt = PlacedRow("downloads:display", SceneLayout.DOWNLOAD_LINE, 0f, null, null, 0f,
+            0f, 0f, true, 0, placed?.w ?: 0f, false, listOfNotNull(placed), null, labelsCut = false)
+        return StagePlan(s.worldKey, s.world, 0f, false, listOf(belt), empty = s.empty)
     }
 
     // ---------- the Library's bookcase ----------
