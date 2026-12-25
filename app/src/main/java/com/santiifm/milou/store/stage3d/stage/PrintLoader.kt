@@ -95,7 +95,7 @@ class PrintLoader(
         ObjectPrints.load(core, obj, prints) { missing, show ->
             scope.launch {
                 // As large as the prints' tier needs: a big-tier print is the turntable's too, whichever screen draws it.
-                val needsArt = missing.any { it.kind != PrintKind.SPINE && it.kind != PrintKind.CART_FACE && it.kind != PrintKind.HINGE }
+                val needsArt = missing.any { !it.kind.shared && it.kind != PrintKind.SPINE }
                 val art = if (needsArt) art(item, PrintLayout.artPx(missing.maxOfOrNull { it.tier } ?: 0)).await() else null
                 val drawn = withContext(Dispatchers.Default) {
                     ObjectPrints.draw(missing, art, item.parts.full, obj.format, tonesOf(item), obj.w, obj.h, obj.d, obj.px,

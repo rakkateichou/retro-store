@@ -120,6 +120,9 @@ class CaseMeshTest {
             assertEquals(0f, t.n.z, 1e-4f)
             assertTrue("the edge faces out", xy(t.centre).dot(t.n) > 0f)
         }
+        // White plastic all over: dark, it was a black square behind the disc while the game downloads.
+        val col = m.colors(); val white = linearRgba(0xFFA0A0A0.toInt())[0]
+        for (i in m.indices(CaseGeometry.G_BACK).toSet()) for (c in 0..2) assertTrue("vertex $i: ${col[i * 4 + c]}", col[i * 4 + c] > white)
         // The window's centre: (32, 32) mm of the 64 x 65 face.
         val c = g.umdCentre()
         assertEquals(0f, c.x, 1e-4f)

@@ -101,6 +101,15 @@ object CasePrints {
     // ---- the tray floor ----
 
     /**
+     * The colour of [f]'s tray. The exposed tray catches light even in a black case, whose outer shell can stay nearly
+     * black: in the shell's own colour an empty UMD bay or card slot was a black square behind the medium.
+     */
+    fun trayShell(f: KitFormat): Int {
+        val nearBlack = max(Color.red(f.shell), max(Color.green(f.shell), Color.blue(f.shell))) < 0x40
+        return if (!f.light && (f.medium == MediumKind.DISC || nearBlack)) GameObject3d.mixWhite(f.shell, 0.28f) else f.shell
+    }
+
+    /**
      * The tray's floor (d-kit.js `buildCaseFull`, d-kit.css `.d3-floor`, `.d3-hub`, `.d3-ring-mold`, `.d3-umd-seat`,
      * `.d3-card-slot`, `.d3-jw-notch`): the shell with a soft falloff and shade along the walls, and where the medium
      * rests, its seat. One print per format, [wPx] x [hPx] over the case's whole face.
@@ -112,8 +121,7 @@ object CasePrints {
         val w = wPx.toFloat(); val h = hPx.toFloat()
         val mm = w / f.w
         val jewel = f.kind == ObjectKind.JEWEL
-        // The exposed disc tray catches light even in a black case. Its outer shell can stay nearly black.
-        val shell = if (f.medium == MediumKind.DISC && !f.light) GameObject3d.mixWhite(f.shell, 0.28f) else f.shell
+        val shell = trayShell(f)
         val base = Paint(Paint.ANTI_ALIAS_FLAG)
         if (f.light) {
             base.shader = RadialGradient(w * 0.52f, h * 0.44f, max(w * 0.85f, h * 0.8f),
@@ -166,14 +174,24 @@ object CasePrints {
                 }
             }
             MediumKind.UMD -> {
-                val k = mm * 66f / 64f
-                val seat = Path()
-                KitShapes.umd().forEachIndexed { i, q ->
-                    val x = cx - 33f * mm + q.x * k; val y = cy - 33.5f * mm + q.y * k
-                    if (i == 0) seat.moveTo(x, y) else seat.lineTo(x, y)
+                // The UMD's outline, [wide] mm wide, round the bay's centre.
+                fun bay(wide: Float) = Path().apply {
+                    val k = mm * wide / KitShapes.UMD_W
+                    KitShapes.umd().forEachIndexed { i, q ->
+                        val x = cx + (q.x - KitShapes.UMD_W / 2) * k; val y = cy + (q.y - KitShapes.UMD_H / 2) * k
+                        if (i == 0) moveTo(x, y) else lineTo(x, y)
+                    }
+                    close()
                 }
-                seat.close()
-                c.drawPath(seat, p.apply { color = GameObject3d.mixBlack(shell, 0.4f) })
+                // A moulded recess as the disc's seat: a bevel lit along its lower edge, the bay shaded inside it.
+                val r = 33.5f * mm
+                p.shader = LinearGradient(cx - r * 0.35f, cy - r, cx + r * 0.35f, cy + r,
+                    GameObject3d.mixBlack(shell, 0.65f), GameObject3d.mixWhite(shell, 0.36f), Shader.TileMode.CLAMP)
+                c.drawPath(bay(67.5f), p)
+                p.shader = LinearGradient(cx, cy - r, cx, cy + r, GameObject3d.mixBlack(shell, 0.40f),
+                    GameObject3d.mixBlack(shell, 0.22f), Shader.TileMode.CLAMP)
+                c.drawPath(bay(65f), p)
+                p.shader = null
             }
             MediumKind.CARD -> {
                 val kind = f.card ?: CardKind.DS

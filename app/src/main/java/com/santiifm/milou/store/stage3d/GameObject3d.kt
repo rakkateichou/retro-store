@@ -4,6 +4,7 @@ import com.santiifm.milou.store.stage3d.kit.FloppyHardware
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Texture
 import com.santiifm.milou.store.stage3d.kit.CaseGeometry
+import com.santiifm.milou.store.stage3d.kit.CasePrints
 import com.santiifm.milou.store.stage3d.kit.KitShapes
 import com.santiifm.milou.store.stage3d.kit.ProgressRing
 import kotlin.math.max
@@ -67,7 +68,7 @@ class GameObject3d(
     private val ringSMi = mi(core.focusRingMaterial())
     private val lidMi = mi(core.material(printFinish, core.white, linearRgba(tones.back)))
     private val wallMi = mi(core.material(bodyFinish, null)) // vertex-coloured
-    private val floorMi = mi(core.material(bodyFinish, core.white, linearRgba(GameObject3d.mixWhite(format.shell, 0.07f))))
+    private val floorMi = mi(core.material(bodyFinish, core.white, linearRgba(mixWhite(CasePrints.trayShell(format), 0.07f))))
     private val mshMi = mi(core.material(Store3dCore.Finish.UNLIT_FADE, core.white, floatArrayOf(0f, 0f, 0f, 0f)))
     // The medium: its label (a disc's, the UMD's face, a card's face) and its grey copy (a card's), the data side,
     // the edges, a card's back, the UMD's window; the progress rings.

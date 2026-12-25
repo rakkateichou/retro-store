@@ -103,6 +103,42 @@ class KitPrintsTest {
     }
 
     @Test
+    fun `an empty UMD bay is a moulded recess, not a black square`() {
+        val f = KitFormats.PSP; val mm = 2f
+        val floor = CasePrints.floor(f, (f.w * mm).toInt(), (f.h * mm).toInt())
+        // The bay is centred 3 mm right of the middle, 65 mm wide and 66 high in its bevel (CaseRig.medRest).
+        fun at(x: Float, y: Float) = lum(floor.getPixel(((f.w / 2 + 3f + x) * mm).toInt(), ((f.h / 2 + y) * mm).toInt()))
+        val bay = at(0f, 20f); val lip = at(0f, 33.4f); val tray = at(0f, 40f)
+        assertTrue("tray $tray, bay $bay, lip $lip", tray > 80 && bay > 45 && tray > bay + 12 && lip > tray + 12)
+    }
+
+    @Test
+    fun `a DS case's empty slots stand out from the tray without going black`() {
+        val f = KitFormats.NDS; val mm = 2f
+        val floor = CasePrints.floor(f, (f.w * mm).toInt(), (f.h * mm).toInt())
+        val slot = lum(floor.getPixel(((f.w / 2 + f.w * 0.2f) * mm).toInt(), ((f.h / 2 - f.h * 0.14f) * mm).toInt()))
+        val tray = lum(floor.getPixel((f.w / 2 * mm).toInt(), (f.h / 2 * mm).toInt()))
+        assertTrue("tray $tray, slot $slot", tray > 80 && slot > 45 && tray > slot + 12)
+    }
+
+    @Test
+    fun `a coloured case keeps its colour inside`() {
+        for (f in listOf(KitFormats.VITA, KitFormats.NSW)) assertEquals(f.key, f.shell, CasePrints.trayShell(f))
+    }
+
+    @Test
+    fun `the shared prints need no box art`() {
+        val art = solid(Color.RED)
+        for (f in KitFormats.ALL) {
+            val keys = ObjectPrints.keys("a", f, 0, full = true, grey = true).filter { it.kind.shared }
+            fun draw(a: Bitmap?, title: String) = ObjectPrints.draw(keys, a, title, f, Tones.of("ps2-7", title), f.w, f.h, f.d, 1f)
+            val without = draw(null, "Some Game"); val with = draw(art, "Another")
+            assertEquals(f.key, keys.toSet(), without.keys)
+            for (k in keys) assertTrue("${f.key} ${k.kind}", without.getValue(k).sameAs(with.getValue(k)))
+        }
+    }
+
+    @Test
     fun `a disc's data side has its sheen, its clear hub, and nothing outside the disc`() {
         val s = 240
         val b = CasePrints.discData(DiscData.BLUE, 120f, s)

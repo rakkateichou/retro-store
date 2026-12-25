@@ -230,9 +230,9 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         cap(G_LABEL, o, uw, uh, t / 2, front = true)
         val c = P2(KitShapes.UMD_CENTRE.x * k, KitShapes.UMD_CENTRE.y * k)
         val (outer, inner) = KitShapes.aroundCircle(o, c, KitShapes.UMD_WINDOW_R * k)
-        // d-kit.css `.d3-umd`: linear-gradient(160deg, #9a9ea8, #5d606a 38%, #393b43 72%, #2a2c32), seen from behind.
+        // White plastic, as a real UMD's back is: in the front's dark grey it was a black square behind the disc.
         sheet(G_BACK, outer, inner, uw, uh, -t / 2, front = false) { p -> umdShade(1f - p.x / uw, p.y / uh) }
-        walls(o, uw, uh, -t / 2, t / 2, G_EDGE, color = linearRgba(0xFF575A63.toInt()))
+        walls(o, uw, uh, -t / 2, t / 2, G_EDGE, color = linearRgba(0xFF9A9EA8.toInt()))
     }
 
     fun umdThickness() = max(1.8f, KitShapes.UMD_T * mpx)
@@ -449,7 +449,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
         const val G_EDGE = 2
         // G_BACK (3) for the UMD's back and the card's back.
 
-        /** d-kit.css `.d3-umd`'s gradient at (u, v) of the face: 160 degrees, light top left to dark bottom right. */
+        /** The UMD's white back at (u, v) of the face: d-kit.css `.d3-umd`'s 160 degrees, from light top left. */
         fun umdShade(u: Float, v: Float): FloatArray {
             // The gradient line of a 160-degree CSS gradient over a near-square face: mostly downward, a little right.
             val a = Math.toRadians(160.0)
@@ -457,7 +457,7 @@ class CaseGeometry(val format: KitFormat, val px: Float, val mz: Float = 1f) {
             val len = kotlin.math.abs(dx) + kotlin.math.abs(dy)
             val t = (((u - 0.5f) * dx + (v - 0.5f) * dy) / len + 0.5f).coerceIn(0f, 1f)
             val stops = floatArrayOf(0f, 0.38f, 0.72f, 1f)
-            val cols = intArrayOf(0xFF9A9EA8.toInt(), 0xFF5D606A.toInt(), 0xFF393B43.toInt(), 0xFF2A2C32.toInt())
+            val cols = intArrayOf(0xFFECEEF2.toInt(), 0xFFD6D9DF.toInt(), 0xFFBEC2CA.toInt(), 0xFFAEB2BA.toInt())
             var i = 0
             while (i < stops.size - 2 && t > stops[i + 1]) i++
             val k = ((t - stops[i]) / (stops[i + 1] - stops[i])).coerceIn(0f, 1f)

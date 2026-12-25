@@ -184,7 +184,7 @@ class Turntable3d private constructor(
     /** Draws [missing] off the main thread and shows them on the object (if it is still there). */
     private suspend fun draw(s: Shown, game: TurntableGame, missing: List<PrintKey>, show: (Map<PrintKey, Bitmap>) -> List<PrintKey>) {
         val o = s.obj
-        val art = s.art.await()
+        val art = if (missing.any { !it.kind.shared }) s.art.await() else null
         val shot = if (missing.any { it.kind == PrintKind.BACK }) s.shot.await() else null
         val drawn = withContext(Dispatchers.Default) {
             // The prints in the cover's own colours (the object's materials get them the next time it is made).

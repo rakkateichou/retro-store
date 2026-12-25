@@ -100,6 +100,12 @@ enum class PrintKind {
 
     /** A grey copy, shown only while the game downloads: loaded while it downloads or is queued, let go after. */
     val grey: Boolean get() = this == COVER_GREY || this == LABEL_GREY
+
+    /** One print for every game of a format, or for every object: drawn without a game's box art. */
+    val shared: Boolean get() = when (this) {
+        SHADOW, FLOOR, DATA, HINGE, MEDIUM_BACK, CART_FACE, CART_BACK -> true
+        COVER, COVER_GREY, SPINE, LABEL, BACK, LABEL_GREY, LID -> false
+    }
 }
 
 /** A print's key in the [TexturePool]: a game's print of a kind at a size [tier] (0 shelf, 1 page and turntable). */
