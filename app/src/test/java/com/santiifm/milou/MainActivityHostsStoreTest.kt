@@ -1,10 +1,12 @@
 package com.santiifm.milou
 
 import android.app.Activity
+import android.content.Intent
 import android.view.WindowInsets
 import androidx.lifecycle.ViewModelStore
 import com.santiifm.milou.store.StoreActivity
 import com.santiifm.milou.store.StoreViewModel
+import com.santiifm.milou.store.state.Page
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -57,6 +59,26 @@ class MainActivityHostsStoreTest {
             assertEquals("no NavHost: $models", emptyList<String>(), models.filter { "Nav" in it.substringAfterLast('.') })
             val bars = WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars()
             assertEquals("no status or navigation bar", 0, requestedVisible(main) and bars)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    /** What the store's Search has in its field, or null when it isn't open. */
+    private fun searched(a: Activity): String? {
+        val vm = androidx.lifecycle.ViewModelProvider(a as MainActivity)[StoreViewModel::class.java]
+        return (vm.state.value.top as? Page.SearchPage)?.query
+    }
+
+    @Test
+    fun `another app opens the store with a game to look for, also while it runs`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java, Intent().putExtra(StoreActivity.EXTRA_SEARCH, "Gravity Rush")).setup()
+        try {
+            assertEquals("Gravity Rush", searched(controller.get()))
+            controller.newIntent(Intent().putExtra(StoreActivity.EXTRA_SEARCH, "Persona 4"))
+            assertEquals("Persona 4", searched(controller.get()))
+            controller.newIntent(Intent())
+            assertEquals("opened without one, it stays as it was", "Persona 4", searched(controller.get()))
         } finally {
             controller.pause().stop().destroy()
         }

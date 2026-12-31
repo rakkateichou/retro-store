@@ -2,6 +2,7 @@ package com.santiifm.milou.store
 
 import com.santiifm.milou.store.abandonware.AbandonwareCatalog
 import com.santiifm.milou.store.steam.SteamLibrary
+import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -137,6 +138,18 @@ abstract class StoreActivity : ComponentActivity() {
             shelfMedia.get().pictures(game.game.key, game.coverName)
         }, vm::dispatch)
         SettingsAsks.attach(this, vm.settingsAsks, vm::dispatch) // Start's settings: the folder picker, all files access
+        // Not again when Android restores the store.
+        if (savedInstanceState == null) lookUp(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        lookUp(intent)
+    }
+
+    /** Another app, such as a launcher, can open the store with something to find: [EXTRA_SEARCH]. */
+    private fun lookUp(intent: Intent?) {
+        intent?.getStringExtra(EXTRA_SEARCH)?.takeIf { it.isNotBlank() }?.let { vm.dispatch(StoreInput.LookUp(it)) }
     }
 
     override fun onStart() {
@@ -201,6 +214,9 @@ abstract class StoreActivity : ComponentActivity() {
     }
 
     companion object {
+        /** A string extra: a game's name. The store opens at Search with it. */
+        const val EXTRA_SEARCH = "search"
+
         /** A boolean extra: screenshot mode, every change of the stage at its final state at once (no motion, no fades). */
         const val EXTRA_SCREENSHOTS = "com.santiifm.milou.store.SCREENSHOTS"
     }

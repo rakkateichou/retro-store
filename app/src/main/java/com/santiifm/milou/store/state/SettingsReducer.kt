@@ -25,6 +25,7 @@ object SettingsReducer {
             }
             // Nothing types into the page; nothing of the store under it is tapped.
             is StoreInput.Typed -> if (page != null) Result(state) else null
+            is StoreInput.LookUp -> null // it has closed the settings already
             is StoreInput.Tap -> when (val t = input.target) {
                 is SettingsTap -> if (page != null) tap(state, page, t) else Result(state)
                 else -> if (page != null) Result(state) else null
