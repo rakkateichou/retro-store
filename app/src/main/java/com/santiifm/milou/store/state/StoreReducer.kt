@@ -41,7 +41,9 @@ object StoreReducer {
         listOf("sp", "go"),
     )
 
-    fun reduce(state: StoreState, input: StoreInput): Result {
+    fun reduce(was: StoreState, input: StoreInput): Result {
+        // Looking something up closes what is open, the settings and a removal's confirmation too.
+        val state = if (input is StoreInput.LookUp) was.copy(stack = emptyList(), settings = null, remove = null) else was
         // Start, the settings page while open, its data; not Start over a removal's confirmation or the media viewer,
         // which take every button and tap while they are open (the settings' values still come in).
         val held = state.remove != null || state.gamePage?.media?.viewer != null
@@ -51,6 +53,7 @@ object StoreReducer {
             // A removal's confirmation takes the buttons and taps while it is open.
             is StoreInput.Press -> state.remove?.let { RemoveFlow.press(state, it, input.button) } ?: press(state, input)
             is StoreInput.Typed -> typed(state, input.ch)
+            is StoreInput.LookUp -> lookUp(state, input.text)
             is StoreInput.Tap -> if (state.remove != null && input.target !is RemoveTap) Result(state) else tap(state, input.target)
             is StoreInput.DataChanged -> Result(settle(Focus.settle(state, data(state, input))))
             is SettingsInput -> Result(state) // the settings reducer's, above
@@ -370,6 +373,11 @@ object StoreReducer {
         if (!state.acceptsTyping) return Result(state)
         if (page.zone == SearchZone.RESULTS && ch == '\n') return searchButton(state, page, Button.A)
         return typeInto(state, page, ch)
+    }
+
+    private fun lookUp(state: StoreState, text: String): Result {
+        val query = text.filterNot { it.isISOControl() }.trim().take(MAX_QUERY)
+        return Result(state.copy(stack = listOf(Page.SearchPage(query))), listOf(Effect.Search(query)))
     }
 
     private fun typeInto(state: StoreState, page0: Page.SearchPage, ch: Char, effects: List<Effect> = emptyList()): Result {

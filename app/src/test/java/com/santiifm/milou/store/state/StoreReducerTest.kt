@@ -8,6 +8,7 @@ import com.santiifm.milou.store.model.StoreItem
 import com.santiifm.milou.store.stage.Scenes
 import com.santiifm.milou.store.stage.ShelfTracks
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
@@ -207,6 +208,20 @@ class StoreReducerTest {
         val r = StoreReducer.reduce(s, StoreInput.Typed('\b'))
         assertEquals("zel", (r.state.top as Page.SearchPage).query)
         assertEquals(listOf<Effect>(Effect.Search("zel")), r.effects)
+    }
+
+    @Test
+    fun `looking something up from outside opens search with it, whatever was open`() {
+        val game = StoreItem.OfGame(StoreFixtures.game(StoreFixtures.PSP, "LocoRoco"))
+        val open = StoreFixtures.loaded().let { it.copy(stack = listOf(Page.GamePage(game))) }.go(Button.START)
+        assertNotNull("the settings are open", open.settings)
+        val r = StoreReducer.reduce(open, StoreInput.LookUp(" Zelda\n" + "x".repeat(60)))
+        assertNull(r.state.settings)
+        val page = r.state.stack.single() as Page.SearchPage
+        assertEquals("no longer than what can be typed", "Zelda" + "x".repeat(35), page.query)
+        assertEquals(SearchZone.FIELD, page.zone)
+        assertEquals(listOf<Effect>(Effect.Search(page.query)), r.effects.filterIsInstance<Effect.Search>())
+        assertNull("Back leaves search", pop(r.state).top)
     }
 
     @Test

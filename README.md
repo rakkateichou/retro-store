@@ -41,6 +41,8 @@ package stays `com.santiifm.milou`. Obtainium installs its releases; there is no
 - **Cocoon**: after an install or a removal the app notifies the ROMs folder's document URIs, which Cocoon watches,
   once the folder is granted in Settings > Access > Frontend refresh. Cocoon then offers the new game about 15 s later.
   Removed games stay in Cocoon's list until its "Rescan games".
+- **From other apps**: a launcher can open the store at a game: start it with the string extra `search`
+  (`adb shell am start -n <app>/com.santiifm.milou.MainActivity --es search "Gravity Rush"`).
 - **Music**: five tracks in `assets/music/` (credits in `assets/music/CREDITS.txt`), shuffled while the store is in
   front, out of the way of trailers with sound.
 - **Settings** (Start): Library (install into the library, its folder, keep .zip, the disc layout, downloads at once,

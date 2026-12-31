@@ -29,6 +29,9 @@ sealed interface StoreInput {
 
     data class Tap(val target: TapTarget) : StoreInput
 
+    /** Another app opened the store to find [text]: Search opens with it, whatever was open before. */
+    data class LookUp(val text: String) : StoreInput
+
     /**
      * A finger on the bottom screen's turntable, which shows the game [id]: it started turning it ([dragging]), or let
      * go and it settles [degrees] round ([Turntable]). The turn while the finger moves stays on the turntable.
